@@ -88,7 +88,7 @@ export function filterMatches(filters, list = inventory) {
   return list.filter((p) =>
     Object.entries(filters).every(([k, v]) => {
       if (!v) return true
-      if (k === 'code') return p.code.split(' / ').includes(v)
+      if (k === 'code') return (p.code || '').split(' / ').includes(v)
       if (k === 'q') {
         const words = [
           p.brand,
@@ -99,7 +99,7 @@ export function filterMatches(filters, list = inventory) {
           p.rating,
           p.category,
           p.construction,
-          ...Object.values(p.details),
+          ...Object.values(p.details || {}),
         ].join(' ')
         if (!clean(v)) return false
         const hay = clean(words)

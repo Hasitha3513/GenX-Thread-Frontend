@@ -1,6 +1,7 @@
+import { reports } from '../src/commerce/erp/reports.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inventory } from '../src/catalogue.js'
+import { inventory, filterMatches } from '../src/catalogue.js'
 import {
   dateKey,
   matchesDemo,
@@ -268,7 +269,6 @@ test('new tyres can be sold and archived without destroying the invoice', () => 
   assert.equal(sellable(tyre(sku)), false)
 })
 
-import { reports } from '../src/commerce/erp/reports.js'
 test('the 13 report tables reconcile with cash, sales, stock and open balances', () => {
   const db = seed()
   const list = reports(db, dateKey(-29), dateKey())
@@ -303,4 +303,28 @@ test('customer and supplier details, selling prices and checkout settings surviv
   assert.equal(db().suppliers[0].name, 'Test supplier')
   assert.equal(db().customers.find((c) => c.id === 'customer').name, 'Test customer')
   assert.deepEqual(JSON.parse(JSON.stringify(db())).docs, db().docs)
+})
+test('ERP tyres remain searchable by model, category and size even without optional product details', () => {
+  const { perform, db, tyre } = setup()
+  const id = perform('product', {
+    brand: 'Sample',
+    name: 'Farm 100',
+    size: '235/70R16',
+    category: 'Farm Tractors',
+    rating: '8 PR',
+    active: true,
+    min: 2,
+    qty: 5,
+    price: 41000,
+    cost: 32000,
+  })
+  assert.deepEqual(
+    filterMatches({ q: 'Sample farm 100', category: 'Farm Tractors' }, db().products).map((p) => p.id),
+    [id],
+  )
+  const older = { ...tyre(id) }
+  delete older.details
+  delete older.code
+  assert.equal(filterMatches({ q: '235/70R16' }, [older]).length, 1)
+  assert.equal(filterMatches({ code: 'E-3' }, [older]).length, 0)
 })

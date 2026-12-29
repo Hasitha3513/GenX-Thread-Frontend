@@ -4,7 +4,6 @@ import {
   UserRound,
   Heart,
   SlidersHorizontal,
-  Search,
   Minus,
   Plus,
   Trash2,
@@ -293,7 +292,7 @@ function Browse({ add, wishes, toggle, saved }) {
             </div>
             <div className="cards">
               {groups.map((group) => (
-                <Card key={group[0].brand + group[0].name} {...{ group, wishes, toggle, view, add }} />
+                <Card key={group[0].brand + ':' + group[0].name} {...{ group, wishes, toggle, view, add }} />
               ))}
             </div>
             {!groups.length && (
