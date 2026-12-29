@@ -1,6 +1,8 @@
 import { PriceButton, Ask, Requests } from './Negotiation'
 import { areas, dateKey } from './domain'
 import { paymentChoices, terms, addDays } from './orders.js'
+import { wallet, redeemLimit, projected } from './rewards.js'
+import { MemberCard } from './MemberCard'
 import { Tracking } from './Tracking'
 import React, { useState, useEffect } from 'react'
 import {
@@ -343,8 +345,12 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
   })
   const [method, choose] = useState('Pay on pickup')
   const credit = terms(db, user?.id, dateKey())
-  const invoice = bill(lines, db.taxes)
-  const fee = delivery === 'Pickup' ? 0 : db.settings.fee
+  const member = wallet(db, user?.id)
+  const [redeem, usePoints] = useState('')
+  const limit = redeemLimit(db, member, total(lines))
+  const validPoints = !Number(redeem) || (Number(redeem) >= db.rewardPlan.minimum && Number(redeem) <= limit)
+  const invoice = bill(lines, db.taxes, false, validPoints ? Number(redeem) : 0)
+  const fee = delivery === 'Pickup' || member.free ? 0 : db.settings.fee
   function submit(e) {
     e.preventDefault()
     if (!checkout) {
@@ -356,6 +362,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
       {
         type: 'checkout',
         deal: dealId,
+        redeem: Number(redeem),
         expectedTotal: invoice.grand + fee,
         lines,
         delivery,
@@ -546,6 +553,48 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
           <div className="between">
             Subtotal <b>{money(total(lines))}</b>
           </div>
+          {checkout && db.rewardPlan.active && (
+            <div className="redeem-box stack">
+              <strong>
+                {member.tier} · {member.balance.toLocaleString()} points
+              </strong>
+              {limit ? (
+                <>
+                  <div className="between">
+                    <Field
+                      title={'Use points · up to ' + limit}
+                      type="number"
+                      min="0"
+                      max={limit}
+                      placeholder="0"
+                      value={redeem}
+                      onChange={(e) => usePoints(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => usePoints(redeem ? '' : String(limit))}
+                    >
+                      {redeem ? 'Clear' : 'Use max'}
+                    </button>
+                  </div>
+                  {!validPoints && (
+                    <small className="error">
+                      Redeem {db.rewardPlan.minimum} to {limit} points or clear the field.
+                    </small>
+                  )}
+                </>
+              ) : (
+                <small>
+                  Minimum {db.rewardPlan.minimum} points · Up to {db.rewardPlan.cap}% of tyre value.
+                </small>
+              )}
+              <small>
+                Earn {projected(invoice.merchandise, member).toLocaleString()} points after payment and
+                completion.{member.free && ' Gold delivery included.'}
+              </small>
+            </div>
+          )}
           <Charges invoice={invoice} />
           <div className="between">
             Delivery <b>{checkout ? money(fee) : 'At checkout'}</b>
@@ -556,7 +605,11 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
             <h2>{money(invoice.grand + fee)}</h2>
           </div>
           <button
-            disabled={invalid || (checkout && method === 'Credit' && credit.available < invoice.grand + fee)}
+            disabled={
+              !validPoints ||
+              invalid ||
+              (checkout && method === 'Credit' && credit.available < invoice.grand + fee)
+            }
             className="btn gold"
           >
             {checkout ? 'Place demo order' : user ? 'Checkout' : 'Sign in to check out'}
@@ -590,6 +643,7 @@ function Account({ current, cart, setCart }) {
       <p>
         Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
       </p>
+      <MemberCard />
       <Requests current={current} />
       <Tracking {...{ orders, current, cart, setCart }} />
       {quotes.length > 0 && (

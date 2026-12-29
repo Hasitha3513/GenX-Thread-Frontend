@@ -5,6 +5,7 @@ export { permit } from './access.js'
 import { bill, adjustment, configureTax } from './billing.js'
 import { track, paymentChoices, terms, addDays, collectAtDoor } from './orders.js'
 import { journalAction } from './books.js'
+import { wallet, redeemLimit, configurePlan, syncRewards } from './rewards.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
 import { allocate, sliceParts, costOf, batchValue } from './batches.js'
@@ -176,8 +177,11 @@ function post(db, u, a, day) {
     const id = next(prefix[kind]),
       date = day
     const delivery = online && src.delivery === 'Delivery'
-    const fee = delivery ? db.settings.fee : 0
-    const invoice = type === 'convert' ? src.bill || bill(lines, []) : bill(lines, db.taxes, buy)
+    const member = wallet(db, online ? user : src.party)
+    const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
+    check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
+    const fee = delivery && !member.free ? db.settings.fee : 0
+    const invoice = type === 'convert' ? src.bill || bill(lines, []) : bill(lines, db.taxes, buy, redeemed)
     const amount = number(invoice.grand + fee, 1, 1000000000000)
     if (online && src.expectedTotal != null)
       check(src.expectedTotal === amount, 'The total changed. Review the order.')
@@ -248,6 +252,10 @@ function post(db, u, a, day) {
     }
     if (kind === 'Quote') check(doc.expiry >= day, 'Set a valid quotation expiry date.')
     if (kind === 'Sale') {
+      if (db.rewardPlan.active) {
+        doc.rewardRule = { unit: member.unit, bonus: member.bonus, tier: member.tier }
+        doc.redeemed = redeemed
+      }
       for (const l of lines)
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       if (!online) check([...methods, 'On account', 'Cheque'].includes(method), 'Invalid sale method.')
@@ -552,6 +560,10 @@ function post(db, u, a, day) {
       required(a.category),
     )
     event = sign === 1 ? 'Income recorded' : 'Expense recorded'
+  } else if (type === 'rewardPlan') {
+    db.rewardPlan = configurePlan(a)
+    event = 'Loyalty benefits updated'
+    ref = 'Rewards'
   } else if (type === 'credit') {
     ref = locate(db.customers, a.id).id
     upsert(db.credit, {
@@ -781,6 +793,7 @@ function post(db, u, a, day) {
     } else throw Error('Unknown action.')
     if (sale) track(d, day)
   }
+  syncRewards(db, day)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref
 }

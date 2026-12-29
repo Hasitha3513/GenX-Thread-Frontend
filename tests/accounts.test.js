@@ -171,3 +171,47 @@ test('bank transfer pickup remains unpaid until staff receipt, unlike card simul
   post('fulfil', { id })
   assert.equal(tracking(doc(id)), 'Collected')
 })
+import { wallet, redeemLimit } from '../src/commerce/rewards.js'
+test('points debit immediately, earn at settlement and unwind on cancellation and split returns', () => {
+  const { p, db, checkout, post, doc } = setup(),
+    member = () => wallet(db(), 'customer')
+  const before = member().balance
+  assert.ok(before >= 100)
+  assert.throws(() => checkout({ redeem: before + 1 }))
+  const id = checkout({ redeem: 100 })
+  assert.equal(member().balance, before - 100)
+  post('cancelOrder', { id }, 'customer')
+  assert.equal(member().balance, before)
+  activate(post, 'VAT', 18)
+  const sale = checkout({ redeem: 101, lines: [{ id: p.id, price: p.price, qty: 2 }] })
+  for (let i = 0; i < 3; i++) post('fulfil', { id: sale })
+  assert.equal(member().balance, before - 101)
+  post('paySale', { id: sale, amount: doc(sale).total, method: 'Cash' }, 'accounts')
+  assert.equal(member().balance, before - 101 + doc(sale).earned)
+  const total = doc(sale).total
+  assert.ok(doc(sale).earned > 0)
+  let refunded = 0
+  for (let i = 0; i < 2; i++) {
+    const r = post('return', { id: sale, sku: p.id, qty: 1, reason: 'Wrong size' })
+    post('resolve', { id: r, approve: true, restock: true })
+    refunded -= db().returns.find((x) => x.id === r).delta
+  }
+  assert.equal(refunded, total)
+  assert.equal(member().balance, before)
+})
+test('benefit changes preserve existing point balances and award rates', () => {
+  const { p, post, db, checkout, doc } = setup(),
+    plan = { ...db().rewardPlan, silver: 1, gold: 2, goldBonus: 100, cap: 5 }
+  assert.throws(() => post('rewardPlan', plan, 'sales'))
+  post('rewardPlan', plan)
+  const w = wallet(db(), 'customer')
+  assert.equal(w.tier, 'Gold')
+  assert.equal(redeemLimit(db(), w, 10000), 500)
+  const id = checkout({ delivery: 'Delivery', area: 'Colombo', address: 'Test', method: 'Card demo' })
+  assert.equal(doc(id).fee, 0)
+  post('rewardPlan', { ...plan, active: false })
+  for (const step of ['Accept', 'Prepare', 'Dispatch', 'Deliver'])
+    post('route', { id, step, collected: 0, note: 'Test' })
+  assert.equal(doc(id).earned, Math.floor(p.price / 50))
+  assert.throws(() => checkout({ redeem: 100 }))
+})

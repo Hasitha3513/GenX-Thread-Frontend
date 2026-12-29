@@ -557,3 +557,69 @@
     overflow-wrap: anywhere;
   }
 }
+.member-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(18px, 4vw, 60px);
+  background: linear-gradient(122deg, #121c28 25%, #26384a);
+  padding: clamp(22px, 3vw, 38px);
+  color: white;
+  border-radius: 18px;
+  align-items: center;
+}
+.member-card small {
+  color: #d5dee7;
+}
+.member-card strong {
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.member-card em {
+  font-size: 1.2rem;
+  font-style: normal;
+  letter-spacing: 0;
+}
+.member-card svg,
+.member-card .link {
+  color: #ffd05e;
+}
+.member-card .link {
+  align-self: flex-start;
+}
+.member-card > div:first-child .row span {
+  background: #ffc747;
+  color: #172534;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.member-card progress {
+  accent-color: #ffc747;
+  height: 9px;
+  width: 100%;
+  display: block;
+  margin-bottom: 9px;
+}
+.redeem-box {
+  border-radius: 10px;
+  padding: 16px;
+  background: #fff6dd;
+  gap: 10px;
+}
+.redeem-box .between {
+  align-items: flex-end;
+}
+.redeem-box .btn {
+  flex: none;
+}
+@media (max-width: 720px) {
+  .member-card {
+    grid-template-columns: 1fr;
+  }
+  .member-card > div + div {
+    padding-top: 16px;
+    border-top: 1px solid #ffffff25;
+  }
+}

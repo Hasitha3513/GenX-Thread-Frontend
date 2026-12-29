@@ -6,6 +6,7 @@ import {
   Layers,
   Truck,
   Calculator,
+  Gift,
   CreditCard,
   BookOpen,
   MessagesSquare,
@@ -48,6 +49,7 @@ import { Requests } from '../Negotiation'
 import { Taxes } from './Taxes'
 import { Books } from './Books'
 import { Credit } from './Credit'
+import { Rewards } from './Rewards'
 import './erp.css'
 
 const sections = [
@@ -87,6 +89,7 @@ const sections = [
     [
       ['performance', 'Agent incentives', Target],
       ['profit', 'Profit & ROI', TrendingUp],
+      ['loyalty', 'Customer loyalty', Gift],
       ['credit', 'Customer credit', CreditCard],
       ['books', 'Accounting', BookOpen],
       ['taxes', 'Tax register', Calculator],
@@ -419,6 +422,8 @@ function MainView({ page, notices, period, setPeriod }) {
       return <Performance />
     case 'profit':
       return <Profit period={period} />
+    case 'loyalty':
+      return <Rewards />
     case 'credit':
       return <Credit />
     case 'books':

@@ -1,4 +1,5 @@
 import { TaxSettings } from './Taxes'
+import { BenefitsButton } from './Rewards'
 import React, { useState } from 'react'
 import { Plus, Download } from 'lucide-react'
 import { sum, money, summary, dateKey, methods } from '../domain'
@@ -313,6 +314,10 @@ export function Settings() {
         </form>
       </div>
       <TaxSettings />
+      <section className="panel between wrap">
+        <h2>Customer loyalty</h2>
+        <BenefitsButton />
+      </section>
       <div className="panel stack settings">
         <h2>Workspace roles</h2>
         <p>
