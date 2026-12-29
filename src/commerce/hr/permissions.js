@@ -1,3 +1,4 @@
+import { accessWindowIssue } from '../../domain/rules/accessWindow.js'
 import { ensure, required, date, choice, records } from '../suite/core.js'
 import { terms, workers, periodOf } from './pay.js'
 
@@ -68,12 +69,9 @@ function rules(input, job, allowed) {
     until = p.until ? date(p.until, from || undefined) : ''
   const start = p.start || '',
     end = p.end || ''
-  const clock = /^([01]\d|2[0-3]):[0-5]\d$/
-  ensure(
-    (!start && !end) || (clock.test(start) && clock.test(end) && start !== end),
-    'Set both shift times, or clear both for all hours.',
-  )
   const days = p.days ?? weekdays
+  const issue = accessWindowIssue({ start, end, from, until, days })
+  ensure(!issue, issue)
   ensure(
     Array.isArray(days) && days.length && days.every((x) => weekdays.includes(x)),
     'Choose at least one weekday.',

@@ -1,3 +1,4 @@
+import { workspaceClient } from '../src/app/providers/api'
 import { it, expect, vi } from 'vitest'
 import { z } from 'zod'
 import { createClient, ApiError, retryRead } from '../src/services/api/client'
@@ -47,5 +48,16 @@ it('rejects malformed Google profiles without storing tokens', async () => {
     await expect(googleProfile('token', contract.signal)).resolves.toEqual({ sub: '42' })
   } finally {
     vi.unstubAllGlobals()
+  }
+})
+
+it('uses the configured workspace URL independently from Google', async () => {
+  vi.stubEnv('VITE_API_BASE_URL', '/test-api/v2')
+  try {
+    const transport = vi.fn(async (_url: RequestInfo | URL) => Response.json({ id: 5 }))
+    expect(await workspaceClient({ transport })(contract)).toEqual({ id: 5 })
+    expect(String(transport.mock.calls[0]?.[0])).toBe(location.origin + '/test-api/v2/items')
+  } finally {
+    vi.unstubAllEnvs()
   }
 })

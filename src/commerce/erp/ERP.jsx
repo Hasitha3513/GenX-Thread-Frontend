@@ -1,3 +1,4 @@
+import { Breadcrumbs } from '../../layouts/AdminLayout/Breadcrumbs'
 import { PeoplePortal } from '../hr/HR'
 import { TyreCare, CareReminders } from '../care/Desk'
 import { Categories } from '../tyres/Management'
@@ -644,6 +645,25 @@ function BackOffice() {
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [])
+  const sectionName = nav.find(([, links]) => links.some(([id]) => id === page))?.[0]
+  const detail =
+    page === 'settings'
+      ? access
+        ? 'Users & access'
+        : seasonal
+          ? 'Seasonal animations'
+          : ''
+      : selected
+        ? 'Customer ledger'
+        : ''
+  const path =
+    sectionName && page !== 'dashboard'
+      ? [
+          { label: sectionName },
+          { label: title, href: detail ? '#' + page : undefined },
+          ...(detail ? [{ label: detail }] : []),
+        ]
+      : []
   const low = canOpen(user.role, 'inventory') ? alerts(db) : []
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
@@ -864,6 +884,7 @@ function BackOffice() {
           </div>
         </header>
         <main>
+          <Breadcrumbs items={path} />
           <MainView
             key={page}
             page={page}

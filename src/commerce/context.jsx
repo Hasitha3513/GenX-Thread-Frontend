@@ -1,3 +1,7 @@
+import { DataGrid } from '../components/tables/DataGrid'
+import { Dialog } from '../components/common/Dialog'
+export { SearchBox } from '../components/forms/SearchBox'
+export { Empty } from '../components/feedback/Empty'
 import { save } from '../services/storage/download'
 import { t as localText } from './suite/locale.js'
 import { device, workspaceKey as key, currentBranch } from '../services/storage/browser.js'
@@ -15,17 +19,7 @@ export {
 import { atBranch, updateBranch, branches } from './suite/management.js'
 import { storeData } from './suite/crm.js'
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react'
-import {
-  X,
-  CheckCircle2,
-  AlertCircle,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Printer,
-  Download,
-  Disc3,
-} from 'lucide-react'
+import { X, CheckCircle2, AlertCircle, Printer } from 'lucide-react'
 import { transact, dateKey, label } from './domain.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
@@ -204,41 +198,6 @@ export function Provider({ children }) {
     </Context.Provider>
   )
 }
-function Dialog({ title, content, close, children, wide }) {
-  const ref = useRef()
-  useEffect(() => {
-    const d = ref.current
-    d.showModal()
-    const prior = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      d.close()
-      document.body.style.overflow = prior
-    }
-  }, [])
-  return (
-    <dialog
-      aria-label={title}
-      ref={ref}
-      className={wide ? 'wide' : ''}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
-      }}
-    >
-      <div>
-        <div className="between dialog-bar">
-          <h2>{title}</h2>
-          <button className="icon" aria-label="Close dialog" onClick={close}>
-            <X />
-          </button>
-        </div>
-        <div className="dialog-main">{content}</div>
-      </div>
-      {children}
-    </dialog>
-  )
-}
 export function Logo() {
   return (
     <a className="mark" href="/" aria-label="Heavy Machinery Tyre Point home">
@@ -328,14 +287,6 @@ export function Form({ children, submit, button = 'Save changes', disabled = fal
     </form>
   )
 }
-export function Empty({ children }) {
-  return (
-    <div className="empty">
-      <Disc3 />
-      {children || 'No matching records'}
-    </div>
-  )
-}
 export function Photo({ p }) {
   return (
     <div className="row sku">
@@ -347,20 +298,6 @@ export function Photo({ p }) {
         <small>{label(p).split('· ').at(-1)}</small>
       </div>
     </div>
-  )
-}
-export function SearchBox({ value, onChange, placeholder = 'Search records' }) {
-  return (
-    <label className="search">
-      <Search />
-      <input
-        type="search"
-        aria-label={placeholder}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
   )
 }
 export function exportCSV(name, rows) {
@@ -382,93 +319,6 @@ export function Print() {
     </button>
   )
 }
-export function Grid({
-  cols,
-  rows,
-  draw,
-  filename = 'HMTP',
-  csv,
-  tools,
-  compact = false,
-  initial = '',
-  pageSize = 12,
-}) {
-  const [q, set] = useState(initial),
-    [page, to] = useState(0)
-  const shown = rows.filter((row) => !q || JSON.stringify(row).toLowerCase().includes(q.toLowerCase().trim()))
-  const last = Math.max(0, Math.ceil(shown.length / pageSize) - 1),
-    current = Math.min(last, page)
-  const visible = compact ? shown : shown.slice(current * pageSize, (current + 1) * pageSize)
-  return (
-    <div className={compact ? 'grid-box' : 'grid-box records'}>
-      {!compact && (
-        <div className="grid-tools noprint">
-          <SearchBox
-            value={q}
-            onChange={(x) => {
-              set(x)
-              to(0)
-            }}
-          />
-          {tools}
-          {csv && (
-            <button
-              className="btn"
-              disabled={!shown.length}
-              onClick={() => exportCSV(filename, [cols, ...shown.map(csv)])}
-            >
-              <Download /> CSV
-            </button>
-          )}
-        </div>
-      )}
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              {cols.map((c, i) => (
-                <th key={i}>{c}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row, index) => (
-              <tr key={row.id || index}>
-                {draw(row).map((cell, i) => (
-                  <td key={i} data-field={cols[i]}>
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!visible.length && <Empty />}
-      {!compact && (
-        <div className="between pagination noprint">
-          <span>{shown.length} records</span>
-          <div className="row">
-            <button
-              className="icon"
-              aria-label="Previous page"
-              disabled={!current}
-              onClick={() => to(current - 1)}
-            >
-              <ChevronLeft />
-            </button>
-            {current + 1} / {last + 1}
-            <button
-              className="icon"
-              aria-label="Next page"
-              disabled={current >= last}
-              onClick={() => to(current + 1)}
-            >
-              <ChevronRight />
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  )
+export function Grid(props) {
+  return <DataGrid {...props} download={exportCSV} />
 }

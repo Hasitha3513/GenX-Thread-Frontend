@@ -60,10 +60,11 @@ export default function Login() {
               autoComplete="off"
             />
           </label>
-          <label className="field">
-            Password
+          <div className="field">
+            <label htmlFor="login-password">Password</label>
             <div className="password">
               <input
+                id="login-password"
                 type={visible ? 'text' : 'password'}
                 required
                 {...register('password')}
@@ -81,7 +82,7 @@ export default function Login() {
                 {visible ? <EyeOff /> : <Eye />}
               </button>
             </div>
-          </label>
+          </div>
           <div role="alert" id="login-error" className="error">
             {errors.username?.message || errors.password?.message || error}
           </div>

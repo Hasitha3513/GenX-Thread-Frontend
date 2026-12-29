@@ -1,0 +1,28 @@
+.erp-path ol,
+.erp-path li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.erp-path ol {
+  padding: 0;
+  list-style: none;
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.erp-path li[aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+.erp-path a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.erp-path a:hover {
+  color: var(--focus);
+}

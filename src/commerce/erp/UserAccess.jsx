@@ -1,3 +1,4 @@
+import { useAccessDraft, accessWindowIssue } from '../../features/staff-access'
 import React, { useState } from 'react'
 import {
   ShieldCheck,
@@ -48,60 +49,26 @@ function AccessEditor({ account, selected }) {
     portal = account?.role === 'Employee',
     fixed = !!account?.employee
   const available = roster(db).filter((x) => !x.issue && !x.account)
-  const [id, pick] = useState(account?.employee || selected || ''),
-    [role, assign] = useState(account?.role || 'Sales')
-  const [active, enable] = useState(account?.active ?? true),
-    [readOnly, view] = useState(account?.readOnly ?? true)
-  const [policy, set] = useState({
-    from: '',
-    until: '',
-    start: '',
-    end: '',
-    department: '',
-    site: '',
-    days: weekdays,
-    denied: [],
-    ...account?.policy,
-  })
+  const { id, pick, role, assign, active, enable, readOnly, view, login, rename, policy, update, command } =
+    useAccessDraft(account, selected, weekdays)
   const [preview, simulate] = useState({ day: dateKey(), time: todayLocal().slice(11, 16) })
   const [query, search] = useState('')
-  const [login, rename] = useState('')
   const { person, job, issue } = hrIdentity(db, id, dateKey())
-  const update = (change) => set((p) => ({ ...p, ...change }))
   const locks = ['department', 'site'].filter((k) => policy[k] && policy[k] !== job?.[k])
   const commands = roleCommands(role).sort((a, b) => label(a).localeCompare(label(b)))
   const count = commands.length - policy.denied.length
-  const invalid = !policy.days.length
-    ? 'Select at least one workday.'
-    : policy.from && policy.until && policy.until < policy.from
-      ? 'Check the end date.'
-      : !policy.start !== !policy.end || (policy.start && policy.start === policy.end)
-        ? 'Enter two different times or clear both.'
-        : locks.length
-          ? 'HR details have changed. Review and update the locked fields.'
-          : ''
+  const invalid =
+    accessWindowIssue(policy) ||
+    (locks.length ? 'HR details have changed. Review and update the locked fields.' : '')
   const candidate = { active, role, policy, branch: branchKey(db), employee: id }
   const outcome =
     invalid ||
     (!preview.day || !preview.time
       ? 'Set preview date and time'
       : staffStatus(db, candidate, preview.day, preview.time))
-  const action = account ? 'Change employee access' : 'Add employee login'
   function submit(data) {
     run(
-      {
-        type: 'operation',
-        op: action,
-        employee: id,
-        id: account?.id,
-        version: account?.accessVersion || 0,
-        login,
-        role,
-        state: active ? 'Active' : 'Disabled',
-        mode: mode({ readOnly }),
-        policy,
-        note: data.note,
-      },
+      command(data.note),
       account
         ? 'Access updated. Sign in again to apply changes.'
         : 'Created staff-' + login.trim().toLowerCase() + ' · Demo password Demo123',
@@ -138,7 +105,6 @@ function AccessEditor({ account, selected }) {
             ]}
             onChange={(e) => {
               pick(e.target.value)
-              update({ site: '', department: '' })
             }}
           />
         )}
@@ -186,8 +152,6 @@ function AccessEditor({ account, selected }) {
             value={role}
             onChange={(e) => {
               assign(e.target.value)
-              view(true)
-              update({ denied: [] })
               search('')
             }}
           />
