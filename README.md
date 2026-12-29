@@ -1,5 +1,7 @@
 # Heavy Machinery Tyre Point
 
+[Migration results](TASKS.md) · [Architecture](ARCHITECTURE.md) · [Development](DEVELOPMENT_GUIDE.md) · [Design](DESIGN_SYSTEM.md) · [Tests](TESTING_STRATEGY.md) · [Business contract](SPEC.md) · [Contributor instructions](AGENTS.md)
+
 This React and Vite site presents the Colombo shop's catalogue with a guided finder, product links, size comparisons and a local quote draft. Use Node.js 22.12 or later. Run `npm ci`, `npm run dev`, `npm test`, `npm run build` and `npm run preview` for setup, development, tests, static output and preview respectively.
 
 ## React store and ERP preview

@@ -4,7 +4,7 @@
 
 Measured at `786d4b4` using Node 24.24.0 and npm 11.21.3. React 19.2.9 and Vite 7.3.8 served five HTML entry points. The public application also rendered catalogue pages at build time. The workspace used Context, local state, browser storage, local transaction rules, hand-written navigation and CSS. There were 65 JS and 73 JSX source files with 38,740 lines. No TypeScript or lint gate was configured.
 
-The original checks passed 214 business tests, 144 route and locale renders, 5 generated-page tests and 10 browser journeys over two viewport widths. Production generated 113 pages. The 10 application JS files under dist/assets totalled 1,099,409 bytes and 364,469 bytes compressed individually at gzip level 6. This aggregate includes lazy chunks and excludes OCR binaries.
+The original checks passed 214 business tests, 144 route and locale renders, 5 generated-page tests and 10 browser journeys over two viewport widths. Production generated 113 pages. The 10 application JS files under dist/assets totalled 1,099,409 bytes and 365,571 bytes compressed individually by Node at gzip level 6. This aggregate includes lazy chunks and excludes OCR binaries.
 
 Two cyclic groups contained five files each. The profit calculator imported the transaction engine for a sum function. Page markup lived inside the ERP operations implementation, creating reverse imports through tables, tyre screens and documents. Other risks include a 1,352-line transaction engine, mixed session and UI code, repeated storage reads and client-only access control.
 
@@ -18,3 +18,56 @@ Two cyclic groups contained five files each. The profit calculator imported the 
 6. Standardize tokens, feedback and accessible table capabilities without replacing approved visual design.
 7. Isolate network operations and client preferences. Gate dependencies and imports in CI.
 8. Run functional, structural, accessibility and bundle comparisons. Record outstanding work.
+
+## Migration record
+
+Phases 1–3 established the original behaviour, dependency risks and scope in this file, SPEC.md and AGENTS.md. The implementation on feature/hmtp-frontend-architecture followed the plan.
+
+| Phase | Outcome |
+| --- | --- |
+| 4 | Strict TS, Vite aliases, reproducible dependencies, lint, formatter and source graph checks |
+| 5 | Protected route shell, lazy screen entry, schema-validated login, storage and session services, public commerce interface and shared rules. Both import cycles removed. |
+| 6 | Semantic CSS, navigation breadcrumbs, accessible dialog and feedback, responsive login, shared search, sort, selection, export and column preferences |
+| 7 | Explicit demo configuration, typed API transport, Google identity contract, query provider, table preference store, typed staff draft, shared access-window validator and negative boundary tests |
+| 8 | Local validation and build comparison below. Follow-ups remain tracked here. |
+
+### Technology choices
+
+Keep React 19, Vite 7, Lucide, CSS and native controls. React Router DOM handles entry, Zustand holds display preferences, TanStack Table supports shared records, React Hook Form and Zod support login and validation, and TanStack Query handles optional identity requests. Use Vitest, Testing Library, existing Node tests, Playwright, axe-core, ESLint and Prettier. Preserve existing graphics and date calculations. There is no new use case for a second style system, animation engine, chart library or date picker. Injected transport covers HTTP tests without inventing a workspace API.
+
+### Validation
+
+| Local check | Previous | This branch |
+| --- | ---: | ---: |
+| Node tests | 214 | 216 |
+| Vitest tests | No suite | 12 |
+| Role and locale render checks | 144 | 144 |
+| Generated pages | 113 | 113 |
+| SEO and static output tests | 5 | 5 |
+| Cyclic source groups | 2 | 0 |
+
+The clean install, strict type check, lint with zero warnings, formatting check, browser and SSR production builds passed. The graph scan covered 168 source files and 685 resolved dependencies. ESLint covers applicable JS, JSX, TS and TSX sources. Strict TypeScript covers the new layers, with 24 typed source files and selected JS checks. Legacy JSX is still incremental.
+
+The complete browser suite passed six Playwright scripts at 1280 and 390 px. Login and Users & Access returned zero axe violations at both widths. Keyboard sign-in, Escape and focus return, selected CSV, cross-tab staff changes, customer orders, inventory, tyre care, OCR, HR and payroll were exercised.
+
+An earlier Chromium run lost a renderer in the two-tab tyre scenario. Another browser build timed out during navigation. The successful full run used headless Chromium 158 with GPU compositing disabled and bounded disk and media caches. No assertions were removed. A separate production preview passed ten entry, alias and sitemap HTTP checks and repeated the architecture and tyre journeys at both widths. [UNCONFIRMED] The original browser crash cause and GPU-specific behaviour on physical devices.
+
+### Bundle comparison
+
+Both revisions were measured using Node zlib at gzip level 6. HTML rows count unique JS references in the page source before lazy loads. The four commerce pages share the same shell. The totals include optional modules and are not a per-visit download estimate.
+
+| Bytes | Previous | This branch | Change |
+| --- | ---: | ---: | ---: |
+| Public HTML JS references, gzip | 149,870 | 150,922 | +1,052 |
+| Commerce HTML JS references, gzip | 188,865 | 182,869 | −5,996 |
+| All application JS, raw | 1,099,409 | 1,288,186 | +188,777 |
+| All application JS, gzip | 365,571 | 423,097 | +57,526 |
+
+Code splitting keeps the optional Google and query code out of the default entry. The new routing, form, validation and table dependencies increase aggregate JS by 15.7% compressed. Prioritize browser measurements of login and large tables before further splitting. [UNCONFIRMED] Field timing, cache hit rates and performance on low-end devices.
+
+### Remaining work
+
+1. Migrate remaining transaction, payroll and accounting slices to strict TypeScript in small behaviour-tested changes. Enforce more granular boundaries within legacy commerce after each extraction.
+2. [UNCONFIRMED] Agree real API contracts, server identity, authorization, session expiry and synchronization before using private records. No backend work is included.
+3. [UNCONFIRMED] Complete assistive technology, device and full-site WCAG 2.2 AA reviews. Extend keyboard coverage to existing drawers and menus.
+4. Exercise high-volume inventory and long-ledger sorting. Measure interaction latency and load real-device traces before setting budgets.

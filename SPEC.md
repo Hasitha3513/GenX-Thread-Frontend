@@ -14,4 +14,4 @@ The approved reference is commit `786d4b4` on `feature/hmtp-frontend-review`. Pr
 
 ## Acceptance
 
-Run the baseline business suites plus strict type, import graph, lint, component, API and browser tests. Document exceptions, measured performance and incomplete migration work. This branch does not authorize deployment.
+Run the baseline business suites plus strict type, import graph, lint, component, API and browser tests. Document exceptions, measured performance and incomplete migration work. Publication requires separate authorization for the specific target.
