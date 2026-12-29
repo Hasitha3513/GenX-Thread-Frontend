@@ -38,6 +38,7 @@ export function profit(db, from, to) {
   const capital = db.settings.capital
   return {
     gross,
+    revenue: billed + changes,
     net,
     capital,
     roi: capital ? (net / capital) * 100 : null,

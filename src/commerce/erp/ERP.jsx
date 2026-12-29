@@ -50,6 +50,7 @@ import { Taxes } from './Taxes'
 import { Books } from './Books'
 import { Credit } from './Credit'
 import { Rewards } from './Rewards'
+import { Insights } from './Insights'
 import './erp.css'
 
 const sections = [
@@ -172,15 +173,15 @@ function Dashboard({ period, set }) {
     supply = user.role === 'Inventory'
   const stats = manager
     ? [
-        ['Income', money(receipts), HandCoins, 'finance', 'Cash received'],
-        ['Expenses', money(spending), ReceiptText, 'finance', 'Cash paid out'],
+        ['Cash received', money(receipts), HandCoins, 'finance', 'All inflows'],
+        ['Cash paid out', money(spending), ReceiptText, 'finance', 'All outflows'],
         ['Net cash flow', money(net), Wallet, 'reports', 'Income less expenses'],
         ['Sales', sales.length, ShoppingBag, 'sales', money(current.booked) + ' invoiced'],
       ]
     : supply
       ? [
           ['Stock on hand', units, Boxes, 'inventory', 'Both locations'],
-          ['Inventory value', money(value), Wallet, 'inventory', 'At unit cost'],
+          ['Inventory value', money(value), Wallet, 'inventory', 'At batch cost'],
           ['Low stock', low.length, TriangleAlert, 'alerts', 'Including zero stock'],
           [
             'Open POs',
@@ -240,6 +241,7 @@ function Dashboard({ period, set }) {
           </a>
         ))}
       </div>
+      {manager && <Insights key={period} period={period} cash={current.cash} />}
       <div className={'dash-body ' + (!manager ? 'single' : '')}>
         {manager && (
           <div className="panel">
