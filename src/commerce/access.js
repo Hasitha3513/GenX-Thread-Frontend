@@ -49,6 +49,7 @@ export const grants = {
       'pettyReverse',
     ]),
   ],
+  Employee: ['operation'],
   HR: ['operation'],
   Accounts: finance,
   Sales: sales,

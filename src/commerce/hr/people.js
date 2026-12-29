@@ -160,6 +160,11 @@ function personnel(ctx) {
   if (a.candidate && !prior) {
     const c = find('candidate', a.candidate)
     ensure(c.stage === 'Offered' && !c.employee, 'Offer required.')
+    ensure(
+      rows('candidate').filter((v) => v.job === c.job && v.stage === 'Hired').length <
+        find('vacancy', c.job).spots,
+      'No open positions left.',
+    )
     c.employee = p.id
     c.stage = 'Hired'
   }
@@ -223,8 +228,15 @@ export const peopleActions = {
     },
   ],
   'Request staff leave': [
-    people,
-    ({ a, find, add, rows }) => {
+    ['Employee', 'HR'],
+    ({ a, find, add, rows, u }) => {
+      if (u.role === 'Employee')
+        ensure(
+          rows('staff').some(
+            (s) => s.employee === a.employee && s.login === u.id && s.active && s.role === 'Employee',
+          ),
+          'This leave request must be your own.',
+        )
       const emp = find('employee', a.employee),
         start = date(a.start),
         end = date(a.end, start)

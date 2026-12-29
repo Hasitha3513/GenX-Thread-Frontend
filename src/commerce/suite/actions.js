@@ -21,7 +21,9 @@ import { workshopChecks } from '../care/workshop.js'
 import { commercialActions } from '../care/commercial.js'
 import { peopleActions } from '../hr/people.js'
 import { payrollActions } from '../hr/payroll.js'
+import { talentActions } from '../hr/lifecycle.js'
 const operations = {
+  ...talentActions,
   ...peopleActions,
   ...payrollActions,
   ...commercialActions,

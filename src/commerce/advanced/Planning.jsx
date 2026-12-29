@@ -191,10 +191,21 @@ function Plans() {
   )
 }
 function Slips() {
+  const { db } = useApp()
+  return (
+    <div className="stack">
+      <a className="btn gold" href="#payroll">
+        Open HR & payroll
+      </a>
+      <LegacySlips />
+    </div>
+  )
+}
+function LegacySlips() {
   const { db, user, show } = useApp(),
-    employees = records(db, 'employee'),
+    employees = records(db, 'employee').filter((p) => !p.code),
     manager = user.role === 'Manager',
-    slips = records(db, 'slip')
+    slips = records(db, 'slip').filter((r) => !r.base.hr)
   return (
     <>
       <Entry

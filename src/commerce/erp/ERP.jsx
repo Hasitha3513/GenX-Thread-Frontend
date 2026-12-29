@@ -1,3 +1,4 @@
+import { PeoplePortal } from '../hr/HR'
 import { TyreCare, CareReminders } from '../care/Desk'
 import { Categories } from '../tyres/Management'
 import { Serials, Warehouse, Claims } from '../suite/Stock'
@@ -107,7 +108,7 @@ const sections = [
     [
       ['insights', 'Business insights', ChartNoAxesCombined],
       ['routes', 'Route planning', MapPinned],
-      ['payroll', 'Team & payroll', Users],
+      ['payroll', 'HR & payroll', Users],
 
       ['builder', 'Report builder', FileText],
     ],
@@ -283,6 +284,11 @@ function Dashboard({ period, set }) {
               <option value="14">Last 14 days</option>
               <option value="30">Last 30 days</option>
             </select>
+          )}
+          {canOpen(user.role, 'payroll', db) && (
+            <a className="btn" href="#payroll">
+              <Users /> HR & payroll
+            </a>
           )}
           <NewDoc kind={supply ? 'Purchase' : 'Sale'} />
         </>
@@ -586,6 +592,7 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
 }
 export default function ERP() {
   const { user } = useApp()
+  if (['HR', 'Employee'].includes(user.role)) return <PeoplePortal />
   return user.role === 'Agent' ? <AgentPortal /> : <BackOffice />
 }
 function BackOffice() {

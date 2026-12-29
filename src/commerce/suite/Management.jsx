@@ -28,7 +28,6 @@ import {
   planRoute,
   reportRows,
   reportSources,
-  payEstimate,
 } from './management'
 import { total } from './core'
 import { sheet } from './finance'
@@ -387,85 +386,7 @@ export function Routes() {
     </Desk>
   )
 }
-export function PeopleDesk() {
-  const { db, user } = useApp(),
-    [period, set] = useState(dateKey().slice(0, 7))
-  const employees = records(db, 'employee'),
-    payroll = records(db, 'payroll')
-  return (
-    <Desk
-      title="Team & payroll"
-      note="Monthly base plus recorded overtime and commissions. Leave and absence are recorded separately."
-      actions={
-        <>
-          {user.role === 'Manager' && (
-            <Act
-              primary
-              op="Add employee"
-              fields={[
-                ['name', 'Employee name'],
-                ['department', 'Department'],
-                num('salary', 'Monthly salary', undefined, 1),
-                num('rate', 'Hourly overtime rate', 0),
-              ]}
-            />
-          )}
-          <Act
-            op="Attendance"
-            disabled={!employees.length}
-            fields={[
-              select('employee', 'Employee', employees),
-              when('shift', 'Day'),
-              ['status', 'Attendance', ['Present', 'Leave', 'Absent']],
-              num('hours', 'Overtime hours', 0, 0, 24),
-              num('commission', 'Commission earned', 0),
-            ]}
-          />
-        </>
-      }
-    >
-      <Field title="Payroll period" type="month" value={period} onChange={(e) => set(e.target.value)} />
-      <Table
-        headers="Employee|Department|Days|Leave|Base|Overtime|Commission|Gross pay"
-        rows={employees.map((x) => {
-          const p = payEstimate(db, x.id, period)
-          return [
-            x.id + ' · ' + x.name,
-            x.department,
-            p.days,
-            p.leave,
-            money(p.base),
-            money(p.overtime),
-            money(p.commission),
-            money(p.net),
-          ]
-        })}
-        actions={([name]) => {
-          const employee = name.split(' · ')[0]
-          return payroll.some((x) => x.employee === employee && x.period === period) ? (
-            'Paid'
-          ) : (
-            <a href="#planning/payroll" className="btn">
-              Review payroll
-            </a>
-          )
-        }}
-      />
-      <h2>Time register</h2>
-      <Table
-        headers="Day|Employee|Attendance|Overtime hours|Commission"
-        rows={records(db, 'attendance')
-          .filter((x) => x.shift.startsWith(period))
-          .map((x) => [x.shift, x.employee, x.status, x.hours, money(x.commission)])}
-      />
-      <h2>Payments</h2>
-      <Table
-        headers="Reference|Employee|Date|Period|Paid"
-        rows={payroll.map((x) => [x.id, x.employee, x.date, x.period, money(x.net)])}
-      />
-    </Desk>
-  )
-}
+export { PeopleDesk } from '../hr/HR'
 export { inbox as pending } from '../review/office.js'
 import { inbox as pending } from '../review/office.js'
 import { Outcome } from '../review/Office'

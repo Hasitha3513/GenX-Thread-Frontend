@@ -89,12 +89,15 @@ export const sharedActions = {
   ],
   'Change employee access': [
     [],
-    ({ a, find }) =>
-      Object.assign(find('staff'), {
+    ({ a, find }) => {
+      const account = find('staff')
+      ensure(!account.employee && account.role !== 'Employee', 'Manage employee self service in HR files.')
+      return Object.assign(account, {
         active: a.state === 'Active',
         role: choice(a.role, ['Accounts', 'Inventory', 'Sales', 'HR']),
         readOnly: a.mode === 'View only',
-      }),
+      })
+    },
   ],
   'Backup plan': [
     [],

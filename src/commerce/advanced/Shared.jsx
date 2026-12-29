@@ -91,19 +91,23 @@ function Staff() {
           x.readOnly ? 'View only' : 'Read and write',
           x.active ? 'Active' : 'Disabled',
         ])}
-        actions={([id, , , , r, m, s]) => (
-          <Act
-            op="Change employee access"
-            params={{ id }}
-            fields={[
-              [...role, r],
-              [...mode, m],
-              ['state', 'Status', ['Active', 'Disabled'], s],
-            ]}
-          >
-            Edit
-          </Act>
-        )}
+        actions={([id, , , , r, m, s]) =>
+          r === 'Employee' ? (
+            <small>Manage in HR files</small>
+          ) : (
+            <Act
+              op="Change employee access"
+              params={{ id }}
+              fields={[
+                [...role, r],
+                [...mode, m],
+                ['state', 'Status', ['Active', 'Disabled'], s],
+              ]}
+            >
+              Edit
+            </Act>
+          )
+        }
       />
     </>
   )
