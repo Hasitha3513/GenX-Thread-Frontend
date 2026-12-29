@@ -1,12 +1,15 @@
 import React, { useState } from 'react'
 import { Desk, useApp } from '../suite/kit'
 import { Wear, Sensors, Duals, Damage } from './Workshop'
+import { Demand, Offers, Suppliers } from './Commercial'
 import { Library } from './Showcase'
 import './care.css'
 export function TyreCare() {
   const { user } = useApp()
   const views = {
     'Product library': Library,
+    ...(user.role === 'Sales' ? {} : { Demand, 'Supplier quality': Suppliers }),
+    ...(user.role === 'Manager' ? { 'Age offers': Offers } : {}),
     ...(user.role === 'Inventory'
       ? {}
       : { 'Wear & hours': Wear, TPMS: Sensors, 'Dual wheels': Duals, 'Damage photos': Damage }),

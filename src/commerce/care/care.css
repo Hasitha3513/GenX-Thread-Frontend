@@ -203,3 +203,29 @@
     0 0 0 2px #15191c,
     0 0 0 4px white;
 }
+
+.care-offer {
+  color: #734809;
+  font-size: 0.87rem;
+  background: #fff4d3;
+  padding: 4px;
+  border-radius: 5px;
+}
+.care-filter {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+}
+.care-filter label {
+  min-width: 0;
+}
+.care-bars i {
+  display: block;
+  height: 6px;
+  border-radius: 4px;
+  background: #263b52;
+  margin-top: 4px;
+}
+.care-bars i + i {
+  background: #eea415;
+}

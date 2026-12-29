@@ -146,6 +146,12 @@ function Details({ selected, add }) {
             update(1)
           }}
         />
+        {p.ageOffer && p.ageOffer.price === p.price && (
+          <div className="care-offer">
+            <del>{money(p.ageOffer.list)}</del> · Stock offer through {p.ageOffer.end}. Ask HMTP for the exact
+            manufacture week.
+          </div>
+        )}
         <Showcase p={p} key={p.id} />
         <TyreSpecs p={p} word={t} />
         {sellable(p) ? (
@@ -222,7 +228,14 @@ function Card({ group, add, wishes, toggle, view }) {
         <div className="between buy-row">
           {sellable(p) ? (
             <>
-              <b>{money(p.price)}</b>
+              <b>
+                {p.ageOffer && p.ageOffer.price === p.price && (
+                  <small className="care-offer">
+                    <del>{money(p.ageOffer.list)}</del>{' '}
+                  </small>
+                )}
+                {money(p.price)}
+              </b>
               {!stock(p) ? (
                 <Backorder p={p} title={t('Backorder')} />
               ) : (

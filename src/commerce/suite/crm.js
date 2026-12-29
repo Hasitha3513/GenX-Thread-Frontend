@@ -1,3 +1,4 @@
+import { offerPrice } from '../care/commercial.js'
 import { batchBlocked, visibleGroup } from '../../tyreProfile.js'
 import { amount, total, records, get, required, ensure, date, choice, selling, review } from './core.js'
 import { addDays } from '../orders.js'
@@ -14,6 +15,7 @@ export function priceFor(db, p, party, day, company = false) {
   const dealer = records(db, 'dealer').find((c) => c.party === owner && c.status === 'Active')
   return Math.min(
     p.price,
+    offerPrice(db, p, day)?.price ?? p.price,
     contract?.price ?? p.price,
     Math.max(1, Math.round((p.price * (100 - (dealer?.rate || 0))) / 100)),
   )
@@ -53,6 +55,7 @@ export function storeData(db, id, day) {
       ...p,
       active: p.active && visibleGroup(db, p),
       price: priceFor(db, p, id, day),
+      ageOffer: offerPrice(db, p, day),
       shop: Math.max(0, free(db, p, day, id)),
       depot: 0,
     })),
