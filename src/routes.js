@@ -1,0 +1,19 @@
+import { inventory, groupPatterns, variantList } from './catalogue.js'
+
+export const directory = '/tyres/'
+export const models = groupPatterns(inventory).map(([p]) => p)
+const slug = (text) =>
+  text
+    .toLowerCase()
+    .replace(/\+/g, '-plus')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+export const modelName = (p) => p.brand + ' ' + p.name
+export const modelPath = (p) => directory + slug(modelName(p)) + '/'
+export function variantPath(p) {
+  return modelPath(p) + (variantList(p)[0].id === p.id ? '' : '?variant=' + encodeURIComponent(p.id))
+}
+export const routes = ['/', directory, ...models.map(modelPath)]
+export const normalizePath = (path) => path.replace(/\/index\.html$/, '/').replace(/\/$/, '') + '/'
+export const modelForPath = (path) => models.find((p) => modelPath(p) === normalizePath(path))
+export const imageText = (p) => modelName(p) + ' tyre for ' + p.category.toLowerCase()
