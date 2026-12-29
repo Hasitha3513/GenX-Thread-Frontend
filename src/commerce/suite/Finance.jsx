@@ -15,7 +15,16 @@ import {
   when,
   records,
 } from './kit'
-import { sheet, policies, openAccounts, forecast, payables, contribution, costCentres } from './finance'
+import {
+  canReviewRequest,
+  sheet,
+  policies,
+  openAccounts,
+  forecast,
+  payables,
+  contribution,
+  costCentres,
+} from './finance'
 import { total } from './core'
 export function decision(id) {
   return (
@@ -35,6 +44,19 @@ export function decision(id) {
 }
 export function approvalText(db, x) {
   const a = x.action
+  if (x.margin) {
+    const m = x.margin
+    const percent = (net, cost) => (net ? (((net - cost) * 100) / net).toFixed(2) + '%' : 'No net revenue')
+    return [
+      a.op || a.type,
+      db.customers.find((p) => p.id === m.party)?.name || m.party,
+      'Net ' + money(m.net),
+      'FIFO cost ' + money(m.cost),
+      'Margin ' + percent(m.net, m.cost),
+      'Floor ' + m.floor + '%',
+      ...m.lines.map((l) => l.qty + ' × ' + l.sku + ' (' + percent(l.net, l.cost) + ')'),
+    ].join(' · ')
+  }
   if (a.type === 'entry') return [a.category, a.note, money(a.amount), a.method].join(' · ')
   if (a.type === 'order') {
     const d = db.docs.find((d) => d.id === a.id)
@@ -52,11 +74,13 @@ export function Limits() {
   const { db, user } = useApp(),
     p = policies(db),
     manager = user.role === 'Manager',
-    rows = records(db, 'approval').filter((r) => manager || r.user === user.id)
+    rows = records(db, 'approval').filter(
+      (r) => manager || r.user === user.id || canReviewRequest(user, r) || r.reviewedBy === user.id,
+    )
   return (
     <Desk
       title="Spending limits"
-      note="Team requests above a limit wait for a manager. Manager entries post directly."
+      note="Low-margin sales require a second reviewer. Accounts reviews manager requests here. No stock or money moves until approval."
       actions={
         manager && (
           <>
@@ -72,7 +96,7 @@ export function Limits() {
               op="Set limits"
               fields={[
                 num('expense', 'Expense threshold', p.expense),
-                num('margin', 'Minimum margin for discounted prices (%)', p.margin, 0, 99),
+                num('margin', 'Minimum line margin after discounts (%) · 0 disables', p.margin, 0, 99),
                 num('purchase', 'PO threshold · 0 disables', p.purchase),
                 num('terms', 'Default supplier credit days', p.terms, 0, 365),
               ]}
@@ -92,7 +116,12 @@ export function Limits() {
       <Table
         headers="Request|Day|Operator|Type|Details|Status|Posted"
         rows={rows.map((x) => [x.id, x.date, x.user, x.reason, approvalText(db, x), x.status, x.ref || '—'])}
-        actions={([id, , , , , status]) => manager && status === 'Pending' && decision(id)}
+        actions={([id]) =>
+          canReviewRequest(
+            user,
+            rows.find((r) => r.id === id),
+          ) && decision(id)
+        }
       />
       <h2>Department thresholds</h2>
       <Table

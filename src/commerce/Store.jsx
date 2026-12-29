@@ -395,6 +395,10 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
         if (!deal) setCart([])
         location.assign('/account/#order-' + id)
       },
+      () => {
+        if (!deal) setCart([])
+        location.assign('/account/#review')
+      },
     )
   }
   if (dealId && !deal)
@@ -653,7 +657,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
 }
 
 function Account({ current, cart, setCart }) {
-  const { user, db, show } = useApp()
+  const { user, db, show, run } = useApp()
   if (current === 'services')
     return (
       <main className="shop-width section">
@@ -706,6 +710,36 @@ function Account({ current, cart, setCart }) {
       <p>
         Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
       </p>
+      {db.ops
+        .filter(
+          (x) =>
+            x.kind === 'approval' &&
+            x.action.type === 'checkout' &&
+            x.user === user.id &&
+            ['Pending', 'Rejected'].includes(x.status),
+        )
+        .map((x) => (
+          <div className="panel stack" key={x.id}>
+            <b>
+              {x.id} · {money(x.margin.total)} ·{' '}
+              {x.status === 'Pending' ? 'Awaiting store review' : 'Checkout declined'}
+            </b>
+            <small>
+              {x.date} · {x.margin.lines.map((l) => l.qty + ' × ' + l.sku).join(', ')} · No stock reserved or
+              payment posted.
+            </small>
+            {x.status === 'Pending' && (
+              <button
+                className="btn"
+                onClick={() =>
+                  run({ type: 'operation', op: 'Withdraw checkout', id: x.id }, 'Checkout withdrawn')
+                }
+              >
+                Withdraw checkout
+              </button>
+            )}
+          </div>
+        ))}
       <MemberCard />
       <Requests current={current} />
       <Tracking {...{ orders, current, cart, setCart }} />

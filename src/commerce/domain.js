@@ -1,6 +1,6 @@
 import { priceFor, syncCRM, companyFor } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
-import { gate } from './suite/finance.js'
+import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
 import { issueUnits, releaseUnits, validateUnits } from './suite/stock.js'
 import { operation } from './suite/actions.js'
 import { drawer } from './suite/counter.js'
@@ -90,7 +90,37 @@ const locate = (arr, id) => {
 }
 const prefix = { Purchase: 'PO', Quote: 'QT', Sale: 'INV' }
 // Mutate only a new seed or a transaction-local copy. Failed operations never publish partial changes.
-function post(db, u, a, day) {
+function submitApproval(db, u, a, day, reason, margin) {
+  const duplicate = db.ops.some(
+    (x) =>
+      x.kind === 'approval' &&
+      x.status === 'Pending' &&
+      x.user === u.id &&
+      JSON.stringify(x.action) === JSON.stringify(a),
+  )
+  check(!duplicate, 'This request is already awaiting review.')
+  const id = 'AUTH-' + ++db.sequence
+  db.ops.unshift({
+    id,
+    date: day,
+    user: u.id,
+    role: u.role,
+    kind: 'approval',
+    reason,
+    status: 'Pending',
+    action: structuredClone(a),
+    margin,
+  })
+  db.history.unshift({
+    id: 'LOG-' + ++db.sequence,
+    event: reason + ' submitted',
+    ref: id,
+    date: day,
+    user: u.id,
+  })
+  return id
+}
+function post(db, u, a, day, approved = false) {
   upgrade(db)
   const type = a.type
   authorize(db, u, a)
@@ -105,21 +135,8 @@ function post(db, u, a, day) {
     return ref
   }
   check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
-  const reason = gate(db, u, a)
-  if (reason) {
-    const id = next('AUTH')
-    db.ops.unshift({
-      id,
-      date: day,
-      user,
-      kind: 'approval',
-      reason,
-      status: 'Pending',
-      action: structuredClone(a),
-    })
-    db.history.unshift({ id: next('LOG'), event: reason + ' submitted', ref: id, date: day, user })
-    return id
-  }
+  const reason = !approved && gate(db, u, a)
+  if (reason) return submitApproval(db, u, a, day, reason)
 
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
     if (amount) {
@@ -361,7 +378,9 @@ function post(db, u, a, day) {
       make,
       move,
       take,
-      execute: (action) => post(db, u, action, day),
+      // Replay a reviewed request under the original operator, including their till.
+      execute: (action, request) =>
+        post(db, request?.role ? { id: request.user, role: request.role } : u, action, day, !!request),
     })
     ref = result.ref
     event = result.event
@@ -921,8 +940,20 @@ function post(db, u, a, day) {
   return ref
 }
 export function transact(db, user, action, day = dateKey()) {
-  const next = structuredClone(db)
-  const ref = post(next, user, action, day)
+  let next = structuredClone(db)
+  let ref = post(next, user, action, day)
+  const isSale =
+    ['Sale', 'checkout', 'convert'].includes(action.type) ||
+    (action.type === 'operation' && action.op === 'POS sale')
+  if (isSale && policies(next).margin) {
+    const margin = marginSnapshot(next, locate(next.docs, ref))
+    if (belowFloor(margin)) {
+      // Discard all simulated mutations. Review never holds stock, funds or points.
+      next = structuredClone(db)
+      upgrade(next)
+      ref = submitApproval(next, user, action, day, 'Margin', margin)
+    }
+  }
   next.revision++
   return { db: next, ref }
 }

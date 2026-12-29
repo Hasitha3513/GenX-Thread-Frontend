@@ -485,7 +485,8 @@ export function pending(db) {
 }
 function ApproveItem({ x }) {
   const { run, db, user, show } = useApp()
-  if (x.kind === 'approval') return decision(x.id)
+  if (x.kind === 'approval')
+    return user.id === x.user ? <span>Accounts review required</span> : decision(x.id)
   if (x.kind === 'count') return <CountDecision id={x.id} />
   if (x.kind === 'shift') return <Act op="Accept variance" params={{ id: x.id }} info={<p>{x.note}</p>} />
   if (x.kind !== 'return' && user.id === x.user) return <span>Different reviewer required</span>

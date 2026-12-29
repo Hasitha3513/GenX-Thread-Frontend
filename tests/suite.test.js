@@ -465,3 +465,104 @@ test('Scanning the second serial in a lot issues the intended tyre and applies d
   assert.deepEqual(s.db.docs[0].lines[0].serials, ['DEMO-2'])
   assert.throws(() => s.op('POS sale', data), /unavailable/)
 })
+
+function setFloor(s, margin) {
+  s.op('Set limits', { margin, expense: 100000, purchase: 0, terms: 30 })
+}
+test('G03 margin uses FIFO and separates manager requests from the reviewer', () => {
+  const s = scenario(),
+    p = s.db.products[0]
+  setFloor(s, 8)
+  s.post({ type: 'product', ...p, cost: 100 })
+  const action = {
+    type: 'Sale',
+    party: 'customer',
+    method: 'Cash',
+    lines: [{ id: p.id, qty: 1, price: 104000 }],
+  }
+  const id = s.post(action)
+  const review = records(s.db, 'approval')[0]
+  assert.equal(review.margin.cost, p.cost)
+  assert.equal(review.margin.net, 104000)
+  assert.equal(review.reason, 'Margin')
+  assert.throws(() => s.post(action), /already awaiting/)
+  assert.throws(() => s.op('Review request', { id, approve: true }), /different/)
+  assert.throws(() => s.op('Review request', { id, approve: true }, 'sales'))
+  s.op('Review request', { id, approve: true }, 'accounts')
+  assert.equal(s.db.docs[0].user, 'admin')
+  assert.equal(records(s.db, 'approval')[0].reviewedBy, 'accounts')
+  assert.equal(records(s.db, 'approval')[0].ref, s.db.docs[0].id)
+})
+test('G03 dealer and trade-in margin review keeps the original till, buyback and held bill', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    party = 'customer',
+    lines = [{ id: p.id, qty: 1 }]
+  setFloor(s, 20)
+  s.op('Dealer terms', { party, rate: 10, target: 500000 })
+  const buyback = s.op('Issue buyback', { party, serial: 'B001', note: 'Used', value: 5000 })
+  const shift = s.op('Open till', { float: 500 }, 'sales')
+  const hold = s.op('Hold bill', { party, lines }, 'sales')
+  const total = Math.round(p.price * 0.9) - 5000
+  const id = s.op('POS sale', { party, lines, hold, buyback, payments: { Cash: total } }, 'sales')
+  assert.equal(records(s.db, 'approval')[0].margin.net, total)
+  assert.equal(records(s.db, 'hold')[0].status, 'Held')
+  assert.equal(records(s.db, 'buyback')[0].status, 'Available')
+  assert.equal(expectedCash(s.db, drawer(s.db, 'sales')), 500)
+  assert.throws(() => s.op('Review request', { id, approve: true }, 'accounts'))
+  s.op('Review request', { id, approve: true })
+  assert.equal(s.db.docs[0].shift, shift)
+  assert.equal(s.db.cash[0].shift, shift)
+  assert.equal(records(s.db, 'hold')[0].status, 'Sold')
+  assert.equal(records(s.db, 'buyback')[0].status, 'Used')
+  assert.equal(expectedCash(s.db, drawer(s.db, 'sales')), 500 + total)
+})
+test('G03 checkout awaits review after points, can be withdrawn, and rechecks the floor on approval', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    before = structuredClone(s.db)
+  setFloor(s, 28)
+  const action = {
+    type: 'checkout',
+    lines: [{ id: p.id, qty: 1, price: p.price }],
+    redeem: 3000,
+    delivery: 'Pickup',
+    method: 'Pay on pickup',
+    name: 'Nimal',
+    phone: '0770001111',
+  }
+  const id = s.post(action, 'customer')
+  assert.equal(records(s.db, 'approval')[0].margin.net, p.price - 3000)
+  for (const k of ['points', 'cash', 'docs', 'products', 'moves']) assert.deepEqual(s.db[k], before[k])
+  assert.throws(() => s.op('Withdraw checkout', { id }))
+  s.op('Withdraw checkout', { id }, 'customer')
+  assert.throws(() => s.op('Review request', { id, approve: true }))
+  const next = s.post(action, 'customer')
+  setFloor(s, 29)
+  assert.throws(() => s.op('Review request', { id: next, approve: true }), /changed/)
+  assert.equal(records(s.db, 'approval')[0].status, 'Pending')
+  assert.deepEqual(s.db.points, before.points)
+  s.op('Review request', { id: next, approve: false })
+  const final = s.post(action, 'customer')
+  s.op('Review request', { id: final, approve: true })
+  assert.equal(s.db.docs[0].party, 'customer')
+  assert.equal(s.db.docs[0].redeemed, 3000)
+  assert.equal(s.db.points.length, before.points.length + 1)
+})
+test('G03 a quote above the initial floor is checked again when invoiced', () => {
+  const s = scenario(),
+    p = s.db.products[0]
+  const q = s.post({
+    type: 'Quote',
+    party: 'customer',
+    lines: [{ id: p.id, qty: 1, price: p.price }],
+    expiry: dateKey(7),
+  })
+  setFloor(s, 30)
+  const id = s.post({ type: 'convert', id: q, method: 'Cash' }, 'sales')
+  assert.match(id, /^AUTH-/)
+  assert.equal(s.db.docs[0].status, 'Open')
+  s.op('Review request', { id, approve: true })
+  assert.equal(s.db.docs[1].status, 'Converted')
+  assert.equal(s.db.docs[0].source, q)
+})

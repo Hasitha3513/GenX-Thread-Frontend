@@ -46,7 +46,7 @@ export const policies = (db) => ({
   ...db.controls,
 })
 export function gate(db, u, a) {
-  if (u.role === 'Manager') return
+  if (u.role === 'Manager' && !['Quote', 'offer'].includes(a.type)) return
   const policy = policies(db)
   if (
     a.type === 'entry' &&
@@ -56,11 +56,12 @@ export function gate(db, u, a) {
     return 'Expense'
   if (a.type === 'order' && policy.purchase && get(db.docs, a.id).total > policy.purchase) return 'Purchase'
   if (policy.margin) {
-    const lines = ['Sale', 'Quote'].includes(a.type)
-      ? a.lines
-      : a.type === 'offer'
-        ? [{ id: get(db.deals, a.id).sku, price: a.price }]
-        : []
+    const lines =
+      a.type === 'Quote'
+        ? a.lines
+        : a.type === 'offer'
+          ? [{ id: get(db.deals, a.id).sku, price: a.price }]
+          : []
     if (
       lines?.some((l) => {
         const p = get(db.products, l.id),
@@ -71,6 +72,36 @@ export function gate(db, u, a) {
       return 'Discount'
   }
 }
+// Evaluate the exact invoice on the disposable transaction copy. Freight and
+// collected taxes are not merchandise. Keep the per-line floor on mixed carts.
+export function marginSnapshot(db, d) {
+  const floor = policies(db).margin
+  const lines = d.lines.map((l) => {
+    const net = l.price * l.qty - lineShare(d, l, d.bill.discount)
+    return { sku: l.id, qty: l.qty, net, cost: l.issueCost, serials: l.serials || [] }
+  })
+  return {
+    floor,
+    party: d.party,
+    total: d.total,
+    shift: d.shift || '',
+    lines,
+    net: d.bill.merchandise,
+    cost: total(lines, 'cost'),
+  }
+}
+export function belowFloor(snapshot) {
+  return snapshot.floor > 0 && snapshot.lines.some((l) => l.net * (100 - snapshot.floor) < l.cost * 100)
+}
+export function canReviewRequest(u, r) {
+  return (
+    r.status === 'Pending' &&
+    u.id !== r.user &&
+    (u.role === 'Manager' ||
+      (u.role === 'Accounts' && r.role === 'Manager' && ['Margin', 'Discount'].includes(r.reason)))
+  )
+}
+
 export function sheet(db, asOf = '9999') {
   const balances = trial(ledger(db, '', asOf))
   const grouped = { Assets: [], Liabilities: [], Equity: [] }
@@ -215,11 +246,33 @@ export const financeActions = {
     },
   ],
   'Review request': [
-    [],
-    ({ find, a, u, day, execute }) => {
-      const r = review(find('approval'), u, day, a.approve ? 'Approved' : 'Rejected')
-      if (a.approve) r.ref = execute(r.action)
+    finance,
+    ({ db, find, a, u, day, execute }) => {
+      const request = find('approval')
+      ensure(
+        canReviewRequest(u, request),
+        'A different authorized reviewer is required for a pending request.',
+      )
+      const r = review(request, u, day, a.approve ? 'Approved' : 'Rejected')
+      if (a.approve) {
+        r.ref = execute(r.action, r)
+        if (r.margin) {
+          const current = marginSnapshot(db, get(db.docs, r.ref))
+          ensure(
+            JSON.stringify(current) === JSON.stringify(r.margin),
+            'Price, margin, stock assignment or till changed. Reject and resubmit.',
+          )
+        }
+      }
       return r
+    },
+  ],
+  'Withdraw checkout': [
+    ['Customer'],
+    ({ find, u, day }) => {
+      const row = find('approval')
+      ensure(row.user === u.id && row.action.type === 'checkout' && row.margin, 'Not your checkout.')
+      return review(row, u, day, 'Withdrawn')
     },
   ],
   'Opening balance': [

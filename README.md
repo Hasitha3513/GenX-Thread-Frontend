@@ -82,6 +82,12 @@ IRD references for the demo settings include [VAT](https://www.ird.gov.lk/en/typ
 
 In Online orders, confirm a cash pickup and mark it ready. Record payment in full before handover. Pending or deposited cheques do not count as cleared funds. For a credit exception, Accounts (Sales & invoices) or Manager opens the ready order and uses **Approve pickup credit**. This requires counter credit to be enabled, a reason and capacity for the exact remaining balance. It records the operator, original terms, balance and due date without booking a receipt. Sales can complete the handover once credit is valid. An overdue, disabled or over-limit account must be settled or reviewed first.
 
+### Final margin review (G03)
+
+In **Spending limits**, set a minimum line margin from 1 to 99 percent (0 turns the check off). POS, Sales & invoices, converted quotations and store checkout compare each final merchandise line with the actual FIFO cost. Prices include any dealer or negotiated reduction, then allocated points or trade-in discounts. Sales taxes and freight are excluded. A request below the floor waits for review with no payment, stock reservation or points change. The customer can withdraw a pending checkout in My account.
+
+Manager reviews staff and customer requests. Accounts uses Spending limits to review a manager’s own low-margin or discount request. The requester cannot decide it. Approval repeats validation as the original operator. A changed floor, total, line cost, assigned serial or POS till requires rejection and resubmission. A quote or offer uses an estimated discount check before sale, followed by the final invoice check.
+
 ### Customer ledgers and petty cash
 
 - Open Customer ledgers in the ERP, or choose Ledger beside a customer in Customers or Customer credit. The consolidated view includes By customer. Select a name for a single running balance. Use Sales history, Payments or Returns to open the original invoice. Use the date and sale type filters before printing or exporting. The opening balance includes all prior matching activity. Positive balances are due to the shop.

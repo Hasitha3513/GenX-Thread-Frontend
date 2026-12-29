@@ -154,7 +154,7 @@ export function Provider({ children }) {
       clearTimeout(timer.current)
     }
   }, [])
-  function run(a, success = 'Saved', callback) {
+  function run(a, success = 'Saved', callback, onApproval) {
     let result
     try {
       const current = load()
@@ -173,7 +173,8 @@ export function Provider({ children }) {
     }
     close()
     if (result.ref?.startsWith('AUTH-')) {
-      notify('Sent to manager for approval · ' + result.ref)
+      notify('Sent for review · ' + result.ref + ' · No transaction posted')
+      onApproval?.(result.ref)
       return true
     }
     if (callback) callback(result.ref)

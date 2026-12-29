@@ -200,6 +200,7 @@ export function POS() {
                     reset()
                     showDoc(show, id)
                   },
+                  reset,
                 )
               }
             >
