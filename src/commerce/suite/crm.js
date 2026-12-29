@@ -36,6 +36,10 @@ export const free = (db, p, day, except) =>
   p.shop +
   p.depot -
   reserved(db, p.id, day) -
+  total(
+    records(db, 'job').filter((j) => j.status === 'Assigned' && j.call?.sku === p.id),
+    (j) => j.call.qty,
+  ) -
   waitingHold(db, p.id, day, except) -
   total(
     db.batches.filter((b) => b.sku === p.id && b.recall),
@@ -62,6 +66,12 @@ export function recallDeficits(db, day) {
   return deficit
 }
 export function syncCRM(db, day, deficit = new Map()) {
+  for (const j of records(db, 'job'))
+    if (j.call && j.status === 'Assigned')
+      ensure(
+        free(db, get(db.products, j.call.sku), day) >= (deficit.get(j.call.sku) ?? 0),
+        'Stock reserved for mobile call-out.',
+      )
   for (const d of db.docs)
     if (d.type === 'Quote' && d.status === 'Open' && d.reservedUntil >= day)
       for (const l of d.lines)

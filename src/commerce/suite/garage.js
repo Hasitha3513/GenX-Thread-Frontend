@@ -2,7 +2,9 @@ import { records, amount, get, ensure, choice, required, date, total, selling } 
 import { photo } from './stock.js'
 const publicDesk = ['Sales', 'Customer']
 export const jobs = ['Fitting', 'Alignment', 'Balancing', 'Puncture repair', 'Inspection', 'Retread', 'Other']
+export const axleSize = (v, pos) => v.sizes?.[v.slots?.findIndex((row) => row.includes(pos))] || v.size
 export function wheelSlots(v) {
+  if (v.slots) return v.slots
   return Array.from({ length: v.axles }, (_, i) =>
     i && v.dual ? ['LO', 'LI', 'RI', 'RO'].map((k) => i + 1 + k) : [i + 1 + 'L', i + 1 + 'R'],
   ).concat(v.spare ? [['Spare']] : [])
@@ -136,7 +138,7 @@ export const workshopActions = {
       )
       ensure(!get(db.batches, x.batch).recall, 'Batch recall blocks fitting.')
       ensure(
-        v.size.toLowerCase() === get(db.products, x.sku).size.toLowerCase(),
+        axleSize(v, a.position).toLowerCase() === get(db.products, x.sku).size.toLowerCase(),
         'Vehicle and tyre sizes must match.',
       )
       ensure(

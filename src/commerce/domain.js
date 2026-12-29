@@ -289,7 +289,8 @@ function post(db, u, a, day, approved = false) {
     const member = wallet(db, online ? user : src.party, day)
     const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
     check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
-    const fee = delivery && !member.free ? db.settings.fee : 0
+    const routePlan = delivery ? freight(db, src.area || 'Other', lines, src.lift === 'Yes') : null
+    const fee = delivery && !member.free ? routePlan.fee : 0
     const invoice = quote
       ? quote.bill
       : type === 'convert'
@@ -397,6 +398,12 @@ function post(db, u, a, day, approved = false) {
       issueUnits(db, doc, a.op === 'POS sale' ? a.lines : [])
       if (method === 'Cheque') addCheque(doc, amount, src)
       if (delivery) {
+        doc.plan = {
+          ...routePlan,
+          fee,
+          window: routePlan.zone ? required(src.window) : src.window || '',
+          lift: src.lift === 'Yes',
+        }
         doc.area = src.area || 'Other'
         check(doc.area === 'Other' || areas(db).includes(doc.area), 'Select a current service area.')
         doc.agent = db.agents.find((x) => x.active && x.areas.includes(doc.area))?.id || ''
@@ -872,6 +879,14 @@ function post(db, u, a, day, approved = false) {
           d.agent && locate(db.agents, d.agent).active && (u.role !== 'Agent' || d.agent === user),
           'Not your delivery.',
         )
+        if (['Dispatch', 'Deliver', 'Part'].includes(a.step)) checkPack(db, d, day)
+        if (d.plan?.capacity && a.step === 'Part')
+          check(+a.qty <= d.plan.capacity, 'Split this load to fit the vehicle.')
+        if (d.plan?.capacity && a.step === 'Deliver')
+          check(
+            d.lines.reduce((n, l) => n + remaining(d, l), 0) <= d.plan.capacity,
+            'Use a partial trip before final delivery.',
+          )
         if (a.step === 'Accept' && d.status === 'Placed') d.status = 'Confirmed'
         else if (a.step === 'Prepare' && d.status === 'Confirmed') d.status = 'Ready'
         else if (a.step === 'Dispatch' && d.status === 'Ready' && ['Assigned', 'Failed'].includes(d.route))
@@ -1294,3 +1309,5 @@ export function stockState(p, db) {
           ? 'Low stock'
           : 'In stock'
 }
+
+import { freight, checkPack } from './review/fleet.js'

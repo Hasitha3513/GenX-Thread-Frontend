@@ -331,7 +331,21 @@ export function Sourcing() {
           Transfers,
           [],
         ],
+        [
+          'Pick & pack',
+          'Orders with assigned bins or a DOT contract require individual checks before dispatch.',
+          Packing,
+          ['Inventory', 'Sales'],
+        ],
+        [
+          'Imports & returns',
+          'Track estimated shipment costs, physical returns and supplier credit recovery.',
+          ImportReturns,
+          ['Inventory', 'Accounts'],
+        ],
       ]}
     />
   )
 }
+
+import { Packing, Imports as ImportReturns } from '../review/Fleet'

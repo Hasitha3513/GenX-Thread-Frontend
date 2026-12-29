@@ -140,6 +140,7 @@ export const serviceActions = {
     ({ find, rows, a }) => {
       const v = find('vehicle'),
         layout = { dual: a.rear === 'Dual', spare: a.spare === 'Yes' }
+      ensure(!v.slots, 'Use the verified axle plan for this vehicle.')
       const valid = wheelSlots({ ...v, ...layout }).flat()
       ensure(
         !rows('fit').some((f) => !f.removed && f.vehicle === v.id && !valid.includes(f.position)),

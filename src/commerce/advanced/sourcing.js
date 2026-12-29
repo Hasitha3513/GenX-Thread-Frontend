@@ -264,7 +264,16 @@ export const sourcingActions = {
     supply,
     ({ db, a }) => {
       const lot = get(db.batches, a.id)
-      ensure(lot.depot > 0, 'No warehouse units.')
+      ensure(
+        lot.depot + lot.shop > 0 ||
+          db.docs.some(
+            (d) =>
+              d.delivery === 'Delivery' &&
+              ['Placed', 'Confirmed', 'Ready'].includes(d.status) &&
+              d.lines.some((l) => l.parts?.some((p) => p.batch === lot.id)),
+          ),
+        'No units to locate.',
+      )
       lot.bin = required(a.bin).toUpperCase()
       return lot
     },

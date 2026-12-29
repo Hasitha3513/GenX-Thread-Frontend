@@ -263,7 +263,21 @@ export function Service() {
           JobCosts,
           ['Sales'],
         ],
+        [
+          'Axle & site inspections',
+          'Verify axle sizes before fitting. Estimates use the latest measured wear rate and your review limit.',
+          Survey,
+          ['Sales'],
+        ],
+        [
+          'Retreads & mobile',
+          'Track casing custody and urgent visits. Reservations release on rescheduling or completion.',
+          Mobile,
+          ['Sales'],
+        ],
       ]}
     />
   )
 }
+
+import { Survey, Mobile } from '../review/Fleet'

@@ -20,7 +20,7 @@ import {
 } from './kit'
 import { PhotoField, Passport, NewClaim } from './Stock'
 import { item } from '../domain'
-import { wheelSlots, jobs, lifetime, mounted } from './garage.js'
+import { axleSize, wheelSlots, jobs, lifetime, mounted } from './garage.js'
 function Inspect({ unit }) {
   const { run } = useApp(),
     [photo, set] = useState('')
@@ -39,7 +39,7 @@ function Inspect({ unit }) {
 }
 function Fitment({ vehicle: v, units, customer }) {
   const { db, show } = useApp(),
-    [pos, selectPos] = useState('1L')
+    [pos, selectPos] = useState(wheelSlots(v)[0][0])
   const fits = records(db, 'fit').filter((f) => f.vehicle === v.id && !f.removed)
   const current = fits.find((x) => x.position === pos),
     unit = units.find((x) => x.id === current?.unit)
@@ -48,7 +48,7 @@ function Fitment({ vehicle: v, units, customer }) {
       x.status === 'Issued' &&
       !db.batches.find((b) => b.id === x.batch)?.recall &&
       !mounted(db, x.id) &&
-      item(db, x.sku).size.toLowerCase() === v.size.toLowerCase(),
+      item(db, x.sku).size.toLowerCase() === axleSize(v, pos).toLowerCase(),
   )
   return (
     <div className="panel stack">
@@ -87,7 +87,7 @@ function Fitment({ vehicle: v, units, customer }) {
         </div>
         <div className="stack">
           <small>
-            Axle {pos} · {v.size} · {v.meter} {v.measure}
+            Axle {pos} · {axleSize(v, pos)} · {v.meter} {v.measure}
           </small>
           {unit ? (
             <>
@@ -112,7 +112,7 @@ function Fitment({ vehicle: v, units, customer }) {
                   />
                 ) : (
                   <p>
-                    Register an issued {v.size} tyre for this customer in{' '}
+                    Register an issued {axleSize(v, pos)} tyre for this customer in{' '}
                     <a className="link" href="#serials">
                       Tyre passports
                     </a>

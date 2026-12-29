@@ -40,6 +40,9 @@ export function supplierLedger(db, party) {
     ...db.cash
       .filter((c) => refs.has(c.ref) && c.category === 'Procurement')
       .map((c) => ({ ...c, label: c.method })),
+    ...records(db, 'creditOffset')
+      .filter((x) => refs.has(x.ref))
+      .map((x) => ({ ...x, label: 'Credit · ' + x.source, amount: -x.amount })),
     ...records(db, 'supplierReturn')
       .filter((x) => refs.has(x.ref))
       .map((x) => ({ ...x, label: 'Return · ' + x.reason, amount: -x.amount })),

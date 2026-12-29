@@ -311,3 +311,122 @@ test('26-28 limits, local enquiry and two-step change approval', () => {
   assert.equal(s.doc(order).status, 'Cancelled')
   assert.equal(s.db.docs[0].lines[0].qty, 2)
 })
+
+import { wearTrend, packList, landedVariance } from '../src/commerce/review/fleet.js'
+import { earnings } from '../src/commerce/performance.js'
+test('31–34 verified positions, two readings, casing custody and call-out holds', () => {
+  const s = setup(),
+    v = vehicle(s),
+    unit = tag(s)
+  s.sale()
+  s.op('Verify axle plan', { id: v, template: 'Bike', sizes: s.p.size + ',XL', source: 'card' })
+  const fit = (position) => s.op('Fit tyre', { unit, vehicle: v, position })
+  assert.throws(() => fit('2C'), /sizes/)
+  assert.throws(() => fit('1L'))
+  const id = fit('1C')
+  for (const meter of [100, 200])
+    s.op('Site survey', {
+      id: unit,
+      meter,
+      readings: meter === 100 ? '9,10,9' : '8,9,8',
+      site: 'pit',
+      pressure: 34,
+      condition: 'Monitor',
+      limit: 4,
+      note: 'test',
+    })
+  assert.match(wearTrend(s.db, s.rows('inspection')[0]), /400 hours/)
+  s.op('Remove tyre', { id, note: 'service' })
+  const c = s.op('Send casing', { id: unit, vendor: 'A' })
+  assert.throws(() => fit('1C'))
+  s.op('Receive casing', { id: c, cost: 100, note: 'ok', status: 'Returned' })
+  fit('1C')
+  const j = s.op('Book service', {
+    vehicle: v,
+    party: s.party,
+    mode: 'Mobile',
+    location: 'Road',
+    service: 'Fitting',
+    visit: dateKey(),
+  })
+  const left = () => free(s.db, s.db.products[0], dateKey()),
+    before = left()
+  s.op('Reserve call-out', {
+    id: j,
+    slot: '10:00',
+    van: 'A',
+    technician: 'B',
+    sku: s.p.id,
+    qty: 1,
+    response: 30,
+    window: 'now',
+    travel: 500,
+  })
+  assert.equal(left(), before - 1)
+  s.op('Reschedule call-out', { id: j, visit: dateKey(1), note: 'delay' })
+  assert.equal(left(), before)
+})
+test('35,38–40 delivery capacity, verified scans, partial refusal and outstanding balance', () => {
+  const s = setup()
+  tag(s)
+  s.op('Delivery zone', { area: 'Colombo', capacity: 1, base: 500, rate: 100, lift: 50 })
+  s.op('Set DOT contract', { party: s.party, weeks: 500, note: 'demo' })
+  s.op('Register serial', { serial: 'QATEST2', batch: 'OPEN-' + s.p.id, dot: '1225', warranty: 500 })
+  const id = checkout(s, {
+    lines: [{ id: s.p.id, qty: 2, price: s.p.price }],
+    lift: 'Yes',
+    window: '9-12',
+    method: 'Pay on delivery',
+  })
+  assert.equal(s.doc(id).fee, 1300)
+  const step = (step, extra = {}) => s.post({ type: 'route', id, step, note: 'test', ...extra })
+  step('Accept')
+  step('Prepare')
+  assert.throws(() => step('Dispatch'), /scan/)
+  s.op('Locate lot', { id: 'OPEN-' + s.p.id, bin: 'A' })
+  for (const x of packList(s.db, s.doc(id), dateKey()))
+    s.op('Pack unit', { id, key: x.key, bin: 'A', serial: x.serial, check: 'Checked' })
+  step('Dispatch')
+  assert.throws(() => step('Deliver', { collected: s.doc(id).total }), /partial/)
+  step('Part', { sku: s.p.id, qty: 1 })
+  const agent = s.doc(id).agent
+  s.op('Close refused balance', { id, note: 'one returned', serials: 'QATEST2' })
+  assert.equal(s.doc(id).total, s.p.price + 1300)
+  s.post({ type: 'paySale', id, amount: s.doc(id).total, method: 'Cash' })
+  assert.equal(earnings(s.db, agent, dateKey().slice(0, 7)).lines.find((l) => l.id === id).net, s.p.price)
+})
+test('36–37 paid receipt, shipment variance and supplier cash recovery post once', () => {
+  const s = setup(),
+    po = s.post({
+      type: 'Purchase',
+      party: s.db.suppliers[0].id,
+      lines: [{ id: s.p.id, qty: 10, price: 100 }],
+    })
+  s.post({ type: 'order', id: po })
+  const ship = s.op('Ship import', {
+    po,
+    container: 'A',
+    eta: dateKey(),
+    deposit: 100,
+    fx: 100,
+    foreign: 10,
+    clearing: 0,
+  })
+  s.post({ type: 'receive', id: po, receipt: { [s.p.id]: 10 } })
+  s.op('Update shipment', { id: ship, status: 'Final', invoice: 'AB', fx: 110, clearing: 40, eta: dateKey() })
+  assert.equal(landedVariance(s.db, s.rows('shipment')[0]).leftShare, 140)
+  s.post({ type: 'payPO', id: po, method: 'Cash', amount: 1000 })
+  const lot = s.db.batches.find((b) => b.ref === po)
+  const id = s.op('Authorise supplier return', {
+    batch: lot.id,
+    qty: 1,
+    place: lot.shop ? 'shop' : 'depot',
+    authority: 'OK',
+    note: 'defect',
+  })
+  s.op('Dispatch supplier return', { id })
+  s.op('Supplier credit note', { id, credit: 'CN1', tax: 0 })
+  s.op('Recover supplier credit', { id, mode: 'Cash' })
+  assert.equal(s.db.cash[0].amount, 100)
+  assert.throws(() => s.op('Recover supplier credit', { id, mode: 'Cash' }))
+})

@@ -359,6 +359,8 @@ function Browse({ add, wishes, toggle, saved }) {
 }
 function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
   const { db, user, run } = useApp()
+  const [area, zone] = useState(''),
+    [lift, unload] = useState('No')
   const [delivery, change] = useState('Pickup')
   const customer = db.customers.find((c) => c.id === user?.id)
   const deal =
@@ -409,7 +411,8 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
   const invoice = quote
     ? quote.bill
     : bill(lines, effectiveTaxes(db, dateKey()), false, validPoints ? Number(redeem) : 0)
-  const fee = delivery === 'Pickup' || member.free ? 0 : db.settings.fee
+  const plan = freight(db, area, lines, lift === 'Yes')
+  const fee = delivery === 'Pickup' || member.free ? 0 : plan.fee
   function submit(e) {
     e.preventDefault()
     if (!checkout) {
@@ -544,6 +547,8 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                   <Field
                     title={t('Delivery area')}
                     name="area"
+                    value={area}
+                    onChange={(e) => zone(e.target.value)}
                     required
                     options={[
                       ['', t('Select your area')],
@@ -551,6 +556,26 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                       ['Other', 'Other · arrange with the store'],
                     ]}
                   />
+                  {plan.zone && (
+                    <>
+                      <Field
+                        title="Unloading assistance"
+                        name="lift"
+                        value={lift}
+                        onChange={(e) => unload(e.target.value)}
+                        options={['No', 'Yes']}
+                      />
+                      <Field
+                        title="Preferred delivery window"
+                        placeholder="e.g. 09:00–12:00"
+                        name="window"
+                        required
+                      />
+                      <p className="hint">
+                        {plan.load} units · {plan.capacity} per run · {plan.runs} run(s) · {money(fee)}
+                      </p>
+                    </>
+                  )}
                   <Field
                     title={t('Delivery address')}
                     name="address"
@@ -1014,3 +1039,5 @@ export default function Store({ account }) {
     </div>
   )
 }
+
+import { freight } from './review/fleet.js'
