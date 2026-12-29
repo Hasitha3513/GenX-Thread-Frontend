@@ -5,3 +5,6 @@ import ERP from '../src/commerce/erp/ERP.jsx'
 import Store from '../src/commerce/Store.jsx'
 export const render = (section, account = false) =>
   renderToStaticMarkup(<Provider>{section === 'erp' ? <ERP /> : <Store account={account} />}</Provider>)
+
+import { Request } from '../src/Request.jsx'
+export const renderRequest = (type) => renderToStaticMarkup(<Request context={{ type }} />)

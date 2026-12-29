@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'vite'
+import { enquiryTypes } from '../src/vehicleGroups.js'
 import { seed } from '../src/commerce/domain.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -17,7 +18,11 @@ test('React screens render for representative demo roles and all storefront lang
       rollupOptions: { output: { entryFileNames: 'render.mjs' } },
     },
   })
-  const { render } = await import(pathToFileURL(resolve(outDir, 'render.mjs')))
+  const { render, renderRequest } = await import(pathToFileURL(resolve(outDir, 'render.mjs')))
+  for (const type of enquiryTypes) {
+    const html = renderRequest(type)
+    assert.ok(html.includes('<option value="' + type.replaceAll('&', '&amp;') + '" selected="">'), type)
+  }
   let operator = 'admin',
     locale = 'en'
   const db = JSON.stringify(seed())
@@ -59,6 +64,13 @@ test('React screens render for representative demo roles and all storefront lang
   location.hash = '#financials'
   assert.ok(render('erp').includes('<h1>Dashboard</h1>'))
   operator = 'customer'
+  location.pathname = '/store/'
+  location.hash = '#shop'
+  location.search = '?category=Wheel%20Loaders'
+  const filtered = render('store')
+  assert.ok(filtered.includes('<option value="Wheel Loaders" selected="">'))
+  assert.ok(filtered.includes('>2 Models<'))
+  location.search = ''
   for (locale of ['en', 'si', 'ta']) {
     location.pathname = '/store/'
     location.hash = '#shop'

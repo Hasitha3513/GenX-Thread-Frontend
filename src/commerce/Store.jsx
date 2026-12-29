@@ -187,7 +187,12 @@ function Card({ group, add, wishes, toggle, view }) {
 }
 function Browse({ add, wishes, toggle, saved }) {
   const { db, show, notify } = useApp()
-  const [filters, set] = useState({}),
+  const [filters, set] = useState(() => {
+      const category = new URLSearchParams(location.search).get('category')
+      return category && !saved && db.products.some((p) => p.active && p.category === category)
+        ? { category }
+        : {}
+    }),
     [sort, order] = useState('Featured'),
     [expanded, expand] = useState(false)
   const active = db.products.filter((p) => p.active)
@@ -197,6 +202,7 @@ function Browse({ add, wishes, toggle, saved }) {
   }
   useEffect(() => {
     const params = new URLSearchParams(location.search)
+    if (params.has('category')) history.replaceState(null, '', shopLink + location.hash)
     const request = params.get('request')
     const id = request || params.get('sku')
     if (id) {

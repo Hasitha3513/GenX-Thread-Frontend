@@ -15,10 +15,14 @@ import {
   Check,
   Disc3,
   Tractor,
+  Car,
+  Bike,
+  LayoutGrid,
   Tags,
   ListFilter,
 } from 'lucide-react'
 import { unknown, machines, brands, sizes, filterMatches, inventory, groupPatterns, codes } from './catalogue'
+import { vehicleGroups, vehicleDestination } from './vehicleGroups'
 import { directory, variantPath, imageText, modelName } from './routes'
 
 export function Logo() {
@@ -71,7 +75,7 @@ export function Select({ label, value, change, options, blank, icon: Icon }) {
           <option value="">{word(blank)}</option>
           {options.map((x) => (
             <option key={x} value={x}>
-              {x}
+              {word(x)}
             </option>
           ))}
         </select>
@@ -293,13 +297,44 @@ export function Finder({ shop, open }) {
     </div>
   )
 }
-export function Machinery({ shop }) {
+function TukTuk() {
+  return (
+    <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 16v-4l3-2 2-6h12l2 2v10h-1M8 16h7M5 10h5V4M10 10v4h5V7h6M3 12h2" />
+      <circle cx="5" cy="17.5" r="2.5" />
+      <circle cx="17.5" cy="17.5" r="2.5" />
+    </svg>
+  )
+}
+const vehicleIcons = { heavy: Tractor, light: Car, two: Bike, three: TukTuk, other: LayoutGrid }
+
+function VehicleImage({ row, column }) {
+  // The 1536 × 1024 sheet has small variations in its gutters. Use a 304 × 256 window.
+  const x = [10, 320, 619, 922, 1232][column]
+  const y = [6, 264, 534, 792][row]
+  return (
+    <span
+      className="picture vehicle-picture"
+      aria-hidden="true"
+      style={{ backgroundPosition: (x / (1536 - 304)) * 100 + '% ' + (y / (1024 - 256)) * 100 + '%' }}
+    />
+  )
+}
+
+export function Machinery({ shop, open }) {
   const { word } = useCopy()
+  const [active, choose] = useState(0)
+  const tabs = useRef(null)
   const rail = useRef(null)
   const [ends, set] = useState([true, false])
   useEffect(() => {
     const el = rail.current
-    const check = () => set([el.scrollLeft < 2, el.scrollLeft >= el.scrollWidth - el.clientWidth - 2])
+    const check = () => {
+      const left = el.scrollLeft < 2
+      const right = el.scrollLeft >= el.scrollWidth - el.clientWidth - 2
+      set((old) => (old[0] === left && old[1] === right ? old : [left, right]))
+    }
+    check()
     const resize = new ResizeObserver(check)
     resize.observe(el)
     el.addEventListener('scroll', check)
@@ -307,39 +342,113 @@ export function Machinery({ shop }) {
       resize.disconnect()
       el.removeEventListener('scroll', check)
     }
-  }, [])
+  }, [active])
   function scroll(n) {
     const el = rail.current
+    if (el.children.length < 2) return
     el.scrollBy({
       left:
         n *
         (el.children[1].offsetLeft - el.children[0].offsetLeft) *
         Math.max(1, Math.floor(el.clientWidth / el.children[0].clientWidth / 2)),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
+  }
+  function navigate(event) {
+    const length = vehicleGroups.length
+    const index = {
+      ArrowLeft: (active + length - 1) % length,
+      ArrowRight: (active + 1) % length,
+      Home: 0,
+      End: length - 1,
+    }[event.key]
+    if (index === undefined) return
+    event.preventDefault()
+    choose(index)
+    tabs.current.children[index].focus({ preventScroll: true })
+  }
+  function selectVehicle(category) {
+    let root, branch
+    if (active !== 0) {
+      try {
+        branch = sessionStorage.getItem('hmtp:branch')
+        root = JSON.parse(localStorage.getItem('hmtp:commerce:1'))
+      } catch {
+        // Enquiries still work if the browser blocks storage.
+      }
+    }
+    const target = vehicleDestination(category, root, branch)
+    if (target.catalogue) shop({ category: target.catalogue })
+    else if (target.store) location.assign(target.store)
+    else open('request', { type: target.request })
   }
   return (
     <section className="wrap machine-section" id="machinery">
       <div className="heading">
         <SectionTitle>{word('Shop by Machinery')}</SectionTitle>
-        <div className="stepper">
-          <button aria-label="Previous machines" disabled={ends[0]} onClick={() => scroll(-1)}>
-            <ChevronLeft />
-          </button>
-          <button disabled={ends[1]} aria-label="More machines" onClick={() => scroll(1)}>
-            <ChevronRight />
-          </button>
-        </div>
+        {!(ends[0] && ends[1]) && (
+          <div className="stepper">
+            <button aria-label={word('Previous vehicles')} disabled={ends[0]} onClick={() => scroll(-1)}>
+              <ChevronLeft />
+            </button>
+            <button disabled={ends[1]} aria-label={word('More vehicles')} onClick={() => scroll(1)}>
+              <ChevronRight />
+            </button>
+          </div>
+        )}
       </div>
-      <div className="rail" ref={rail}>
-        {machines.map((category, i) => (
-          <button key={category} onClick={() => shop({ category })}>
-            <div>
-              <Picture machine index={i} />
+      <div
+        className="vehicle-tabs"
+        ref={tabs}
+        role="tablist"
+        aria-label={word('Vehicle type')}
+        onKeyDown={navigate}
+      >
+        {vehicleGroups.map(({ id, label, short }, i) => {
+          const Icon = vehicleIcons[id]
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={'vehicle-tab-' + id}
+              aria-label={word(label)}
+              aria-controls={'vehicle-panel-' + id}
+              aria-selected={active === i}
+              tabIndex={active === i ? 0 : -1}
+              onClick={() => choose(i)}
+            >
+              <span aria-hidden="true">
+                <Icon />
+              </span>
+              <span className="vehicle-wide">{word(label)}</span>
+              <span className="vehicle-short">{word(short)}</span>
+            </button>
+          )
+        })}
+      </div>
+      {vehicleGroups.map(({ id, items }, row) => (
+        <div
+          role="tabpanel"
+          key={id}
+          id={'vehicle-panel-' + id}
+          aria-labelledby={'vehicle-tab-' + id}
+          hidden={active !== row}
+        >
+          {active === row && (
+            <div className="rail" ref={rail}>
+              {items.map((category, i) => (
+                <button key={category} type="button" onClick={() => selectVehicle(category)}>
+                  <div>
+                    {row === 0 ? <Picture machine index={i} /> : <VehicleImage row={row - 1} column={i} />}
+                  </div>
+                  {word(category)}
+                </button>
+              ))}
             </div>
-            {category}
-          </button>
-        ))}
-      </div>
+          )}
+        </div>
+      ))}
     </section>
   )
 }

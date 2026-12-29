@@ -18,7 +18,8 @@ import {
   dateKey,
 } from '../domain'
 import { batchValue } from '../batches.js'
-import { unknown, machines } from '../../catalogue'
+import { unknown } from '../../catalogue'
+import { vehicleTypes } from '../../vehicleGroups'
 import { DocButton, CreateDoc, ContactForm, ReturnForm, showDoc } from '../Documents'
 
 export function Page({ title, note, actions, children }) {
@@ -101,7 +102,7 @@ function ProductForm({ id }) {
             <Field title="Tyre size" name="size" required placeholder="15.5X25" />
             <Field title="Ply rating" name="rating" placeholder="12 PR" />
           </div>
-          <Field title="Vehicle type" name="category" options={machines} />
+          <Field title="Vehicle type" name="category" options={vehicleTypes} />
           <Field title="Construction" name="construction" options={['Radial', 'Bias']} />
           <Field
             title="Illustration"
@@ -445,7 +446,7 @@ export function Inventory({ low }) {
             </select>
             <select aria-label="Vehicle type" value={category} onChange={(e) => filter(e.target.value)}>
               <option value="">All vehicles</option>
-              {machines.map((v) => (
+              {vehicleTypes.map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>
