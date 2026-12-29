@@ -152,7 +152,13 @@ export function canReadDoc(user, d) {
   return canOpen(user.role, { Purchase: 'purchases', Sale: 'sales', Quote: 'quotes' }[d.type])
 }
 export function permit(user, action) {
-  return !!user?.id && Object.hasOwn(grants, user.role) && grants[user.role].includes(action)
+  return (
+    !!user?.id &&
+    !user.readOnly &&
+    !user.denied?.includes(action) &&
+    Object.hasOwn(grants, user.role) &&
+    grants[user.role].includes(action)
+  )
 }
 export const canVerifyTransfer = (user) => !!user?.id && ['Manager', 'Accounts'].includes(user.role)
 export function authorize(db, user, a) {

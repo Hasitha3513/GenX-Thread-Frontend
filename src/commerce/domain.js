@@ -136,7 +136,7 @@ function submitApproval(db, u, a, day, reason, margin) {
 function post(db, u, a, day, approved = false) {
   upgrade(db)
   const type = a.type
-  if (approved) checkOperator(db, u)
+  checkOperator(db, u, a, day)
   authorize(db, u, a)
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
@@ -148,7 +148,12 @@ function post(db, u, a, day, approved = false) {
     db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
     return ref
   }
-  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
+  const accessChange =
+    type === 'operation' &&
+    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service'].includes(
+      a.op,
+    )
+  check(day > db.closedThrough || type === 'period' || accessChange, 'Accounting period closed.')
   const shortage = recallDeficits(db, day)
   const reason = !approved && gate(db, u, a)
   if (reason) return submitApproval(db, u, a, day, reason)
@@ -1142,7 +1147,7 @@ function post(db, u, a, day, approved = false) {
   return ref
 }
 export function transact(db, user, action, day = dateKey()) {
-  checkOperator(db, user, action)
+  checkOperator(db, user, action, day)
   const { requestId, expectedRevision, ...body } = action
   if (requestId) {
     const old = db.requests?.find((x) => x.id === requestId && x.user === user.id)

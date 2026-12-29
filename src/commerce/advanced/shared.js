@@ -2,15 +2,8 @@ import { ensure, get, required, choice, amount, records, total, finance } from '
 import { batchValue } from '../batches.js'
 import { addDays } from '../orders.js'
 
-export function checkOperator(db, u, a) {
-  if (!u?.id?.startsWith('staff-')) return
-  const staff = records(db, 'staff').find((s) => s.login === u.id)
-  ensure(
-    staff?.active && staff.role === u.role && staff.branch === (db.branchId || 'HQ'),
-    'Staff access changed. Sign in again.',
-  )
-  ensure(!staff.readOnly, 'This employee has view-only access.')
-}
+import { saveStaff } from '../hr/permissions.js'
+export { checkOperator } from '../hr/permissions.js'
 export function journalDiff(before, after) {
   const changes = []
   for (const key of Object.keys(after)) {
@@ -65,40 +58,8 @@ export function trace(db, next, u, day, action, ref) {
   if (next.nextBackup && day >= next.nextBackup) snapshot(next, day)
 }
 export const sharedActions = {
-  'Add employee login': [
-    [],
-    ({ a, db, rows, add }) => {
-      const login = 'staff-' + required(a.login).toLowerCase()
-      ensure(
-        /^staff-[a-z0-9-]{2,24}$/.test(login) && !rows('staff').some((x) => x.login === login),
-        'Choose a unique short username.',
-      )
-      return add(
-        'staff',
-        {
-          login,
-          name: required(a.name),
-          branch: db.branchId || 'HQ',
-          active: true,
-          role: choice(a.role, ['Accounts', 'Inventory', 'Sales', 'HR']),
-          readOnly: a.mode === 'View only',
-        },
-        'EMP',
-      )
-    },
-  ],
-  'Change employee access': [
-    [],
-    ({ a, find }) => {
-      const account = find('staff')
-      ensure(!account.employee && account.role !== 'Employee', 'Manage employee self service in HR files.')
-      return Object.assign(account, {
-        active: a.state === 'Active',
-        role: choice(a.role, ['Accounts', 'Inventory', 'Sales', 'HR']),
-        readOnly: a.mode === 'View only',
-      })
-    },
-  ],
+  'Add employee login': [[], (ctx) => saveStaff(ctx, false)],
+  'Change employee access': [[], (ctx) => saveStaff(ctx, true)],
   'Backup plan': [
     [],
     ({ db, a, day }) => {

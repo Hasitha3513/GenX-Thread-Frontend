@@ -16,13 +16,13 @@ import {
   Disc3,
 } from 'lucide-react'
 import { transact, seed, staff, profile, label } from './domain'
+import { staffStatus, loginScope as scopeOf } from './hr/permissions.js'
 import { needsInitialTeam } from './hr/samples.js'
 import { upgrade } from './schema.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
 const session = 'hmtp:session'
 const staffScope = 'hmtp:staff-scope'
-const scopeOf = (x) => JSON.stringify([x.branch, x.id, x.login, x.role, x.readOnly])
 const currentBranch = () => sessionStorage.getItem('hmtp:branch') || 'HQ'
 function activeDB() {
   return atBranch(load(), currentBranch())
@@ -59,14 +59,22 @@ export function agentProfiles() {
 }
 export function employeeProfiles() {
   const db = activeDB()
-  return (db.ops || []).filter((x) => x.kind === 'staff' && x.active && x.branch === (db.branchId || 'HQ'))
+  return (db.ops || []).filter((x) => x.kind === 'staff' && staffStatus(db, x) === 'Active')
 }
 export function readSession() {
   const id = sessionStorage.getItem(session)
   if (id?.startsWith('staff-')) {
     const x = employeeProfiles().find((o) => o.login === id)
     return x && x.branch === currentBranch() && sessionStorage.getItem(staffScope) === scopeOf(x)
-      ? { id, role: x.role, name: x.name, readOnly: x.readOnly }
+      ? {
+          id,
+          role: x.role,
+          name: x.name,
+          readOnly: x.readOnly,
+          scope: scopeOf(x),
+          employee: x.employee,
+          denied: x.policy?.denied || [],
+        }
       : null
   }
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
@@ -157,6 +165,22 @@ export function Provider({ children }) {
   const [modal, open] = useState(null),
     [message, set] = useState(null)
   const timer = useRef()
+  const [, setExpired] = useState(false)
+  useEffect(() => {
+    if (!user?.id?.startsWith('staff-')) return
+    const recheck = () => {
+      if (!readSession()) {
+        sessionStorage.removeItem(staffScope)
+        setExpired(true)
+      }
+    }
+    const tick = setInterval(recheck, 15000)
+    window.addEventListener('focus', recheck)
+    return () => {
+      clearInterval(tick)
+      window.removeEventListener('focus', recheck)
+    }
+  }, [user?.scope])
   function notify(text, error = false) {
     clearTimeout(timer.current)
     set({ text, error })
@@ -172,7 +196,10 @@ export function Provider({ children }) {
   }
   useEffect(() => {
     function update(e) {
-      if (e.key === key) setDB(load())
+      if (e.key === key) {
+        if (user?.scope && !readSession()) sessionStorage.removeItem(staffScope)
+        setDB(load())
+      }
     }
     const refresh = (e) => {
       if (e.persisted) location.reload()
@@ -199,6 +226,7 @@ export function Provider({ children }) {
   function run(a, success = 'Saved', callback, onApproval) {
     let result, request
     try {
+      if (user?.scope && user.scope !== readSession()?.scope) throw Error('Access changed. Sign in again.')
       const current = load()
       if (root.revision !== current.revision) {
         setDB(current)

@@ -1,3 +1,4 @@
+import { grants } from '../access.js'
 import { shopActions } from '../review/shop.js'
 import { records, ensure, get } from './core.js'
 import { counterActions } from './counter.js'
@@ -47,6 +48,14 @@ const operations = {
   ...inventoryActions,
   ...counterActions,
 }
+export function roleCommands(role) {
+  return [
+    ...grants[role].filter((k) => k !== 'operation'),
+    ...Object.entries(operations)
+      .filter(([, entry]) => entry[0].includes(role))
+      .map(([name]) => 'op:' + name),
+  ]
+}
 export function operation(ctx) {
   const { db, u, a, day, next } = ctx
   const entry = Object.hasOwn(operations, a.op) && operations[a.op]
@@ -61,6 +70,6 @@ export function operation(ctx) {
     db.ops.unshift(row)
     return row
   }
-  const result = entry[1]({ ...ctx, rows, find, add })
+  const result = entry[1]({ ...ctx, rows, find, add, roleCommands })
   return { ref: result.id, event: a.op }
 }

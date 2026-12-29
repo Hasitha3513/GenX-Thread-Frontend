@@ -131,11 +131,14 @@ export function Records() {
             rows={people.map((p) => [
               p.id,
               p.name,
-              records(db, 'staff').find((s) => s.employee === p.id && s.active)?.login,
+              records(db, 'staff').find((s) => s.employee === p.id && s.active && s.role === 'Employee')
+                ?.login,
               p.exit,
             ])}
             actions={([id, , login, exit]) => {
-              const s = records(db, 'staff').find((x) => x.active && x.employee === id)
+              const s = records(db, 'staff').find(
+                (x) => x.active && x.employee === id && x.role === 'Employee',
+              )
               return (
                 !exit && (
                   <>

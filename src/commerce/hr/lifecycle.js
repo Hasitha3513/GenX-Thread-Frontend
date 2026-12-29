@@ -1,5 +1,6 @@
 import { ensure, required, choice, date, amount, records } from '../suite/core.js'
 import { people, debtBalance, periodOf } from './pay.js'
+import { hrIdentity } from './permissions.js'
 import { addSampleTeam } from './samples.js'
 export const stages = ['Applied', 'Shortlisted', 'Interview', 'Offered', 'Declined']
 export const files = [
@@ -107,15 +108,17 @@ export const talentActions = {
   ],
   'Enable self service': [
     [],
-    ({ a, find, add, rows, db }) => {
+    ({ a, find, add, rows, db, day }) => {
       const p = find('employee'),
         login = 'staff-' + required(a.login).toLowerCase()
       ensure(
-        !p.exit && /^staff-[a-z0-9-]{2,24}$/.test(login),
+        !hrIdentity(db, p.id, day).issue && /^staff-[a-z0-9-]{2,24}$/.test(login),
         'Use a short username with letters, numbers or hyphens.',
       )
       ensure(
-        !rows('staff').some((x) => x.login === login || (x.active && x.employee === p.id)),
+        !rows('staff').some(
+          (x) => x.login === login || (x.active && x.employee === p.id && x.role === 'Employee'),
+        ),
         'Username or employee already linked.',
       )
       return add(

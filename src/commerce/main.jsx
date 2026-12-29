@@ -106,7 +106,12 @@ function Login() {
       ((Object.hasOwn(agents, id) || employeeProfiles().some((x) => x.login === id)) && pwd === 'Demo123')
     )
       signIn(id)
-    else warn('Use one of the demo usernames and its matching password.')
+    else
+      warn(
+        id.startsWith('staff-')
+          ? 'Check your staff username, password, branch and allowed hours. Ask the manager to review access in Settings.'
+          : 'Use one of the demo usernames and its matching password.',
+      )
   }
   return (
     <div className="login">

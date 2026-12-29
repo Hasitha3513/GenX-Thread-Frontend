@@ -52,11 +52,13 @@ export function Act({
   title,
   wide = false,
 }) {
-  const { show, run } = useApp()
+  const { show, run, user } = useApp()
+  const denied = user?.readOnly || user?.denied?.includes('op:' + op)
   return (
     <button
       type="button"
-      disabled={disabled}
+      title={denied ? 'Restricted by your account permissions' : undefined}
+      disabled={disabled || denied}
       className={'btn noprint ' + (primary ? 'gold' : '')}
       onClick={() =>
         show(

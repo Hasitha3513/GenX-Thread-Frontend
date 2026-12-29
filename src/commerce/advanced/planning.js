@@ -11,6 +11,7 @@ import {
   supply,
   review,
 } from '../suite/core.js'
+import { staffStatus } from '../hr/permissions.js'
 import { validateRun } from '../hr/payroll.js'
 import { branches, demand, payEstimate, reportSources, reportRows } from '../suite/management.js'
 import { month } from '../suite/finance.js'
@@ -79,10 +80,10 @@ export function scenario(db, a, day) {
   }
 }
 export const currentTime = () => new Date(Date.now() + 19800000).toISOString().slice(11, 16)
-export function entitled(db, r) {
+export function entitled(db, r, day) {
   const member = records(db, 'staff').find((x) => x.id === r.recipient)
   return (
-    !!member?.active &&
+    staffStatus(db, member, day) === 'Active' &&
     member.role === 'Accounts' &&
     r.branch === (db.branchId || 'HQ') &&
     member.branch === r.branch
@@ -120,7 +121,7 @@ export const planningActions = {
         active: true,
       }
       ensure(
-        entitled(db, r) && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time),
+        entitled(db, r, day) && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time),
         'Choose an active Accounts login at this branch and a valid time.',
       )
       return add('schedule', r, 'SCH')
@@ -141,7 +142,7 @@ export const planningActions = {
       ensure(due.length, 'No reports due.')
       let last
       for (const r of due) {
-        const valid = entitled(db, r)
+        const valid = entitled(db, r, day)
         const from = addDays(day, -29)
         const data = valid
           ? reportRows(db, r.source).filter(

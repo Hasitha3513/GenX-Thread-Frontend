@@ -157,6 +157,7 @@ function personnel(ctx) {
     ? Object.assign(prior, data)
     : add('employee', { ...data, department: t.department, salary: t.salary, rate: t.rate }, 'EMP')
   add('employment', { ...t, employee: p.id }, 'TERM')
+  for (const account of rows('staff').filter((x) => x.employee === p.id)) account.name = p.name
   if (a.candidate && !prior) {
     const c = find('candidate', a.candidate)
     ensure(c.stage === 'Offered' && !c.employee, 'Offer required.')
