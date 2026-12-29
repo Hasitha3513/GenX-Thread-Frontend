@@ -1,3 +1,5 @@
+import { PettyCash } from './PettyCash'
+import { pettyBalance } from '../petty.js'
 import { Statements } from '../Statements.jsx'
 import { canReadDoc, canOpen } from '../access'
 import React, { useState, useEffect } from 'react'
@@ -18,6 +20,7 @@ import {
   ShoppingCart,
   ShoppingBag,
   Wallet,
+  Coins,
   TrendingUp,
   Landmark,
   ChartNoAxesCombined,
@@ -96,6 +99,7 @@ const sections = [
       ['ledgers', 'Customer ledgers', BookUser],
       ['credit', 'Customer credit', CreditCard],
       ['books', 'Accounting', BookOpen],
+      ['petty', 'Petty cash', Coins],
       ['taxes', 'Tax register', Calculator],
       ['finance', 'Income & expenses', Wallet],
       ['reports', 'Reports', ChartNoAxesCombined],
@@ -433,6 +437,8 @@ function MainView({ page, selected, notices, period, setPeriod }) {
       return <Statements selected={selected} />
     case 'credit':
       return <Credit />
+    case 'petty':
+      return <PettyCash />
     case 'books':
       return <Books />
     case 'taxes':
@@ -542,6 +548,28 @@ function BackOffice() {
             detail: r.reason,
           })),
         ]),
+    ...(canOpen(user.role, 'petty') && db.pettyPolicy.active && pettyBalance(db) <= db.pettyPolicy.low
+      ? [
+          {
+            id: 'petty-low-' + (db.vouchers[0]?.id || 'empty'),
+            title: 'Low petty cash',
+            detail: money(pettyBalance(db)) + ' · ' + db.pettyPolicy.name,
+            icon: Coins,
+            page: 'petty',
+          },
+        ]
+      : []),
+    ...(user.role === 'Manager'
+      ? db.vouchers
+          .filter((v) => v.status === 'Pending')
+          .map((v) => ({
+            id: v.id,
+            title: 'Petty cash approval · ' + v.id,
+            detail: v.payee + ' · ' + money(v.amount),
+            icon: Coins,
+            page: 'petty',
+          }))
+      : []),
     ...(canOpen(user.role, 'books')
       ? db.journals
           .filter((j) => j.status === 'Pending' && j.user !== user.id)
@@ -576,6 +604,7 @@ function BackOffice() {
   const counts = {
     offers: list.filter((n) => n.page === 'offers').length,
     notifications: unread,
+    petty: list.filter((n) => n.page === 'petty').length,
     alerts: low.length,
     returns: returns.length,
     orders: orders.length,

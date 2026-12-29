@@ -4,6 +4,7 @@ import { authorize } from './access.js'
 export { permit } from './access.js'
 import { bill, adjustment, configureTax } from './billing.js'
 import { track, paymentChoices, terms, addDays, collectAtDoor } from './orders.js'
+import { pettyAction } from './petty.js'
 import { configureStatements } from './statements.js'
 import { journalAction } from './books.js'
 import { wallet, redeemLimit, configurePlan, syncRewards } from './rewards.js'
@@ -290,7 +291,11 @@ function post(db, u, a, day) {
   }
   let ref = '',
     event = type
-  if (['period', 'journal', 'reviewJournal'].includes(type)) {
+  if (['petty', 'pettyReview', 'pettyReverse', 'pettySettings'].includes(type)) {
+    const action = pettyAction(db, a, u, day, next, cash)
+    ref = action.ref
+    event = action.event
+  } else if (['period', 'journal', 'reviewJournal'].includes(type)) {
     const result = journalAction(db, a, user, day, next)
     ref = result.ref
     event = result.event
@@ -551,6 +556,7 @@ function post(db, u, a, day) {
     ref = c.id
     event = 'Cheque ' + c.status.toLowerCase() + ' · ' + d.id
   } else if (type === 'entry') {
+    check(a.method !== 'Petty cash', 'Use a petty cash voucher.')
     ref = required(a.note)
     const sign = a.direction === 'Income' ? 1 : -1
     cash(

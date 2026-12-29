@@ -100,8 +100,20 @@ export function ledger(db, from = '', to = '9999') {
       Expense: 'Operating expenses',
       'Other income': 'Other income',
     }[c.category]
-    if (counter) pair(c.date, c.ref, pool, counter, c.amount, [c.method, c.note].filter(Boolean).join(' · '))
+    if (counter)
+      pair(
+        c.date,
+        c.ref,
+        c.method === 'Petty cash' && c.category === 'Expense' ? 'Petty cash' : pool,
+        counter,
+        c.amount,
+        [c.method, c.note].filter(Boolean).join(' · '),
+      )
   }
+  // Transfers stay inside the business and do not enter cash flow or operating income.
+  for (const v of db.vouchers || [])
+    if (v.status === 'Posted' && ['Top-up', 'Return'].includes(v.source))
+      pair(v.posted, v.id, 'Petty cash', pool, v.change, v.note)
   for (const r of db.returns.filter((r) => r.status === 'Approved')) {
     const date = r.resolved || r.date
     pair(date, r.id, pool, 'Sales', r.net ?? r.delta, 'Return or exchange')

@@ -17,7 +17,7 @@ const sales = [
   'customer',
 ]
 const stock = ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO']
-const finance = ['entry', 'paySale', 'payPO', 'cheque', 'journal', 'reviewJournal', 'credit']
+const finance = ['petty', 'entry', 'paySale', 'payPO', 'cheque', 'journal', 'reviewJournal', 'credit']
 export const grants = {
   Manager: [
     ...new Set([
@@ -32,6 +32,9 @@ export const grants = {
       'rewardPlan',
       'period',
       'statementSettings',
+      'pettySettings',
+      'pettyReview',
+      'pettyReverse',
     ]),
   ],
   Accounts: finance,
@@ -42,6 +45,7 @@ export const grants = {
 }
 const pages = {
   Accounts: [
+    'petty',
     'ledgers',
     'dashboard',
     'notifications',

@@ -1,3 +1,4 @@
+import { PettySettings } from './PettyCash'
 import { StatementSettings } from '../Statements.jsx'
 import { grants, permit } from '../access.js'
 import { TaxSettings } from './Taxes'
@@ -160,9 +161,14 @@ export function Finance() {
       title="Income & expenses"
       note="Cash received and paid, including customer refunds and supplier payments."
       actions={
-        <button className="btn gold" onClick={() => show('Record income or expense', <Entry />)}>
-          <Plus /> New entry
-        </button>
+        <>
+          <a className="btn" href="#petty">
+            Petty cash
+          </a>
+          <button className="btn gold" onClick={() => show('Record income or expense', <Entry />)}>
+            <Plus /> New entry
+          </button>
+        </>
       }
     >
       <Range {...range} />
@@ -318,6 +324,7 @@ export function Settings() {
         </form>
       </div>
       <StatementSettings />
+      <PettySettings />
       <TaxSettings />
       <section className="panel between wrap">
         <h2>Customer loyalty</h2>

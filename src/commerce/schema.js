@@ -1,3 +1,4 @@
+import { pettyDefaults } from './petty.js'
 import { statementDefaults } from './statements.js'
 import { defaultPlan } from './rewards.js'
 import { initialTaxes } from './billing.js'
@@ -8,6 +9,8 @@ export function upgrade(db) {
     { id: 'agent2', name: 'Anu Fernando', phone: '077 000 0022', areas: ['Kandy', 'Matale'], active: true },
     { id: 'agent3', name: 'Dilan Perera', phone: '077 000 0023', areas: ['Galle', 'Matara'], active: true },
   ]
+  db.pettyPolicy ??= pettyDefaults()
+  db.vouchers ??= []
   db.statements ??= statementDefaults()
   db.points ??= []
   db.rewardPlan ??= defaultPlan()

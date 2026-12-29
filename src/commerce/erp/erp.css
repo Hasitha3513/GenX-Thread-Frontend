@@ -972,3 +972,45 @@
     flex-wrap: wrap;
   }
 }
+
+.float-panel {
+  padding: clamp(1.1rem, 3vw, 1.7rem);
+  background: linear-gradient(112deg, #11202b, #134940);
+  border-radius: 16px;
+  color: white;
+}
+.float-panel h2 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.float-panel small {
+  color: #dbede8;
+  font-size: 0.9rem;
+}
+.float-panel progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 9px;
+  border: 0;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #ffffff30;
+  accent-color: var(--gold);
+}
+.float-panel progress::-webkit-progress-bar {
+  background: #ffffff30;
+}
+.float-panel progress::-webkit-progress-value {
+  background: var(--gold);
+}
+.float-panel progress::-moz-progress-bar {
+  background: var(--gold);
+}
+.float-panel strong {
+  color: #ffcf76;
+}
+.float-panel .btn:disabled {
+  opacity: 0.65;
+}
