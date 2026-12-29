@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { Pause, Play, X, CloudRain } from 'lucide-react'
-import { greetings, readPreview } from './calendar'
+import { Pause, Play, X } from 'lucide-react'
+import { greetings, previewEvent } from './calendar'
+import { designFor } from './designs'
 import { watchStorefront } from './storefront'
 import { Ornaments } from './Ornaments'
 import { startWeather } from './weather'
@@ -14,7 +15,8 @@ const labels = {
   exit: ['Return to automatic theme', 'ස්වයංක්‍රීය තේමාවට යන්න', 'தானியங்கி கருப்பொருளுக்குத் திரும்பு'],
 }
 
-export function Scene({ season, placement, preview, exit, messages, language }) {
+export function Scene({ season, design, placement, preview, exit, messages, language }) {
+  const art = designFor(season, design)
   const studio = placement === 'studio'
   const ref = useRef()
   const [visible, show] = useState(false)
@@ -73,8 +75,8 @@ export function Scene({ season, placement, preview, exit, messages, language }) 
     }
   }, [])
   useEffect(() => {
-    if (running) return startWeather(ref.current, season)
-  }, [season, running])
+    if (running) return startWeather(ref.current, art.effect)
+  }, [art.effect, running])
   function toggle() {
     setPaused(!paused)
     if (studio) return
@@ -84,14 +86,16 @@ export function Scene({ season, placement, preview, exit, messages, language }) 
   }
   const caption = (paused ? labels.play : labels.pause)[lang]
   return (
-    <div className={'hm-season hm-' + placement} data-season={season} data-moving={running}>
+    <div
+      className={'hm-season hm-' + placement}
+      data-season={season}
+      data-design={art.id}
+      style={{ '--mist': art.color }}
+      data-moving={running}
+    >
       <canvas ref={ref} aria-hidden="true" />
       <div className="hm-keepsake">
-        {season === 'rain' ? (
-          <CloudRain className="hm-cloud" aria-hidden="true" />
-        ) : (
-          <Ornaments season={season} />
-        )}
+        <Ornaments season={season} design={art.id} />
         <div className="hm-wish">
           <span>{messages?.[lang]?.trim() || greetings[season][lang]}</span>
           {!reduce && (
@@ -122,7 +126,7 @@ export function Season({ placement = 'hero' }) {
   const [automatic, setAutomatic] = useState(null)
   const [preview, setPreview] = useState(null)
   useEffect(() => {
-    const sync = () => setPreview(readPreview(location.search))
+    const sync = () => setPreview(previewEvent(location.search))
     sync()
     const stop = watchStorefront(setAutomatic)
     window.addEventListener('popstate', sync)
@@ -134,15 +138,18 @@ export function Season({ placement = 'hero' }) {
   function exit() {
     const url = new URL(location.href)
     url.searchParams.delete('previewSeason')
+    url.searchParams.delete('previewDesign')
     history.replaceState(history.state, '', url)
     setPreview(null)
   }
-  const season = preview || automatic?.theme
-  return season ? (
+  const event = preview || automatic
+  return event ? (
     <Scene
-      key={season}
-      messages={preview ? undefined : automatic.messages}
-      {...{ season, placement, preview, exit }}
+      key={event.theme}
+      season={event.theme}
+      design={event.design}
+      messages={event.messages}
+      {...{ placement, preview, exit }}
     />
   ) : null
 }

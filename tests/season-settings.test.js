@@ -7,8 +7,11 @@ import {
   eventDates,
   forYear,
   seasonOn,
+  previewEvent,
+  themeNames,
   validateEvent,
 } from '../src/seasons/calendar.js'
+import { designs } from '../src/seasons/designs.js'
 import { readCalendar, watchStorefront, workspaceKey } from '../src/seasons/storefront.js'
 import { seed, transact, profile } from '../src/commerce/domain.js'
 import { newBranch } from '../src/commerce/suite/management.js'
@@ -195,4 +198,78 @@ test('an open customer page reacts to admin storage changes and never seeds the 
     }),
     undefined,
   )
+})
+
+test('all theme designs round-trip through an event and an isolated artwork preview', () => {
+  assert.deepEqual(Object.keys(designs).sort(), Object.keys(themeNames).sort())
+  for (const [theme, list] of Object.entries(designs)) {
+    assert.equal(list.length, theme === 'christmas' ? 5 : 3)
+    assert.equal(new Set(list.map((d) => d.id)).size, list.length)
+    assert.equal(list[0].id, 'classic')
+    for (const { id: design } of list) {
+      const result = run(seed(), 'create', { row: { ...sample, theme, design } })
+      const [saved] = eventsOn(day, JSON.parse(JSON.stringify(result.db.seasonCalendar)))
+      assert.equal(saved.id, result.ref)
+      assert.equal(saved.design, design)
+      assert.deepEqual(previewEvent('?previewSeason=' + theme + '&previewDesign=' + design), {
+        theme,
+        design,
+      })
+    }
+  }
+  assert.equal(previewEvent('?previewDesign=tree'), null)
+  assert.equal(previewEvent('?previewSeason=constructor&previewDesign=tree'), null)
+  for (const bad of ['tree', 'constructor', '__proto__', '<test>', '']) {
+    assert.deepEqual(previewEvent('?previewSeason=rain&previewDesign=' + bad), {
+      theme: 'rain',
+      design: 'classic',
+    })
+  }
+})
+test('changing artwork preserves a legacy calendar and never mixes designs between events', () => {
+  const db = seed()
+  const old = {
+    ...row(db, 'christmas'),
+    name: 'Festive sale',
+    start: '2026-12-20',
+    enabled: false,
+    messages: sample.messages,
+  }
+  delete old.design
+  db.seasonCalendar = { enabled: true, revision: 4, changes: [old] }
+  assert.equal(row(db, old.id).design, 'classic')
+  const fields = { id: old.id, design: 'bells' }
+  const changed = run(db, 'design', fields).db
+  assert.deepEqual(row(changed, old.id), { ...old, design: 'bells' })
+  assert.match(changed.history[0].event, /Festive sale.*Golden bells/)
+  assert.equal(eventsOn(day, changed.seasonCalendar).length, 0)
+  const on = run(changed, 'toggle', { id: old.id, enabled: true }).db
+  assert.equal(eventsOn(day, on.seasonCalendar)[0].design, 'bells')
+  const custom = run(on, 'create', { row: { ...sample, theme: 'christmas', design: 'tree' } })
+  assert.deepEqual(
+    eventsOn(day, custom.db.seasonCalendar).map((e) => e.design),
+    ['tree', 'bells'],
+  )
+  const edited = run(custom.db, 'edit', {
+    id: custom.ref,
+    row: { ...row(custom.db, custom.ref), design: 'sleigh' },
+  }).db
+  assert.deepEqual(
+    eventsOn(day, edited.seasonCalendar).map((e) => e.design),
+    ['sleigh', 'bells'],
+  )
+  const restored = run(edited, 'restore', { id: old.id }).db
+  assert.equal(row(restored, old.id).design, 'classic')
+  assert.equal(row(restored, custom.ref).design, 'sleigh')
+})
+test('design shortcuts reject unauthorized users, stale data and cross-theme artwork', () => {
+  const db = seed()
+  const fields = { id: 'christmas', design: 'frost' }
+  assert.throws(() => run(db, 'design', fields, { id: 'sales', role: 'Sales' }), /permitted/)
+  assert.throws(() => run(db, 'design', { ...fields, revision: 1 }), /another tab/)
+  for (const design of [null, undefined, 'skyline', '__proto__', 'constructor', '', 9, {}]) {
+    assert.throws(() => run(db, 'design', { ...fields, design }))
+  }
+  assert.throws(() => run(db, 'create', { row: { ...sample, design: 'tree' } }), /design/)
+  assert.equal(db.seasonCalendar, undefined)
 })

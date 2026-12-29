@@ -1,3 +1,4 @@
+import { designFor } from './designs.js'
 // The site celebrates on Colombo time (UTC +05:30), independent of the visitor's timezone.
 const day = 86400000
 const colombo = 330 * 60000
@@ -37,14 +38,14 @@ const ramadan = [
 ]
 
 export const themeNames = {
-  christmas: 'Christmas snow',
-  newyear: 'New Year fireworks',
-  ramadan: 'Ramadan lanterns',
-  eid: 'Eid confetti',
-  avurudu: 'Avurudu sun',
-  vesak: 'Vesak lanterns',
-  deepavali: 'Deepavali lamps',
-  rain: 'Rainfall',
+  christmas: 'Christmas',
+  newyear: 'New Year',
+  ramadan: 'Ramadan',
+  eid: 'Eid al-Fitr',
+  avurudu: 'Sinhala & Tamil New Year',
+  vesak: 'Vesak',
+  deepavali: 'Deepavali',
+  rain: 'Rainy season',
 }
 
 const shift = (date, days) => new Date(Date.parse(date) + days * day).toISOString().slice(0, 10)
@@ -52,6 +53,7 @@ const event = (id, name, theme, start, end, priority, annual = false) => ({
   id,
   name,
   theme,
+  design: 'classic',
   start,
   end,
   priority,
@@ -98,6 +100,8 @@ export function validateEvent(row) {
   if (!row || typeof row.name !== 'string' || !row.name.trim() || row.name.trim().length > 60)
     return 'Enter an event name up to 60 characters.'
   if (typeof row.theme !== 'string' || !Object.hasOwn(themeNames, row.theme)) return 'Select an animation.'
+  if (row.design !== undefined && designFor(row.theme, row.design).id !== row.design)
+    return 'Choose a design for this theme.'
   if (typeof row.annual !== 'boolean' || typeof row.enabled !== 'boolean') return 'Check the event switches.'
   if (!realDate(row.start) || !realDate(row.end)) return 'Enter valid start and end dates.'
   if (row.start > row.end) return 'End date must be on or after the start date.'
@@ -145,7 +149,7 @@ export function calendarRows(config) {
         (isBuiltIn(row.id) || /^SEASON-\d+$/.test(row.id)) &&
         !validateEvent(row)
       )
-        rows.set(row.id, row)
+        rows.set(row.id, { design: 'classic', ...row })
     }
   return [...rows.values()]
 }
@@ -184,6 +188,8 @@ export function saveCalendar(config, action, next) {
   calendar.changes = current.changes.filter((row) => row.id !== id)
   let candidate
   if (create || action.mode === 'edit') candidate = action.row
+  else if (action.mode === 'design' && typeof action.design === 'string')
+    candidate = { ...existing, design: action.design }
   else if (action.mode === 'toggle') candidate = { ...existing, enabled: action.enabled }
   else if ((action.mode === 'restore' && isBuiltIn(id)) || (action.mode === 'delete' && !isBuiltIn(id))) {
     return { calendar, ref: id, event: (isBuiltIn(id) ? 'Restored ' : 'Removed ') + existing.name }
@@ -195,6 +201,7 @@ export function saveCalendar(config, action, next) {
     id,
     name: name.trim(),
     theme,
+    design: candidate.design ?? 'classic',
     start,
     end,
     priority,
@@ -203,6 +210,12 @@ export function saveCalendar(config, action, next) {
     messages: messages.map((s) => s.trim()),
   }
   calendar.changes.push(row)
+  if (action.mode === 'design')
+    return {
+      calendar,
+      ref: id,
+      event: 'Changed ' + row.name + ' design to ' + designFor(theme, row.design).name,
+    }
   const label =
     action.mode === 'toggle' ? (enabled ? 'Enabled ' : 'Disabled ') : create ? 'Added ' : 'Updated '
   return { calendar, ref: id, event: label + row.name + ' · ' + start + ' – ' + end }
@@ -223,6 +236,12 @@ export const greetings = {
 export function readPreview(search) {
   const key = new URLSearchParams(search).get('previewSeason')
   return key && Object.hasOwn(greetings, key) ? key : null
+}
+
+export function previewEvent(search) {
+  const theme = readPreview(search)
+  if (!theme) return null
+  return { theme, design: designFor(theme, new URLSearchParams(search).get('previewDesign')).id }
 }
 
 export function watchCalendarDate(onChange, page = document, browser = window, now = Date.now) {

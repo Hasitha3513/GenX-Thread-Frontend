@@ -298,14 +298,14 @@
   padding-inline: 9px;
 }
 .season-editor .stack {
-  gap: 13px;
+  gap: 11px;
 }
 .season-editor small {
   font-size: 0.875rem;
   margin-top: 4px;
 }
 .season-editor .season-picture {
-  height: 185px;
+  height: 163px;
 }
 .season-editor .season-visual > .between {
   margin-bottom: 8px;
@@ -426,5 +426,132 @@
   }
   .season-dates {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+.season-designs {
+  margin-top: 13px;
+  container-type: inline-size;
+}
+.season-designs .between {
+  margin-bottom: 8px;
+  font-size: 0.92rem;
+}
+.season-designs .between span {
+  color: #566174;
+  font-size: 0.86rem;
+}
+.season-choices {
+  display: grid;
+  grid-template-columns: repeat(var(--choices), minmax(0, 1fr));
+  gap: clamp(4px, 2cqw, 9px);
+}
+.season-choices button {
+  position: relative;
+  flex-direction: column;
+  border-radius: 9px;
+  gap: 4px;
+  font-weight: 650;
+  font-size: clamp(0.7rem, 3.7cqw, 0.83rem);
+  line-height: 1.45;
+  min-width: 0;
+  padding-bottom: 3px;
+  border: 1px solid #dee4ec;
+  background: #fff;
+  color: #505d70;
+}
+.season-choices button:hover {
+  border-color: #ce8600;
+  color: #1e2530;
+}
+.season-choices button[aria-pressed='true'] {
+  background: #fff2c9;
+  color: #422a02;
+  border-color: #e6a00c;
+  box-shadow: 0 0 0 1px #efac19;
+}
+.season-swatch {
+  width: 100%;
+  border-radius: 8px 8px 0 0;
+  background: radial-gradient(ellipse at 50% 20%, var(--tone), #0d1424 100%);
+  display: grid;
+  place-items: center;
+  height: clamp(42px, 14cqw, 56px);
+  overflow: hidden;
+}
+.season-swatch .hm-art {
+  width: 100%;
+  height: 100%;
+  max-height: clamp(42px, 14cqw, 56px);
+}
+.season-swatch .hm-cloud {
+  width: 36px;
+  height: 30px;
+}
+.season-swatch i {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  background: var(--gold);
+  color: #191102;
+  box-shadow: 0 0 0 2px white;
+}
+.season-swatch i svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+.season-design-footer {
+  margin-top: 10px;
+}
+.season-design-footer a {
+  font-size: 0.86rem;
+  font-weight: 650;
+  gap: 6px;
+  color: #384969;
+  min-height: 28px;
+}
+.season-design-footer a:hover {
+  text-decoration: underline;
+}
+.season-design-footer svg {
+  width: 15px;
+  height: 15px;
+}
+.season-design-footer .btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.86rem;
+}
+.season-design-footer .row {
+  gap: 6px;
+  margin-left: auto;
+}
+.season-try {
+  min-width: 0;
+}
+.season-preview {
+  gap: 12px;
+}
+.season-editor .season-designs {
+  margin-top: 10px;
+}
+@media (min-width: 651px) and (max-width: 880px) {
+  .season-preview .season-try {
+    grid-row: span 3;
+  }
+}
+@media (max-height: 860px) {
+  .season-side {
+    position: static;
+  }
+}
+@container (max-width:262px) {
+  .season-choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

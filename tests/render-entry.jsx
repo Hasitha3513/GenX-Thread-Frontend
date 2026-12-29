@@ -8,3 +8,9 @@ export const render = (section, account = false) =>
 
 import { Request } from '../src/Request.jsx'
 export const renderRequest = (type) => renderToStaticMarkup(<Request context={{ type }} />)
+
+import { Scene } from '../src/seasons/Season'
+export const renderDesign = (season, design, placement) =>
+  renderToStaticMarkup(
+    <Scene season={season} design={design} placement={placement} messages={['Custom message', '', '']} />,
+  )

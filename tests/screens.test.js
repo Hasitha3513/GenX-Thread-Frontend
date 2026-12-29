@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { designs } from '../src/seasons/designs.js'
 import { build } from 'vite'
 import { enquiryTypes } from '../src/vehicleGroups.js'
 import { seed } from '../src/commerce/domain.js'
@@ -18,7 +19,7 @@ test('React screens render for representative demo roles and all storefront lang
       rollupOptions: { output: { entryFileNames: 'render.mjs' } },
     },
   })
-  const { render, renderRequest } = await import(pathToFileURL(resolve(outDir, 'render.mjs')))
+  const { render, renderRequest, renderDesign } = await import(pathToFileURL(resolve(outDir, 'render.mjs')))
   for (const type of enquiryTypes) {
     const html = renderRequest(type)
     assert.ok(html.includes('<option value="' + type.replaceAll('&', '&amp;') + '" selected="">'), type)
@@ -66,6 +67,20 @@ test('React screens render for representative demo roles and all storefront lang
   assert.match(calendar, /Website preview/)
   assert.match(calendar, /Add event/)
   assert.match(calendar, /Preview Christmas/)
+  for (const [theme, list] of Object.entries(designs)) {
+    const distinct = new Set()
+    for (const { id } of list) {
+      for (const placement of ['hero', 'ribbon', 'shop', 'studio']) {
+        const banner = renderDesign(theme, id, placement)
+        assert.ok(banner.includes('data-design="' + id + '"'))
+        assert.match(banner, /Custom message/)
+        assert.match(banner, /hm-(art|cloud)/)
+        assert.match(banner, /data-moving="false"/)
+        if (placement === 'hero') distinct.add(banner.match(/<svg[\s\S]*?<\/svg>/)[0])
+      }
+    }
+    assert.equal(distinct.size, list.length, theme)
+  }
   operator = 'sales'
   assert.ok(!render('erp').includes('Add event'))
   location.hash = '#financials'

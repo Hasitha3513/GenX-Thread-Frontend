@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react'
 import {
   CalendarDays,
+  Check,
   CloudRain,
   Eye,
+  ExternalLink,
   Flame,
   Flower2,
   Moon,
@@ -19,6 +21,8 @@ import {
 import { Page } from './Operations'
 import { useApp, Field } from '../context'
 import { Scene } from '../../seasons/Season'
+import { Ornaments } from '../../seasons/Ornaments'
+import { designs, designFor } from '../../seasons/designs'
 import {
   calendarRows,
   blankEvent,
@@ -91,7 +95,46 @@ function Switch({ label, on, toggle }) {
   )
 }
 
-function ArtPreview({ row, language, change }) {
+function DesignPicker({ row, pick }) {
+  const choices = designs[row.theme]
+  const current = designFor(row.theme, row.design)
+  return (
+    <div className="season-designs" role="group" aria-label="Animation design">
+      <div className="between">
+        <b>Design</b>
+        <span aria-live="polite">{current.name}</span>
+      </div>
+      <div className="season-choices" style={{ '--choices': choices.length }}>
+        {choices.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            title={item.name}
+            aria-label={
+              item.name.toLowerCase().includes(item.label.toLowerCase())
+                ? item.name
+                : item.label + ' · ' + item.name
+            }
+            aria-pressed={item === current}
+            onClick={() => pick(item.id)}
+          >
+            <span className="season-swatch" style={{ '--tone': item.color }}>
+              <Ornaments season={row.theme} design={item.id} />
+              {item === current && (
+                <i>
+                  <Check />
+                </i>
+              )}
+            </span>
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ArtPreview({ row, language, change, pick }) {
   return (
     <div className="season-visual">
       <div className="between">
@@ -120,10 +163,52 @@ function ArtPreview({ row, language, change }) {
           <Scene
             key={row.theme}
             season={row.theme}
+            design={row.design}
             messages={row.messages}
             placement="studio"
             language={language}
           />
+        )}
+      </div>
+      {row && <DesignPicker row={row} pick={pick} />}
+    </div>
+  )
+}
+
+function PreviewDesign({ row, revision, language, change }) {
+  const { run } = useApp()
+  const [choice, pick] = useState(row.design)
+  const pending = choice !== row.design
+  return (
+    <div className="season-try">
+      <ArtPreview row={{ ...row, design: choice }} language={language} change={change} pick={pick} />
+      <div className="between wrap season-design-footer">
+        <a
+          href={'/?previewSeason=' + row.theme + '&previewDesign=' + choice}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="See this animation with its default greeting on the homepage"
+        >
+          Full preview <ExternalLink />
+        </a>
+        {pending && (
+          <div className="row">
+            <button type="button" className="btn" onClick={() => pick(row.design)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn gold"
+              onClick={() =>
+                run(
+                  { type: 'seasonSettings', mode: 'design', revision, id: row.id, design: choice },
+                  'Design saved for ' + row.name,
+                )
+              }
+            >
+              Save design
+            </button>
+          </div>
         )}
       </div>
     </div>
@@ -136,19 +221,27 @@ function CalendarPreview({ calendar, date, setDate, selected, clear }) {
   const row = selected || scheduled[0]
   return (
     <section className="panel stack season-preview" aria-label="Website preview">
-      <ArtPreview row={row} language={language} change={setLanguage} />
+      {row ? (
+        <PreviewDesign
+          key={[row.id, calendar.revision, selected ? 'selected' : date].join('/')}
+          row={row}
+          revision={calendar.revision}
+          language={language}
+          change={setLanguage}
+        />
+      ) : (
+        <ArtPreview language={language} change={setLanguage} />
+      )}
       <div aria-live="polite" className="season-caption">
         <h3>{row?.name || (calendar.enabled === false ? 'Animations are off' : 'Standard website')}</h3>
         <p>
-          {selected
+          {row
             ? range(row)
             : !date
               ? 'Choose a date below.'
               : calendar.enabled === false
-                ? 'Enable animations to run the schedule.'
-                : row
-                  ? themeNames[row.theme]
-                  : 'No event scheduled for this date.'}
+                ? 'Choose an event to try its designs while animations are off.'
+                : 'No event on this date. Choose an event from the list to try its designs.'}
         </p>
         {selected && (
           <small>
@@ -243,10 +336,10 @@ function Editor({ initial, revision, year, done, changed }) {
             onChange={update('name')}
           />
           <Field
-            title="Animation"
+            title="Theme"
             options={Object.entries(themeNames)}
             value={draft.theme}
-            onChange={update('theme')}
+            onChange={(e) => edit({ theme: e.target.value, design: 'classic' })}
           />
           <div className="season-dates">
             <Field
@@ -306,7 +399,12 @@ function Editor({ initial, revision, year, done, changed }) {
           </div>
         </div>
         <div className="stack">
-          <ArtPreview row={draft} language={language} change={setLanguage} />
+          <ArtPreview
+            row={draft}
+            language={language}
+            change={setLanguage}
+            pick={(design) => edit({ design })}
+          />
           <div>
             <h3>Customer greeting</h3>
             <small>Leave a field blank to use the theme greeting.</small>
@@ -412,7 +510,9 @@ export function SeasonalSettings() {
   )
   function preview(id) {
     choose(id)
-    if (matchMedia('(max-width: 880px)').matches) previewRef.current?.scrollIntoView({ block: 'start' })
+    const panel = previewRef.current
+    if (panel && (matchMedia('(max-width: 880px)').matches || panel.getBoundingClientRect().top < 68))
+      panel.scrollIntoView({ block: 'start' })
   }
   function open(row) {
     const start = year === yearOf(day) ? day : year + '-01-01'

@@ -1,6 +1,5 @@
 /* Restrict motion to the hero surface. Content and shopping controls stay clickable. */
 .hm-season {
-  --mist: #164268;
   --light: #fff2cf;
   position: absolute;
   inset: 0;
@@ -16,20 +15,11 @@
   );
 }
 .hm-season[data-season='deepavali'] {
-  --mist: #9b193c;
   --light: #ffe8b4;
 }
 .hm-season[data-season='ramadan'],
 .hm-season[data-season='eid'] {
-  --mist: #005d55;
   --light: #ffe8ab;
-}
-.hm-season[data-season='vesak'] {
-  --mist: #572674;
-}
-.hm-season[data-season='avurudu'],
-.hm-season[data-season='newyear'] {
-  --mist: #983000;
 }
 .hm-season canvas {
   display: block;
@@ -263,7 +253,7 @@
   .hm-shop .hm-wish button.hm-preview {
     top: calc(100% + 4px);
   }
-  .hm-shop[data-season='rain'] .hm-keepsake {
+  .hm-shop[data-design='classic'][data-season='rain'] .hm-keepsake {
     top: 20%;
   }
 }
@@ -394,4 +384,145 @@
   .hm-season {
     display: none;
   }
+}
+.hm-flight {
+  animation: hm-flight 7s ease-in-out infinite;
+}
+@keyframes hm-flight {
+  0%,
+  100% {
+    transform: translate(-20px, 10px);
+  }
+  40% {
+    transform: translate(8px, -9px);
+  }
+  68% {
+    transform: translate(23px, 5px);
+  }
+}
+.hm-stride {
+  animation: hm-stride 0.55s ease-in-out infinite alternate;
+}
+@keyframes hm-stride {
+  from {
+    transform: scaleX(0.68) skewX(-9deg);
+  }
+  to {
+    transform: scaleX(1.12) skewX(12deg);
+  }
+}
+.hm-bob {
+  animation: hm-bob 2.8s ease-in-out alternate infinite;
+}
+@keyframes hm-bob {
+  from {
+    transform: translateY(5px);
+  }
+  to {
+    transform: translateY(-6px);
+  }
+}
+.hm-ice {
+  animation: hm-turn 22s linear infinite;
+}
+.hm-chime {
+  animation: hm-chime 2.5s ease-in-out infinite;
+}
+@keyframes hm-chime {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  30% {
+    transform: rotate(13deg);
+  }
+  50% {
+    transform: rotate(0);
+  }
+  70% {
+    transform: rotate(9deg);
+  }
+}
+.hm-tick {
+  animation: hm-turn 12s steps(60, end) infinite;
+}
+.hm-ripple {
+  animation: hm-ripple 3s ease-out infinite;
+}
+@keyframes hm-ripple {
+  from {
+    transform: scaleX(0.53);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.8;
+  }
+  to {
+    transform: scaleX(1.15);
+    opacity: 0;
+  }
+}
+.hm-petal {
+  animation: hm-petal 3.3s ease-in-out infinite alternate;
+}
+@keyframes hm-petal {
+  from {
+    transform: rotate(-5deg) scale(0.93);
+  }
+  to {
+    transform: rotate(6deg);
+  }
+}
+.hm-rise {
+  animation: hm-rise 7.4s ease-in-out infinite;
+}
+@keyframes hm-rise {
+  0% {
+    transform: translate(-6px, 28px);
+    opacity: 0;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(9px, -33px);
+    opacity: 0;
+  }
+}
+.hm-sing {
+  animation: hm-sing 4s ease-in-out infinite;
+}
+@keyframes hm-sing {
+  0%,
+  30%,
+  55%,
+  80%,
+  100% {
+    transform: rotate(0);
+  }
+  40%,
+  64% {
+    transform: rotate(-17deg);
+  }
+}
+.hm-drip {
+  animation: hm-drip 1s ease-in infinite;
+}
+@keyframes hm-drip {
+  from {
+    transform: translate(5px, -10px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-13px, 29px);
+    opacity: 0;
+  }
+}
+/* A thumbnail is a still image. Only the large preview runs animations. */
+.season-swatch .hm-art * {
+  animation: none;
 }

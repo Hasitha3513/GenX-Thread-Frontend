@@ -177,11 +177,17 @@ The public homepage, catalogue, tyre detail pages and store browsing banner use 
 Open `/erp/#settings/seasons` and choose the **Manager** demo workspace, or go to **Settings → Seasonal animations**. The main switch pauses the whole calendar. Each event also has its own switch. Both take effect immediately and preserve the schedules.
 
 1. Select a year, then use the pencil to edit an event or **Add event** to create one. Start and end dates are inclusive. Use **Repeat every year** for a fixed month and day range. For a range crossing New Year, choose an end date in the following year. Edit moving holidays individually for each year.
-2. Choose one of the eight effects and enter optional greetings in English, Sinhala and Tamil. Blank greetings use that effect’s defaults. The event name stays in the ERP. The editor previews changes before you save them.
+2. Choose a theme and select a design from the illustrated thumbnails. Enter optional greetings in English, Sinhala and Tamil. Blank greetings use the theme defaults. The event name stays in the ERP. The editor previews changes before you save them.
 3. Use **Preview by date** to see which enabled event wins an overlap. Higher priority wins. The default Christmas Eve, Christmas Day and first fast have priority 60. Use 61–100 to override them. Selecting an event directly previews its artwork even when disabled. Previews leave the customer pages unchanged.
 4. Save edits to apply them. Reopen an edited built-in event to restore its defaults, or a custom event to delete it. Both operations ask for confirmation. Changes appear in the workspace history.
 
 This frontend demo stores the shared branch calendar in the current site’s browser storage. Open customer tabs on the same site and browser profile update automatically. Other devices and browser profiles keep the bundled schedule until a shared backend is connected. The Manager role check is a frontend control only.
+
+### Change the animation design
+
+Select an event in the list or preview its date. Choose a thumbnail in **Website preview** to try the animation. **Full preview** opens the artwork on the homepage with the default greeting. **Save design** applies only the artwork to that event, preserving dates, enablement, priority and greetings. **Cancel** discards the preview. The same design picker appears in the event editor, where **Save event** saves the entire draft. Existing events keep their original artwork unless changed.
+
+Christmas includes classic snowfall, a twinkling pine, a moonlit sleigh, snow crystals and golden bells. Each of the other seven themes has three designs. For example, share `/?previewSeason=christmas&previewDesign=sleigh` to demonstrate the sleigh without changing the calendar. The available IDs are in `src/seasons/designs.js`.
 
 ### Default calendar
 
