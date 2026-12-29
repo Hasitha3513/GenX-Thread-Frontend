@@ -1,18 +1,3 @@
-// Opening balances also migrate old browser databases without inventing receipt dates.
-export function upgrade(db) {
-  db.cheques ??= []
-  db.batches ??= db.products.map((p) => ({
-    id: 'OPEN-' + p.id,
-    sku: p.id,
-    code: 'Opening',
-    date: '',
-    shop: p.shop,
-    depot: p.depot,
-    cost: p.cost,
-    ref: 'Opening balance',
-  }))
-  return db
-}
 export const batchValue = (db, sku) =>
   db.batches.reduce((v, b) => v + (!sku || b.sku === sku ? (b.shop + b.depot) * b.cost : 0), 0)
 export const costOf = (parts) => parts.reduce((s, t) => s + t.qty * t.cost, 0)

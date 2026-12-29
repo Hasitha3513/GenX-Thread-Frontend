@@ -11,14 +11,25 @@ import {
   Disc3,
 } from 'lucide-react'
 import { transact, seed, staff, profile, label } from './domain'
-import { upgrade } from './batches.js'
+import { upgrade } from './schema.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
 const key = 'hmtp:commerce:1',
   session = 'hmtp:session'
+export function agentProfiles() {
+  return Object.fromEntries(
+    load()
+      .agents.filter((x) => x.active)
+      .map((x) => [x.id, { role: 'Agent', name: x.name }]),
+  )
+}
 export function readSession() {
   const id = sessionStorage.getItem(session)
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
+  if (id?.startsWith('agent')) {
+    const a = agentProfiles()[id]
+    return a ? { id, ...a } : null
+  }
   if (id?.startsWith('google-')) return { id, role: 'Customer', name: 'Google customer' }
   return null
 }

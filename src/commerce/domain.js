@@ -1,6 +1,7 @@
 import { inventory, unknown, machines } from '../catalogue.js'
 
-import { upgrade, allocate, sliceParts, costOf, batchValue } from './batches.js'
+import { upgrade } from './schema.js'
+import { allocate, sliceParts, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
 export const dateKey = (offset = 0) =>
   new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
@@ -40,10 +41,27 @@ export const matchesDemo = (id, pwd) => Object.hasOwn(profile, id) && profile[id
 export const staff = (u) => u && u.role !== 'Customer'
 const allowed = {
   Manager: 'all',
-  Sales: ['Sale', 'Quote', 'fulfil', 'convert', 'void', 'paySale', 'cheque', 'return', 'resolve', 'customer'],
+  Agent: ['route'],
+  Sales: [
+    'route',
+    'assign',
+    'Sale',
+    'Quote',
+    'fulfil',
+    'convert',
+    'void',
+    'paySale',
+    'cheque',
+    'return',
+    'resolve',
+    'customer',
+  ],
   Inventory: ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO'],
   Customer: ['checkout', 'cancelOrder', 'request', 'customer'],
 }
+export const areas = (db) => [...new Set(db.agents.filter((x) => x.active).flatMap((x) => x.areas))].sort()
+export const assigned = (db) =>
+  db.docs.filter((d) => d.type === 'Sale' && d.delivery === 'Delivery' && d.status !== 'Cancelled')
 export const permit = (user, action) =>
   !!user && (allowed[user.role] === 'all' || allowed[user.role]?.includes(action))
 const check = (ok, error) => {
@@ -216,6 +234,17 @@ function post(db, u, a, day) {
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       if (!online) check([...methods, 'On account', 'Cheque'].includes(method), 'Invalid sale method.')
       if (method === 'Cheque') addCheque(doc, amount, src)
+      if (delivery) {
+        doc.area = src.area || 'Other'
+        check(doc.area === 'Other' || areas(db).includes(doc.area), 'Select a current service area.')
+        doc.agent = db.agents.find((x) => x.active && x.areas.includes(doc.area))?.id || ''
+        doc.route = doc.agent ? 'Assigned' : 'Unassigned'
+      } else if (!online && src.agent) {
+        const rep = locate(db.agents, src.agent)
+        check(rep.active, 'Inactive agent.')
+        doc.agent = rep.id
+      }
+      if (status === 'Completed') doc.completed = day
       cash(paid, 'Sales', id, method)
     }
     db.docs.unshift(doc)
@@ -299,6 +328,30 @@ function post(db, u, a, day) {
       address: a.address || '',
     })
     event = type === 'supplier' ? 'Supplier saved' : 'Customer saved'
+  } else if (type === 'agent') {
+    const agent = a.id ? locate(db.agents, a.id) : { id: next('agent') }
+    const zones = [
+      ...new Set(
+        required(a.areas)
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
+    ]
+    check(zones.length && zones.every((z) => z.toLowerCase() !== 'other'), 'Enter one or more named areas.')
+    check(
+      a.active || !assigned(db).some((x) => x.agent === agent.id && x.status !== 'Completed'),
+      'Reassign open deliveries first.',
+    )
+    Object.assign(agent, {
+      name: required(a.name),
+      phone: required(a.phone),
+      areas: zones,
+      active: !!a.active,
+    })
+    if (!a.id) db.agents.push(agent)
+    ref = agent.id
+    event = 'Agent saved'
   } else if (type === 'cheque') {
     const c = locate(db.cheques, a.id),
       d = locate(db.docs, c.doc)
@@ -369,7 +422,50 @@ function post(db, u, a, day) {
     const sale = d.type === 'Sale',
       purchase = d.type === 'Purchase'
     if (!staff(u)) check(sale && d.party === user, 'This order belongs to another customer.')
-    if (type === 'convert') {
+    if (type === 'assign' || type === 'route') {
+      check(
+        sale && d.delivery === 'Delivery' && ['Placed', 'Confirmed', 'Ready'].includes(d.status),
+        'Choose an open delivery.',
+      )
+      if (type === 'assign') {
+        check(d.route !== 'On road', 'Record a failed delivery before reassigning.')
+        const rep = locate(db.agents, a.agent)
+        check(rep.active, 'Agent inactive.')
+        d.agent = rep.id
+        d.area = required(a.area)
+        check(d.area === 'Other' || rep.areas.includes(d.area), 'Choose an agent who covers this area.')
+        d.route = 'Assigned'
+      } else {
+        check(
+          d.agent && locate(db.agents, d.agent).active && (u.role !== 'Agent' || d.agent === user),
+          'Not your delivery.',
+        )
+        if (a.step === 'Accept' && d.status === 'Placed') d.status = 'Confirmed'
+        else if (a.step === 'Prepare' && d.status === 'Confirmed') d.status = 'Ready'
+        else if (a.step === 'Dispatch' && d.status === 'Ready' && ['Assigned', 'Failed'].includes(d.route))
+          d.route = 'On road'
+        else if (d.route === 'On road' && a.step === 'Fail') {
+          d.route = 'Failed'
+          d.failure = required(a.note)
+        } else if (d.route === 'On road' && a.step === 'Deliver') {
+          const due = openBalance(d)
+          check(payable(db, d) === due, 'Resolve the cheque first.')
+          check(number(a.collected, 0, d.total) === due, 'Collect the exact outstanding balance.')
+          d.proof = required(a.note)
+          if (due) {
+            cash(due, 'Sales', d.id, 'Cash', 'Collected on delivery · ' + d.agent)
+            d.paid += due
+            d.method = 'Cash'
+          }
+          d.status = 'Completed'
+          d.completed = day
+          d.route = 'Delivered'
+        } else throw Error('Delivery stage already changed.')
+      }
+      event = (type === 'assign' ? 'Assigned' : a.step) + ' · ' + d.agent
+      d.trail ??= []
+      d.trail.push({ day, event, by: user, note: a.note || '' })
+    } else if (type === 'convert') {
       check(
         d.type === 'Quote' && d.status === 'Open' && d.expiry >= day,
         'Only valid open quotations can be converted.',
@@ -388,12 +484,18 @@ function post(db, u, a, day) {
       event = 'Quotation invoiced'
     } else if (type === 'fulfil') {
       check(sale && stages.includes(d.status) && d.status !== 'Completed', 'Order cannot advance.')
+      check(
+        d.delivery !== 'Delivery' || d.status !== 'Ready',
+        'Use Area deliveries for dispatch and handover.',
+      )
       d.status = stages[stages.indexOf(d.status) + 1]
+      if (d.status === 'Completed') d.completed = day
       event = 'Order ' + d.status.toLowerCase()
     } else if (['cancelOrder', 'void', 'cancelPO'].includes(type)) {
       if (sale) {
         check(
           type !== 'cancelPO' &&
+            d.route !== 'On road' &&
             (d.status === 'Placed' || (staff(u) && ['Confirmed', 'Ready'].includes(d.status))),
           'Only outstanding orders can be cancelled.',
         )
@@ -563,6 +665,7 @@ export function seed() {
           type: 'Sale',
           party,
           lines: lines(((i * 5 + 4) % 25) + Math.floor(i / 5), 1 + (i % 3)),
+          agent: db.agents?.[i % 3]?.id,
           method: i === 26 ? 'On account' : methods[i % 2],
         },
         t,
@@ -600,6 +703,19 @@ export function seed() {
       lines: [{ id: p.id, price: p.price, qty: 2 }],
       delivery: 'Pickup',
       method: 'Pay on pickup',
+    },
+    dateKey(),
+  )
+  post(
+    db,
+    { id: 'customer', role: 'Customer' },
+    {
+      ...db.customers[0],
+      type: 'checkout',
+      delivery: 'Delivery',
+      area: 'Colombo',
+      method: 'Pay on delivery',
+      lines: [{ id: db.products[10].id, qty: 1, price: db.products[10].price }],
     },
     dateKey(),
   )

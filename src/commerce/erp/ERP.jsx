@@ -4,6 +4,7 @@ import {
   Boxes,
   Layers,
   Truck,
+  MapPinned,
   FileText,
   ShoppingCart,
   ShoppingBag,
@@ -34,6 +35,7 @@ import { DocButton, showDoc } from '../Documents'
 import { Page, Batches, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
 import { Finance, Reports, Settings as Preferences } from './Finance'
 import { Cheques } from './Cheques'
+import { Dispatch, AgentPortal } from './Dispatch'
 import './erp.css'
 
 const sections = [
@@ -48,6 +50,7 @@ const sections = [
     'Sales',
     [
       ['orders', 'Online orders', ShoppingBag, 'S'],
+      ['dispatch', 'Area deliveries', MapPinned, 'S'],
       ['sales', 'Sales & invoices', ShoppingCart, 'S'],
       ['cheques', 'Cheque register', Landmark, 'S'],
       ['quotes', 'Quotations', FileText, 'S'],
@@ -366,6 +369,8 @@ function MainView({ page, notices }) {
       return <Returns />
     case 'cheques':
       return <Cheques />
+    case 'dispatch':
+      return <Dispatch />
     case 'finance':
       return <Finance />
     case 'reports':
@@ -389,6 +394,10 @@ function MainView({ page, notices }) {
   }
 }
 export default function ERP() {
+  const { user } = useApp()
+  return user.role === 'Agent' ? <AgentPortal /> : <BackOffice />
+}
+function BackOffice() {
   const { user, db, show, close } = useApp()
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])

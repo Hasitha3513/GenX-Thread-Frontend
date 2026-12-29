@@ -390,3 +390,35 @@ test('bounced partial cheques reopen the receivable for cash collection', () => 
   perform('paySale', { id, method: 'Cash', amount: doc(id).total })
   assert.equal(cash() - before, doc(id).total)
 })
+test('area order ownership, failed attempt, retry and one exact COD receipt', () => {
+  let db = seed()
+  const order = db.docs.find((d) => d.delivery === 'Delivery')
+  const route = (id, step, extra = {}) => {
+    db = transact(db, { role: 'Agent', id }, { type: 'route', id: order.id, step, ...extra }).db
+  }
+  assert.equal(order.agent, 'agent')
+  assert.throws(() => route('agent2', 'Accept'), /your delivery/)
+  assert.throws(() =>
+    transact(db, role('sales'), { type: 'assign', id: order.id, agent: 'agent2', area: 'Colombo' }),
+  )
+  const before = summary(db).net
+  for (const step of ['Accept', 'Prepare', 'Dispatch']) route('agent', step)
+  assert.throws(() => transact(db, role('sales'), { type: 'void', id: order.id }))
+  route('agent', 'Fail', { note: 'Gate closed' })
+  route('agent', 'Dispatch')
+  assert.throws(() => route('agent', 'Deliver', { note: 'Test', collected: 1 }))
+  route('agent', 'Deliver', { note: 'Test', collected: order.total })
+  assert.equal(summary(db).net - before, order.total)
+  assert.throws(() => route('agent', 'Deliver', { note: 'Test', collected: order.total }))
+})
+test('new territories route future orders and prevent disabling an assigned agent', () => {
+  const { perform, checkout, doc } = setup()
+  const details = { name: 'Agent test', phone: '044', areas: 'Negombo, Chilaw', active: true }
+  const id = perform('agent', details)
+  const order = checkout({ area: 'Negombo' })
+  assert.equal(doc(order).agent, id)
+  assert.throws(() => perform('agent', { ...details, id, active: false }))
+  perform('assign', { id: order, area: 'Other', agent: 'agent2' })
+  perform('agent', { ...details, id, active: false })
+  assert.throws(() => checkout({ area: 'Negombo' }))
+})

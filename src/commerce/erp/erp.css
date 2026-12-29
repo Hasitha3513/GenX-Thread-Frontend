@@ -728,3 +728,31 @@
     display: none;
   }
 }
+.agent-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #141c27;
+  color: white;
+  padding: 12px max(5vw, 16px);
+}
+.agent-top .mark img {
+  width: 112px;
+}
+.agent-top .btn {
+  color: var(--ink);
+}
+.agent-main {
+  max-width: 1040px;
+  padding: clamp(14px, 3vw, 36px);
+  margin: auto;
+}
+.erp summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.erp .panel {
+  overflow-wrap: anywhere;
+}

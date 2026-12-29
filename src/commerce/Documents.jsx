@@ -132,6 +132,16 @@ export function CreateDoc({ kind, initial }) {
           />
         )}
       </div>
+      {sale && (
+        <Field
+          title="Sales agent (optional)"
+          name="agent"
+          options={[
+            ['', 'Store counter'],
+            ...db.agents.filter((x) => x.active).map((x) => [x.id, x.name + ' · ' + x.areas.join(', ')]),
+          ]}
+        />
+      )}
       <Pick
         products={db.products.filter((p) => sellable(p) && !lines.some((l) => l.id === p.id))}
         onPick={(p) => set([...lines, make(p)])}
@@ -383,6 +393,17 @@ export function Document({ id }) {
           money(l.qty * l.price),
         ]}
       />
+      {d.delivery === 'Delivery' && !cancelled && (
+        <div className="hint">
+          {d.area} · {d.route || 'Awaiting assignment'} ·{' '}
+          {db.agents.find((x) => x.id === d.agent)?.name || 'Dispatch desk'}
+          {staff(user) && (
+            <a className="link noprint" href="/erp/#dispatch">
+              Area deliveries
+            </a>
+          )}
+        </div>
+      )}
       {d.note && <p>{d.note}</p>}
       {d.fee > 0 && (
         <div className="between">
@@ -433,9 +454,10 @@ export function Document({ id }) {
         {sale && ['Placed', 'Confirmed', 'Ready'].includes(d.status) && (
           <>
             {staff(user)
-              ? action('void', 'Cancel order')
+              ? d.route !== 'On road' && action('void', 'Cancel order')
               : d.status === 'Placed' && action('cancelOrder', 'Cancel order')}
-            {action('fulfil', 'Mark ' + stages[stages.indexOf(d.status) + 1].toLowerCase())}
+            {!(d.delivery === 'Delivery' && d.status === 'Ready') &&
+              action('fulfil', 'Mark ' + stages[stages.indexOf(d.status) + 1].toLowerCase())}
           </>
         )}
         {(sale || d.status === 'Received') &&

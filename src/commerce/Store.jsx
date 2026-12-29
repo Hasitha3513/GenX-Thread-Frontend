@@ -1,3 +1,4 @@
+import { areas } from './domain'
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -414,7 +415,19 @@ function Cart({ cart, setCart, checkout }) {
                 ))}
               </div>
               {delivery === 'Delivery' ? (
-                <Field title="Delivery address" name="address" required defaultValue={customer?.address} />
+                <>
+                  <Field
+                    title="Delivery area"
+                    name="area"
+                    required
+                    options={[
+                      ['', 'Select your area'],
+                      ...areas(db),
+                      ['Other', 'Other · arrange with the store'],
+                    ]}
+                  />
+                  <Field title="Delivery address" name="address" required defaultValue={customer?.address} />
+                </>
               ) : (
                 <small>Collect at {db.settings.address}.</small>
               )}
@@ -525,7 +538,7 @@ function Account({ current }) {
           <div>
             <h3>{d.id}</h3>
             <small>
-              {d.date} · {d.delivery}
+              {d.date} · {d.delivery} {d.area} {d.status !== 'Cancelled' && d.route && ' · ' + d.route}
             </small>
           </div>
           <div className="order-label">
