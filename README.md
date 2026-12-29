@@ -11,6 +11,7 @@ This is a frontend demonstration. Sample stock, people, LKR prices, order histor
 | Demo username | Password | Workspace |
 | --- | --- | --- |
 | `admin` | `Demo123` | Manager, all modules |
+| `accounts` | `Demo123` | Accounts, journals, collections, credit terms, supplier payments and reports |
 | `sales` | `Demo123` | Sales, customers, returns, stock lookup |
 | `stock` | `Demo123` | Inventory, suppliers, transfers and procurement |
 | `customer` | `Demo123` | Store, price requests, order history, profile and returns |
@@ -20,7 +21,7 @@ The role shortcuts open the same demo workspaces. A browser tab remembers its se
 
 ### Feature branch sync
 
-Use `feature/erp-sales-delivery` in the TyreShop clone. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. Add `--push` only to publish **all** locally committed work on this branch when ahead. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
+Use `feature/accounting-loyalty` in the TyreShop clone. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. Add `--push` only to publish **all** locally committed work on this branch when ahead. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
 
 ### Working across roles
 
@@ -32,6 +33,24 @@ Open two separate tabs at `/login/` on the same origin and browser profile. Choo
 - **Area deliveries.** The first active agent covering the chosen area receives the order. Other areas remain unassigned for the sales desk. Use the Agent shortcut to accept, prepare and dispatch. Record delivery proof and collect any outstanding balance, or log a failed attempt and retry. Managers can add agents and edit coverage. New agents use their displayed login ID with the same demo password.
 - **Agent incentives.** Eligible sales are completed and fully collected. The later of completion and settlement sets the month. Delivery fees are excluded. Approved returns adjust that earning month. The editable example plan uses an LKR 1,000,000 target, 2% commission and LKR 10,000 fuel allowance at target. Cash payouts post an expense and lock the plan. A later overpayment is flagged for manual review.
 - **Dashboard → Profit & ROI.** Completed invoices including delivery, less actual batch cost, adjusted for approved returns, exchanges, other income, expenses and write-offs. Period ROI is net profit divided by invested capital times 100. The editable LKR 10,000,000 sample capital applies to all periods. Cash flow is separate. Older costs use saved snapshots where available.
+
+### Accounting, checkout and member benefits
+
+- **Accounts → Accounting.** Filter debit and credit activity by period. Drill into a trial balance account, export CSV or open outstanding invoices. Period activity excludes opening balances. Sales post at handover, earlier cash is an advance and purchases post on full receipt. Submit a manual journal as Accounts and review it as Manager. The author cannot review it. Managers can close earlier dates or reopen them.
+- **Manager → Settings → Tax settings.** Rules start off. Set percentages and liable shares or add a sales, input, combined or shop levy rule. The preview uses whole LKR, tax-exclusive prices and merchandise after discounts, excluding freight. Issued quotations, invoices and purchase orders retain their calculations. Returns reverse the original shares. Replacements use current rates. The monthly Tax register separates output, input and shop levies. The sample VAT and SSCL settings need business-specific review. SVAT is historical. These controls do not calculate a statutory return or file it.
+- **Customer credit.** Accounts or Manager can set a customer limit and term. The sample customer starts at LKR 500,000 for 30 days. New accounts start without credit. Online checkout checks unpaid balances, overdue credit and the available limit. Counter sales on account are a separate staff workflow. Choose cash at pickup, cash on delivery, eligible credit, a transfer reference pending verification or a simulated card. Verify transfers against a receipt before handover.
+- **My account.** Review order progress, tyre batches and points. Reorder at current prices and availability. Completed and fully settled orders earn points. Defaults are 1 point per LKR 100, LKR 1 per redeemed point, a 100-point minimum and a 20% discount cap. Tiers use lifetime earned points adjusted for returns. Silver starts at 5,000 and Gold at 15,000. Managers can edit thresholds, bonuses, limits and free Gold delivery under Customer loyalty. Cancellations and returns adjust points. Older browser sales keep their history without retroactive awards.
+- **Dashboard.** Choose 7, 14 or 30 days, change the daily trend metric, inspect receipts by method and open category invoices. Business levies reduce profit. Collected sales tax is excluded from revenue.
+
+IRD references for the demo settings include [VAT](https://www.ird.gov.lk/en/type%20of%20taxes/sitepages/value%20added%20tax%20(vat).aspx), [SSCL](https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Social%20Security%20Contribution%20Levy%20(SSCL).aspx) and the [SVAT transition notice](https://www.ird.gov.lk/en/Lists/Latest%20News%20%20Notices/Attachments/718/PN_SVAT_2025-01_22092025_E.pdf).
+
+### Access policy for future backend integration
+
+The frontend policy is in `src/commerce/access.js`. Settings previews role permissions (RBAC) and record conditions (ABAC). There is no backend in this implementation.
+
+A future service must derive the actor and role from a trusted session, deny unknown actions, scope lists, detail reads and exports, and check every mutation against current records. Customers own their orders, price requests and point entries. Only active agents assigned to a delivery may update that stop. Accounts manages receipts, journals and credit terms. Managers control tax rules, loyalty settings and period locks. Recheck the author, review status and posting date before approving a journal.
+
+Recompute totals, tax snapshots, batch stock, account credit and reward balances on the server. Commit each order or reversal with its ledger and points entries together. Use idempotency keys, concurrency checks and an immutable audit trail. Verify these independently of the UI using the scenarios in `tests/accounts.test.js`.
 
 ### Optional Google customer sign-in
 

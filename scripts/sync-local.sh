@@ -2,7 +2,7 @@
 # One-shot by default. Watch mode never stages or commits files.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-branch=feature/erp-sales-delivery
+branch=feature/accounting-loyalty
 watch=false
 publish=false
 for arg in "$@"; do
