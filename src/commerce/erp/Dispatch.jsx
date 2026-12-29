@@ -1,3 +1,5 @@
+import { remaining } from '../advanced/trade'
+import { Trips } from '../advanced/Trade'
 import { Performance } from './Performance'
 import { awaitingTransfer, collectAtDoor } from '../orders.js'
 import React, { useState } from 'react'
@@ -111,12 +113,31 @@ function Handover({ order, step }) {
     due = collectAtDoor(order)
   return (
     <Form
-      button={deliver ? 'Confirm delivery' : 'Record attempt'}
+      button={deliver ? 'Confirm delivery' : step === 'Part' ? 'Save part delivery' : 'Record attempt'}
       submit={(data) => run({ ...data, type: 'route', id: order.id, step }, 'Delivery updated')}
     >
       <h3>
         {order.id} · {order.name}
       </h3>
+      {step === 'Part' && (
+        <>
+          <Field
+            name="sku"
+            title="Line"
+            options={order.lines
+              .filter((l) => remaining(order, l) > 0)
+              .map((l) => [l.id, l.label + ' · ' + remaining(order, l) + ' left'])}
+          />
+          <Field required name="qty" title="Units delivered now" type="number" min="1" />
+          <p>Collect the balance only on the final delivery.</p>
+        </>
+      )}
+      {step !== 'Fail' && order.confirmation === 'OTP' && (
+        <Field title="Customer code" name="code" required />
+      )}
+      {step !== 'Fail' && order.confirmation === 'Signature' && (
+        <Field title="Recipient signature (typed demo)" name="signature" required />
+      )}
       {deliver && (
         <>
           <p>
@@ -140,7 +161,7 @@ function Handover({ order, step }) {
       <Field
         name="note"
         required
-        title={deliver ? 'Received by / proof reference' : 'Reason for failed delivery'}
+        title={step !== 'Fail' ? 'Received by / proof reference' : 'Reason for failed delivery'}
       />
     </Form>
   )
@@ -200,6 +221,7 @@ function Stop({ d }) {
           </strong>
         </div>
       </div>
+      <Trips d={d} />
       {d.route === 'Failed' && <p className="hint">{d.failure}</p>}
       {!!d.trail?.length && (
         <details>
@@ -221,6 +243,15 @@ function Stop({ d }) {
           <button className="btn" onClick={() => show('Assign delivery', <Assign order={d} />)}>
             <MapPin />
             {rep ? 'Reassign' : 'Assign agent'}
+          </button>
+        )}
+        {road && d.lines.reduce((n, l) => n + remaining(d, l), 0) > 1 && (
+          <button
+            className="btn"
+            disabled={awaitingTransfer(d)}
+            onClick={() => show('Part delivery', <Handover order={d} step="Part" />)}
+          >
+            Part delivery
           </button>
         )}
         {road && (

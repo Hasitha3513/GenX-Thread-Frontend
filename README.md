@@ -222,3 +222,5 @@ To review artwork, open `/?previewSeason=christmas`, replacing the last value wi
 **Supply desk (G11–15)** compares bids, creates purchase drafts, checks partial receipts against supplier bills and allocates prepaid container costs by weight or value. Assign warehouse bins by lot. Managers dispatch and receive branch transfers from Colombo. Short quantities stay in transit.
 
 **Tyre lifecycle (G16–20)** blocks recalled lots, traces sales, configures dual and spare positions in Fleet & workshop, tracks maintenance by vehicle units and records partial warranty decisions. Job-cost estimates use a separate parts register and are not cash expenses.
+
+G21–G25 • Sales fulfilment links variants, verified fitments, quote revisions and customer sign-off. Area deliveries supports split handovers. The local demo records typed signatures or codes and takes COD once, at final handover.

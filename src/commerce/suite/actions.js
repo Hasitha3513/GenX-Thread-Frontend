@@ -8,7 +8,9 @@ import { managementActions } from './management.js'
 import { sharedActions } from '../advanced/shared.js'
 import { sourcingActions } from '../advanced/sourcing.js'
 import { serviceActions } from '../advanced/service.js'
+import { tradeActions } from '../advanced/trade.js'
 const operations = {
+  ...tradeActions,
   ...serviceActions,
   ...sourcingActions,
   ...sharedActions,

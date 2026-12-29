@@ -176,3 +176,74 @@ test('G17–20 dual fitment, engine-hour plans, partial warranty and job profit'
   assert.equal(s.rows('claim')[0].award.customer, 40000)
   assert.throws(() => s.op('Close supplier claim', { id: claim, amount: 60001, note: 'Payment' }))
 })
+import { listing, matches, remaining } from '../src/commerce/advanced/trade.js'
+test('G21-G23 enforce model and axle match, preserve revisions and accept only current terms', () => {
+  const s = setup(),
+    sku = s.p.id
+  s.op('Map variant', { model: sku, sku, note: 'verified' })
+  assert.equal(listing(s.db, s.p, dateKey()).state, 'Available')
+  const vehicle = {
+    make: 'A',
+    model: 'M',
+    year: 2022,
+    variant: 'D',
+    axle: 'Front',
+    source: 'manual',
+    verified: dateKey(),
+    sku,
+  }
+  s.op('Verify fitment', vehicle)
+  assert.equal(matches(s.db, vehicle).length, 1)
+  assert.equal(matches(s.db, { ...vehicle, variant: 'E' }).length, 0)
+  const old = s.post({ type: 'Quote', lines: s.lines, party: s.party, expiry: dateKey(2) })
+  const id = s.op('Issue revision', {
+    id: old,
+    sku,
+    price: s.p.price + 100,
+    qty: 2,
+    expiry: dateKey(3),
+    note: 'quantity',
+  })
+  const sign = (id) => s.op('Accept quotation', { id, total: s.doc(id).total }, 'customer')
+  assert.throws(() => sign(old))
+  const convert = () => s.post({ type: 'convert', id, method: 'Cash' })
+  assert.throws(convert, /accept/)
+  sign(id)
+  assert.throws(() => sign(id))
+  assert.equal(s.doc(convert()).total, s.doc(id).total)
+  assert.throws(convert)
+})
+test('G24-G25 partial trip, failed handover, retry and final COD settle once', () => {
+  const s = setup(),
+    sku = s.p.id,
+    id = s.post(
+      {
+        ...s.db.customers[0],
+        type: 'checkout',
+        lines: [{ id: sku, qty: 6, price: s.p.price }],
+        delivery: 'Delivery',
+        area: 'Colombo',
+        method: 'Pay on delivery',
+      },
+      'customer',
+    )
+  const route = (step, data = {}) => s.post({ type: 'route', id, step, note: 'signed', ...data })
+  s.op('Set handover', { id, method: 'OTP' })
+  const code = s.doc(id).code
+  route('Accept')
+  route('Prepare')
+  route('Dispatch')
+  assert.throws(() => route('Part', { qty: 4, sku, code: 'wrong' }), /Incorrect/)
+  route('Part', { qty: 4, sku, code })
+  assert.equal(remaining(s.doc(id), s.doc(id).lines[0]), 2)
+  assert.throws(() => s.post({ type: 'void', id }))
+  route('Dispatch')
+  route('Fail')
+  s.op('Plan retry', { id, agent: s.doc(id).agent, day: dateKey(), time: '15:00' })
+  route('Dispatch')
+  const deliver = () => route('Deliver', { code, collected: s.doc(id).total })
+  deliver()
+  assert.throws(deliver)
+  assert.equal(s.doc(id).trips[1].qty, 2)
+  assert.equal(s.db.cash.filter((c) => c.ref === id).length, 1)
+})

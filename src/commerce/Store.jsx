@@ -1,3 +1,5 @@
+import { Lookup } from './advanced/Trade'
+import { Act as TradeAct } from './advanced/Board'
 import { t } from './suite/locale.js'
 import { CRM, Backorder } from './suite/CRM'
 import { reminders } from './suite/crm'
@@ -240,6 +242,7 @@ function Browse({ add, wishes, toggle, saved }) {
         <div className="demo-strip">
           {t('Demo store · Sample prices and stock in LKR. No real orders or payments.')}
         </div>
+        <Lookup />
         <div className="store-body">
           <aside className={expanded ? 'filters opened' : 'filters'}>
             <div className="between">
@@ -751,7 +754,25 @@ function Account({ current, cart, setCart }) {
               <strong>
                 {d.id} · {d.date}
               </strong>
-              <span>{d.lines[0].label}</span>
+              <span>
+                {d.lines[0].label} · V{d.version || 1} · {d.status}
+              </span>
+              {d.signoff ? (
+                <small>Accepted {d.signoff.day}</small>
+              ) : (
+                d.status === 'Open' &&
+                d.expiry >= dateKey() && (
+                  <TradeAct
+                    op="Accept quotation"
+                    params={{ id: d.id, total: d.total }}
+                    info={
+                      <p>
+                        Accept {d.id} for {money(d.total)}? Valid until {d.expiry}.
+                      </p>
+                    }
+                  />
+                )
+              )}
               <b>{money(d.total)}</b>
               <button className="btn" onClick={() => showDoc(show, d.id)}>
                 View quotation

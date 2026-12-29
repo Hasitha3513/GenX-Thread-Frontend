@@ -69,6 +69,7 @@ import './erp.css'
 import { Shared } from '../advanced/Shared'
 import { Sourcing } from '../advanced/Sourcing'
 import { Service } from '../advanced/Service'
+import { Trade } from '../advanced/Trade'
 const sections = [
   [
     'Workspace',
@@ -147,6 +148,7 @@ const sections = [
       ['shared', 'Workspace controls', Layers],
       ['sourcing', 'Supply desk', Layers],
       ['service', 'Tyre lifecycle', Layers],
+      ['trade', 'Sales fulfilment', Layers],
       ['settings', 'Settings', Settings],
     ],
   ],
@@ -541,6 +543,8 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
       return <Sourcing key={page} />
     case 'service':
       return <Service key={page} />
+    case 'trade':
+      return <Trade key={page} />
     case 'settings':
       return <Preferences seasonal={seasonal} />
     case 'notifications':

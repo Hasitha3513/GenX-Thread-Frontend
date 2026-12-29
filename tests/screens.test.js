@@ -36,6 +36,7 @@ test('React screens render for representative demo roles and all storefront lang
     'shared',
     'sourcing',
     'service',
+    'trade',
     'owner',
     'insights',
     'payroll',

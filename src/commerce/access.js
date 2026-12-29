@@ -83,6 +83,7 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'trade',
     'service',
     'routes',
     'insights',
@@ -108,6 +109,7 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'trade',
     'service',
     'sourcing',
     'insights',

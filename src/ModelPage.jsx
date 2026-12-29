@@ -1,3 +1,4 @@
+import { listing } from './commerce/advanced/trade.js'
 import React, { useEffect, useState } from 'react'
 import { ShoppingCart, ClipboardList, Scale, Check, BookOpen, ChevronDown } from 'lucide-react'
 import { specifications, variantList, unknown } from './catalogue'
@@ -7,6 +8,21 @@ import { Notice } from './dialogs'
 
 export function ModelPage({ model, compare, toggle, items, add }) {
   const [p, select] = useState(model)
+  const [link, setLink] = useState(null)
+  useEffect(() => {
+    try {
+      const root = JSON.parse(localStorage.getItem('hmtp:commerce:1')),
+        branch = sessionStorage.getItem('hmtp:branch')
+      const db = branch && branch !== 'HQ' ? root?.branches?.find((x) => x.branchId === branch) : root
+      if (db) {
+        const match = listing(db, p, new Date(Date.now() + 19800000).toISOString().slice(0, 10))
+        setLink({ id: p.id, sku: match.state === 'Available' ? match.p.id : '' })
+      }
+    } catch {
+      setLink(null)
+    }
+  }, [p])
+  const storeSku = link?.id === p.id ? link.sku : !p.reference && p.construction !== unknown ? p.id : ''
   const variants = variantList(model)
   const picked = compare.includes(p.id)
   const listed = items.some((t) => t.id === p.id)
@@ -107,8 +123,8 @@ export function ModelPage({ model, compare, toggle, items, add }) {
             </button>
           </div>
           {p.construction !== unknown && <p className="model-advice">{p.description}</p>}
-          {!p.reference && p.construction !== unknown && (
-            <a className="btn ink model-store" href={'/store/?sku=' + encodeURIComponent(p.id)}>
+          {storeSku && (
+            <a className="btn ink model-store" href={'/store/?sku=' + encodeURIComponent(storeSku)}>
               <ShoppingCart />
               View in store
             </a>

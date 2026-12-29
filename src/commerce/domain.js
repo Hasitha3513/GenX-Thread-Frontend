@@ -1,3 +1,4 @@
+import { remaining, trip } from './advanced/trade.js'
 import { checkOperator, trace } from './advanced/shared.js'
 import { priceFor, syncCRM, companyFor } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
@@ -737,7 +738,7 @@ function post(db, u, a, day, approved = false) {
     if (!staff(u)) check(sale && d.party === user, 'This order belongs to another customer.')
     if (
       (type === 'fulfil' && d.status === 'Ready') ||
-      (type === 'route' && ['Dispatch', 'Deliver'].includes(a.step))
+      (type === 'route' && ['Dispatch', 'Part', 'Deliver'].includes(a.step))
     )
       check(
         !d.lines.some((l) => l.parts?.some((p) => db.batches.find((b) => b.id === p.batch)?.recall)),
@@ -768,11 +769,22 @@ function post(db, u, a, day, approved = false) {
         else if (d.route === 'On road' && a.step === 'Fail') {
           d.route = 'Failed'
           d.failure = required(a.note)
+        } else if (d.route === 'On road' && a.step === 'Part') {
+          const l = locate(d.lines, a.sku)
+          check(
+            !awaitingTransfer(d) && Number(a.qty) < d.lines.reduce((n, x) => n + remaining(d, x), 0),
+            'Use final delivery for the last units or verify payment.',
+          )
+          trip(d, l, a.qty, u, day, a, 0, 0)
+          d.route = 'Assigned'
         } else if (d.route === 'On road' && a.step === 'Deliver') {
           const due = collectAtDoor(d)
           check(!awaitingTransfer(d), 'The accounts desk must verify the transfer first.')
           check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')
           check(number(a.collected, 0, d.total) === due, 'Collect the exact outstanding balance.')
+          d.lines
+            .filter((l) => remaining(d, l))
+            .forEach((l, i) => trip(d, l, remaining(d, l), u, day, a, i ? 0 : d.fee, i ? 0 : due))
           d.proof = required(a.note)
           if (due) {
             cash(due, 'Sales', d.id, 'Cash', 'Collected on delivery · ' + d.agent)
@@ -793,6 +805,7 @@ function post(db, u, a, day, approved = false) {
         d.type === 'Quote' && d.status === 'Open' && d.expiry >= day,
         'Only valid open quotations can be converted.',
       )
+      check(!d.version || d.signoff, 'The customer must accept this revision first.')
       const inv = make('Sale', {
         ...d,
         source: d.id,
@@ -827,7 +840,8 @@ function post(db, u, a, day, approved = false) {
     } else if (['cancelOrder', 'void', 'cancelPO'].includes(type)) {
       if (sale) {
         check(
-          type !== 'cancelPO' &&
+          !d.trips?.length &&
+            type !== 'cancelPO' &&
             d.route !== 'On road' &&
             (d.status === 'Placed' || (staff(u) && ['Confirmed', 'Ready'].includes(d.status))),
           'Only outstanding orders can be cancelled.',
