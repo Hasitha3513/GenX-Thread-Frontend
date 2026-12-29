@@ -10,6 +10,7 @@ import {
   ShoppingCart,
   ShoppingBag,
   Wallet,
+  TrendingUp,
   Landmark,
   ChartNoAxesCombined,
   Users,
@@ -34,7 +35,7 @@ import { useApp, Logo, useHash, signOut, useLocal, Badge, Grid, Photo, SearchBox
 import { sum, openBalance, stock, summary, money, dateKey, alerts, label } from '../domain'
 import { DocButton, showDoc } from '../Documents'
 import { Page, Batches, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
-import { Finance, Reports, Settings as Preferences } from './Finance'
+import { EarningsBand, Profit, Finance, Reports, Settings as Preferences } from './Finance'
 import { Cheques } from './Cheques'
 import { Dispatch, AgentPortal } from './Dispatch'
 import { Performance } from './Performance'
@@ -75,6 +76,7 @@ const sections = [
     'Management',
     [
       ['performance', 'Agent incentives', Target, 'M'],
+      ['profit', 'Profit & ROI', TrendingUp, 'M'],
       ['finance', 'Income & expenses', Wallet, 'M'],
       ['reports', 'Reports', ChartNoAxesCombined, 'M'],
       ['history', 'Activity log', History, 'M'],
@@ -209,6 +211,7 @@ function Dashboard() {
         </>
       }
     >
+      {manager && <EarningsBand from={dateKey(1 - period)} to={dateKey()} />}
       <div className="stats">
         {stats.map(([name, val, Icon, to, caption]) => (
           <a className="panel stat" key={name} href={'#' + to}>
@@ -376,6 +379,8 @@ function MainView({ page, notices }) {
       return <Dispatch />
     case 'performance':
       return <Performance />
+    case 'profit':
+      return <Profit />
     case 'finance':
       return <Finance />
     case 'reports':

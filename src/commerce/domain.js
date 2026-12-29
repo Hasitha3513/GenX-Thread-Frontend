@@ -428,6 +428,7 @@ function post(db, u, a, day) {
       address: required(a.address),
       fee: number(a.fee, 0),
       valid: number(a.valid, 1, 365),
+      capital: number(a.capital ?? db.settings.capital, 0, 1000000000000),
     }
     event = 'Settings updated'
   } else if (type === 'resolve') {
