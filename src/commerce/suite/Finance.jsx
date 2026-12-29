@@ -54,7 +54,23 @@ export function approvalText(db, x) {
       'FIFO cost ' + money(m.cost),
       'Margin ' + percent(m.net, m.cost),
       'Floor ' + m.floor + '%',
-      ...m.lines.map((l) => l.qty + ' × ' + l.sku + ' (' + percent(l.net, l.cost) + ')'),
+      'Invoice ' + money(m.total),
+      a.payments
+        ? Object.entries(a.payments)
+            .filter(([, v]) => Number(v) > 0)
+            .map(([k, v]) => k + ' ' + money(v))
+            .join(', ')
+        : a.method,
+      ...m.lines.map(
+        (l) =>
+          l.qty +
+          ' × ' +
+          l.sku +
+          ' (' +
+          percent(l.net, l.cost) +
+          ')' +
+          (l.serials.length ? ' · ' + l.serials.join(', ') : ''),
+      ),
     ].join(' · ')
   }
   if (a.type === 'entry') return [a.category, a.note, money(a.amount), a.method].join(' · ')

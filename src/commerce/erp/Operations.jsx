@@ -682,7 +682,7 @@ function Review({ r, db, run, user }) {
   const options = pending && returnOptions(db, r.doc, r.sku)
   const untagged = r.qty - serials.length
   const tracked = !!options.tags?.length
-  const ready = !tracked || !untagged || (untagged <= options.loose && confirmed)
+  const ready = !tracked || (!scan.trim() && (!untagged || (untagged <= options.loose && confirmed)))
   const toggleTag = (code) => {
     select(serials.includes(code) ? serials.filter((x) => x !== code) : [...serials, code])
     confirm(false)
@@ -712,7 +712,7 @@ function Review({ r, db, run, user }) {
           {tracked && (
             <div className="tile stack">
               <strong>
-                Returned tyres · {serials.length} of {r.qty} scanned
+                Returned tyres · {serials.length} of {r.qty} selected
               </strong>
               <small>Scan a QR label using a keyboard scanner or select the serial on the tyre.</small>
               <form

@@ -695,3 +695,19 @@ test('G05 supplier dispatch and scrap preserve hold history without a duplicate 
     assert.throws(() => s.op('Inspect return', { id, outcome: 'Released', place: 'shop', note: 'Retry' }))
   }
 })
+
+test('G03 approval cannot silently substitute a serial assigned after the original request', () => {
+  const s = scenario(),
+    p = s.db.products[0]
+  setFloor(s, 10)
+  const id = s.post(
+    { type: 'Sale', party: 'customer', method: 'Cash', lines: [{ id: p.id, qty: 1, price: p.cost }] },
+    'sales',
+  )
+  tagged(s, p, 'JUST-ADDED')
+  const before = structuredClone(s.db)
+  assert.throws(() => s.op('Review request', { id, approve: true }), /changed/)
+  assert.deepEqual(s.db, before)
+  s.op('Review request', { id, approve: false })
+  assert.equal(records(s.db, 'unit')[0].status, 'In stock')
+})

@@ -155,7 +155,7 @@ export function Provider({ children }) {
     }
   }, [])
   function run(a, success = 'Saved', callback, onApproval) {
-    let result
+    let result, request
     try {
       const current = load()
       if (root.revision !== current.revision) {
@@ -164,6 +164,7 @@ export function Provider({ children }) {
       }
       const branch = a.type === 'seasonSettings' ? current : atBranch(current, currentBranch())
       result = transact(branch, user, a)
+      request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
       result.db = updateBranch(current, branch, result.db)
       localStorage.setItem(key, JSON.stringify(result.db))
       setDB(result.db)
@@ -172,9 +173,14 @@ export function Provider({ children }) {
       return false
     }
     close()
-    if (result.ref?.startsWith('AUTH-')) {
-      notify('Sent for review · ' + result.ref + ' · No transaction posted')
+    if (request?.status === 'Pending') {
+      const reviewer = request.role === 'Manager' ? 'Accounts' : 'manager'
+      notify('Sent to ' + reviewer + ' for review · ' + result.ref + ' · No transaction posted')
       onApproval?.(result.ref)
+      return true
+    }
+    if (request) {
+      notify([request.id, request.status, request.ref].filter(Boolean).join(' · '))
       return true
     }
     if (callback) callback(result.ref)

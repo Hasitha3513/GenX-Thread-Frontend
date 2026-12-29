@@ -1,4 +1,5 @@
 import { Serials, Warehouse, Claims } from '../suite/Stock'
+import { canReviewRequest } from '../suite/finance.js'
 import { Financials, Limits } from '../suite/Finance'
 import { Garage } from '../suite/Garage'
 import { CRM } from '../suite/CRM'
@@ -589,6 +590,15 @@ function BackOffice() {
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
   const list = [
+    ...db.ops
+      .filter((x) => x.kind === 'approval' && canReviewRequest(user, x))
+      .map((x) => ({
+        id: x.id,
+        title: x.reason + ' approval · ' + x.id,
+        detail: 'Requested by ' + x.user + ' · ' + x.date,
+        icon: CheckCheck,
+        page: 'authorise',
+      })),
     ...(canOpen(user.role, 'crm')
       ? reminders(db, dateKey()).map((x) => ({
           id: x.key,
