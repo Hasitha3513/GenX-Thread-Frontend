@@ -11,6 +11,7 @@ import { World } from './World'
 import { Request } from './Request'
 import { FilmPlayer } from './Films'
 import { Hero } from './Motion'
+import { Season } from './seasons/Season'
 import { Quarry, Contact } from './Quarry'
 import { product } from './catalogue'
 import { directory, modelForPath, normalizePath } from './routes'
@@ -131,6 +132,7 @@ export function App({ path }) {
       <div id="home" />
       <Header home={home} open={open} shop={shop} compareCount={compare.length} qty={count} />
       <main className={home ? undefined : 'subpage'}>
+        {!home && <Season placement="ribbon" />}
         {model ? (
           <ModelPage model={model} {...{ items, compare, toggle, add }} />
         ) : (

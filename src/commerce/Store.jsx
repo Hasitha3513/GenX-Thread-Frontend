@@ -29,6 +29,7 @@ import { bill } from './billing.js'
 import { Charges, ContactForm, showDoc } from './Documents'
 import { groupPatterns, filterMatches, product, sizes, unknown } from '../catalogue'
 import { variantPath } from '../routes'
+import { Season } from '../seasons/Season'
 import './store.css'
 
 const shopLink = '/store/'
@@ -226,6 +227,7 @@ function Browse({ add, wishes, toggle, saved }) {
   return (
     <>
       <div className="store-hero">
+        <Season placement="shop" />
         <div className="shop-width">
           <div className="over">Heavy Machinery Tyre Point</div>
           <h1>

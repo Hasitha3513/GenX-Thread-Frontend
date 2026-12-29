@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { ArrowUpRight, ArrowRight, ArrowLeft, ArrowDown, Film, Mouse, Pause, Play } from 'lucide-react'
 import { machines } from './catalogue'
 import { Reel } from './Films'
+import { Season } from './seasons/Season'
 import { films, nextIndex, thumbnailPath } from './filmLibrary'
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -225,6 +226,7 @@ export function Hero({ shop, open }) {
             </div>
           </div>
         </div>
+        <Season />
       </section>
     </div>
   )
