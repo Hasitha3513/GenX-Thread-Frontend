@@ -82,3 +82,28 @@
     display: none !important;
   }
 }
+
+.st-details.panel {
+  padding: 1rem 1.2rem;
+}
+.st-details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.st-details > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 0.7rem 2.2rem;
+  margin: 1rem 0;
+}
+.st-details > div > div {
+  border-bottom: 1px solid #e7ebee;
+  padding-bottom: 0.5rem;
+  font-size: 0.93rem;
+}
+.st-details small {
+  font-size: 0.88rem;
+}
+.st-details strong {
+  white-space: nowrap;
+}

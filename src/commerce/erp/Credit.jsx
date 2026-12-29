@@ -33,7 +33,7 @@ function CreditForm({ id }) {
         />
       </div>
       <label>
-        <input type="checkbox" name="enabled" defaultChecked={policy.enabled} /> Allow credit at checkout
+        <input type="checkbox" name="enabled" defaultChecked={policy.enabled} /> Enable customer credit
       </label>
       <p>Existing due dates stay unchanged. Overdue credit stops new credit orders.</p>
     </Form>

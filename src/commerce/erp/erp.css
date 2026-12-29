@@ -1011,6 +1011,9 @@
 .float-panel strong {
   color: #ffcf76;
 }
+.float-panel .btn {
+  color: #17212c;
+}
 .float-panel .btn:disabled {
   opacity: 0.65;
 }

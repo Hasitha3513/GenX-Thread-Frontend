@@ -677,6 +677,7 @@ function post(db, u, a, day) {
           if (due) {
             cash(due, 'Sales', d.id, 'Cash', 'Collected on delivery · ' + d.agent)
             d.paid += due
+            d.originalMethod ??= d.method
             d.method = 'Cash'
           }
           d.status = 'Completed'
@@ -781,6 +782,7 @@ function post(db, u, a, day) {
         'Select a valid payment method.',
       )
       const amt = number(a.amount, 1, payable(db, d))
+      d.originalMethod ??= d.method
       d.method = a.method
       if (a.method === 'Cheque') {
         addCheque(d, amt, a)

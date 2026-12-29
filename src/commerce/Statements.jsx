@@ -279,11 +279,21 @@ export function Statements({ selected = '' }) {
   const active = id && tab === 'By customer' ? 'Ledger' : tab
   const t = tables[active]
   const period = (from || 'First entry') + ' to ' + (to || 'latest')
+  const analysis = [
+    ['Cash invoices incl. COD', s.activityTotals.cash],
+    ['Credit invoices', s.activityTotals.credit],
+    ['Other invoices', s.activityTotals.other],
+    ['Cancellations', -s.activityTotals.cancelled],
+    ['Returns & exchanges', s.activityTotals.adjustments],
+    ['Payments received', s.activityTotals.received],
+    ['Refunds paid', s.activityTotals.refunded],
+  ]
   const exportRows = () =>
     exportCSV('HMTP ' + active + ' ' + name, [
       [db.settings.name, name, id, period, group || 'All sale types'],
       ['Opening', 'Debit', 'Credit', 'Closing'],
       [s.opening, s.debit, s.credit, s.closing],
+      ...analysis,
       [],
       t.fields || t.cols,
       ...t.rows.map(t.csv),
@@ -374,6 +384,21 @@ export function Statements({ selected = '' }) {
               </div>
             ))}
           </div>
+          <details className="panel st-details">
+            <summary>Cash, credit and returns breakdown</summary>
+            <div>
+              {analysis.map(([label, value]) => (
+                <div key={label} className="between">
+                  <small>{label}</small>
+                  <strong>{money(value)}</strong>
+                </div>
+              ))}
+            </div>
+            <small>
+              Invoice amounts use the original sale terms. Cash on delivery can still be outstanding. Payments
+              use the date funds were received.
+            </small>
+          </details>
           <div className="row wrap noprint">
             {Object.keys(tables)
               .filter((k) => k !== 'By customer' || !id)

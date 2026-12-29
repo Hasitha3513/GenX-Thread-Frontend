@@ -136,8 +136,28 @@ export function statement(db, user, party = '', from = '', to = '9999', group = 
     r.balance = totals.closing
   }
   const activity = rows.filter((r) => r.date >= from)
+  const activityTotals = {
+    cash: 0,
+    credit: 0,
+    other: 0,
+    cancelled: 0,
+    adjustments: 0,
+    received: 0,
+    refunded: 0,
+  }
+  for (const r of activity) {
+    if (r.kind === 'Invoice') {
+      const type = saleGroup(docs.get(r.invoice))
+      activityTotals[type === 'Cash' ? 'cash' : type === 'Credit' ? 'credit' : 'other'] += r.debit
+    } else if (r.kind === 'Cancellation') activityTotals.cancelled += r.credit
+    else if (r.method) {
+      activityTotals.received += r.credit
+      activityTotals.refunded += r.debit
+    } else activityTotals.adjustments += r.debit - r.credit
+  }
   return {
     ...totals,
+    activityTotals,
     activity,
     breakdown: [...byParty.values()],
     sales: sales.filter((d) => d.date >= from),

@@ -34,6 +34,15 @@ test('issued invoices reconcile with all customers and customer-specific running
   post('paySale', { id: ref, amount: 3000, method: 'Bank transfer' }, 2, accounts)
   const s = detail(dateKey(1), dateKey(1), 'Credit')
   assert.deepEqual([s.opening, s.debit, s.credit, s.closing], [8000, 0, 2000, 6000])
+  assert.deepEqual(detail().activityTotals, {
+    cash: 8000,
+    credit: 8000,
+    other: 0,
+    cancelled: 0,
+    adjustments: 0,
+    received: 13000,
+    refunded: 0,
+  })
   assert.equal(s.receipts[0].method, 'Cash')
   assert.equal(s.receipts[0].terms, 'Credit')
   assert.equal(detail('', '9999', 'Cash').closing, 0)
