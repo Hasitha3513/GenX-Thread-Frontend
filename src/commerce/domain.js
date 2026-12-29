@@ -1,5 +1,22 @@
 import { inventory, unknown, machines } from '../catalogue.js'
 
+import { authorize, canVerifyTransfer } from './access.js'
+export { permit } from './access.js'
+import { bill, adjustment, configureTax } from './billing.js'
+import {
+  isTransferOrder,
+  awaitingTransfer,
+  configureTenders,
+  track,
+  paymentChoices,
+  terms,
+  addDays,
+  collectAtDoor,
+} from './orders.js'
+import { pettyAction } from './petty.js'
+import { configureStatements } from './statements.js'
+import { journalAction } from './books.js'
+import { wallet, redeemLimit, configurePlan, syncRewards } from './rewards.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
 import { allocate, sliceParts, costOf, batchValue } from './batches.js'
@@ -33,6 +50,7 @@ export const unitsLeft = (db, d, l) =>
     (r) => r.qty,
   )
 export const profile = {
+  accounts: { name: 'Accounts desk', role: 'Accounts', password: 'Demo123' },
   admin: { name: 'Store manager', role: 'Manager', password: 'Demo123' },
   sales: { name: 'Sales desk', role: 'Sales', password: 'Demo123' },
   stock: { name: 'Stock desk', role: 'Inventory', password: 'Demo123' },
@@ -40,34 +58,9 @@ export const profile = {
 }
 export const matchesDemo = (id, pwd) => Object.hasOwn(profile, id) && profile[id].password === pwd
 export const staff = (u) => u && u.role !== 'Customer'
-const allowed = {
-  Manager: 'all',
-  Agent: ['route'],
-  Sales: [
-    'chat',
-    'offer',
-    'decline',
-    'route',
-    'assign',
-    'Sale',
-    'Quote',
-    'fulfil',
-    'convert',
-    'void',
-    'paySale',
-    'cheque',
-    'return',
-    'resolve',
-    'customer',
-  ],
-  Inventory: ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO'],
-  Customer: ['ask', 'chat', 'accept', 'withdraw', 'checkout', 'cancelOrder', 'request', 'customer'],
-}
 export const areas = (db) => [...new Set(db.agents.filter((x) => x.active).flatMap((x) => x.areas))].sort()
 export const assigned = (db) =>
   db.docs.filter((d) => d.type === 'Sale' && d.delivery === 'Delivery' && d.status !== 'Cancelled')
-export const permit = (user, action) =>
-  !!user && (allowed[user.role] === 'all' || allowed[user.role]?.includes(action))
 const check = (ok, error) => {
   if (!ok) throw Error(error)
 }
@@ -93,7 +86,8 @@ const prefix = { Purchase: 'PO', Quote: 'QT', Sale: 'INV' }
 function post(db, u, a, day) {
   upgrade(db)
   const type = a.type
-  check(permit(u, type), 'Sign in with a permitted demo account.')
+  authorize(db, u, a)
+  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
@@ -194,8 +188,14 @@ function post(db, u, a, day) {
     const id = next(prefix[kind]),
       date = day
     const delivery = online && src.delivery === 'Delivery'
-    const fee = delivery ? db.settings.fee : 0
-    const amount = number(total(lines) + fee, 1, 1000000000000)
+    const member = wallet(db, online ? user : src.party)
+    const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
+    check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
+    const fee = delivery && !member.free ? db.settings.fee : 0
+    const invoice = type === 'convert' ? src.bill || bill(lines, []) : bill(lines, db.taxes, buy, redeemed)
+    const amount = number(invoice.grand + fee, 1, 1000000000000)
+    if (online && src.expectedTotal != null)
+      check(src.expectedTotal === amount, 'The total changed. Review the order.')
     const party = buy
       ? locate(db.suppliers, src.party)
       : online
@@ -220,7 +220,7 @@ function post(db, u, a, day) {
     if (online) {
       check(['Delivery', 'Pickup'].includes(src.delivery), 'Choose delivery or pickup.')
       check(
-        ['Card demo', 'Pay on ' + src.delivery.toLowerCase()].includes(method),
+        paymentChoices(src.delivery, db.tenders).some(([key]) => key === method),
         'Choose a checkout method.',
       )
     }
@@ -235,9 +235,11 @@ function post(db, u, a, day) {
       name: party.name,
       date,
       fee,
+      bill: invoice,
       total: amount,
       paid,
       method,
+      originalMethod: method,
       user,
       online,
       phone: online ? src.phone : party.phone,
@@ -247,11 +249,34 @@ function post(db, u, a, day) {
       expiry: src.expiry || '',
       source: src.source || '',
     }
+    if (online) {
+      if (method === 'Credit') {
+        const policy = terms(db, user, day)
+        check(
+          amount <= policy.available,
+          'Credit unavailable or limit exceeded. Select another payment method.',
+        )
+        doc.dueDate = addDays(day, policy.days)
+      }
+      if (method === 'Transfer pending') doc.bankReference = required(src.bankReference)
+      track(doc, day)
+    }
     if (kind === 'Quote') check(doc.expiry >= day, 'Set a valid quotation expiry date.')
     if (kind === 'Sale') {
+      if (db.rewardPlan.active) {
+        doc.rewardRule = { unit: member.unit, bonus: member.bonus, tier: member.tier }
+        doc.redeemed = redeemed
+      }
       for (const l of lines)
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
-      if (!online) check([...methods, 'On account', 'Cheque'].includes(method), 'Invalid sale method.')
+      if (!online) {
+        check(db.tenders.counter.includes(method), 'Invalid sale method.')
+        if (method === 'On account' && db.tenders.checkCounterCredit) {
+          const policy = terms(db, party.id, day)
+          check(amount <= policy.available, 'Credit unavailable or limit exceeded.')
+          doc.dueDate = addDays(day, policy.days)
+        }
+      }
       if (method === 'Cheque') addCheque(doc, amount, src)
       if (delivery) {
         doc.area = src.area || 'Other'
@@ -282,7 +307,15 @@ function post(db, u, a, day) {
   }
   let ref = '',
     event = type
-  if (['checkout', 'Sale', 'Quote', 'Purchase'].includes(type)) {
+  if (['petty', 'pettyReview', 'pettyReverse', 'pettySettings'].includes(type)) {
+    const action = pettyAction(db, a, u, day, next, cash)
+    ref = action.ref
+    event = action.event
+  } else if (['period', 'journal', 'reviewJournal'].includes(type)) {
+    const result = journalAction(db, a, user, day, next)
+    ref = result.ref
+    event = result.event
+  } else if (['checkout', 'Sale', 'Quote', 'Purchase'].includes(type)) {
     const doc = make(type === 'checkout' ? 'Sale' : type, a)
     ref = doc.id
     event = type === 'checkout' ? 'Online order placed' : type + ' created'
@@ -539,6 +572,7 @@ function post(db, u, a, day) {
     ref = c.id
     event = 'Cheque ' + c.status.toLowerCase() + ' · ' + d.id
   } else if (type === 'entry') {
+    check(a.method !== 'Petty cash', 'Use a petty cash voucher.')
     ref = required(a.note)
     const sign = a.direction === 'Income' ? 1 : -1
     cash(
@@ -549,6 +583,30 @@ function post(db, u, a, day) {
       required(a.category),
     )
     event = sign === 1 ? 'Income recorded' : 'Expense recorded'
+  } else if (type === 'rewardPlan') {
+    db.rewardPlan = configurePlan(a)
+    event = 'Loyalty benefits updated'
+    ref = 'Rewards'
+  } else if (type === 'credit') {
+    ref = locate(db.customers, a.id).id
+    upsert(db.credit, {
+      id: ref,
+      enabled: a.enabled === true,
+      days: number(a.days, 1, 365),
+      limit: number(a.limit, 0),
+    })
+    event = 'Credit terms updated'
+  } else if (type === 'taxRule') {
+    ref = configureTax(db, a, next)
+    event = 'Tax settings updated'
+  } else if (type === 'tenderSettings') {
+    db.tenders = configureTenders(a)
+    ref = 'Payment methods'
+    event = 'Payment options updated'
+  } else if (type === 'statementSettings') {
+    db.statements = configureStatements(a)
+    ref = 'Customer ledgers'
+    event = 'Statement preferences updated'
   } else if (type === 'settings') {
     db.settings = {
       name: required(a.name),
@@ -580,7 +638,7 @@ function post(db, u, a, day) {
       r.returnCost = restore ? costOf(restore) : line.cost * r.qty
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
-      r.delta = ((swap ? swap.price : 0) - r.price) * r.qty
+      Object.assign(r, adjustment(db, r, swap))
       cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
       r.resolved = day
     }
@@ -617,13 +675,15 @@ function post(db, u, a, day) {
           d.route = 'Failed'
           d.failure = required(a.note)
         } else if (d.route === 'On road' && a.step === 'Deliver') {
-          const due = openBalance(d)
-          check(payable(db, d) === due, 'Resolve the cheque first.')
+          const due = collectAtDoor(d)
+          check(!awaitingTransfer(d), 'The accounts desk must verify the transfer first.')
+          check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')
           check(number(a.collected, 0, d.total) === due, 'Collect the exact outstanding balance.')
           d.proof = required(a.note)
           if (due) {
             cash(due, 'Sales', d.id, 'Cash', 'Collected on delivery · ' + d.agent)
             d.paid += due
+            d.originalMethod ??= d.method
             d.method = 'Cash'
           }
           d.status = 'Completed'
@@ -657,6 +717,7 @@ function post(db, u, a, day) {
         d.delivery !== 'Delivery' || d.status !== 'Ready',
         'Use Area deliveries for dispatch and handover.',
       )
+      check(d.status !== 'Ready' || !awaitingTransfer(d), 'Verify the transfer before pickup.')
       d.status = stages[stages.indexOf(d.status) + 1]
       if (d.status === 'Completed') d.completed = day
       event = 'Order ' + d.status.toLowerCase()
@@ -683,7 +744,16 @@ function post(db, u, a, day) {
           c.reason = 'Order cancelled'
           c.updated = day
         }
-        cash(-d.paid, 'Cancellation', d.id, d.method)
+        // Reverse actual receipts individually. A pending cheque never moved cash.
+        let remaining = d.paid
+        const receipts = db.cash.filter((c) => c.ref === d.id && c.category === 'Sales' && c.amount > 0)
+        for (const c of receipts.reverse()) {
+          const amount = Math.min(remaining, c.amount)
+          cash(-amount, 'Cancellation', d.id, c.method, c.id)
+          remaining -= amount
+        }
+        // Earlier demo databases may retain a paid total without individual receipts.
+        if (remaining) cash(-remaining, 'Cancellation', d.id, 'Earlier payment')
         d.paid = 0
       } else
         check(
@@ -692,6 +762,7 @@ function post(db, u, a, day) {
           'Cannot cancel this document.',
         )
       d.status = 'Cancelled'
+      d.cancelledOn = day
       event = d.type + ' cancelled'
     } else if (type === 'order') {
       check(purchase && d.status === 'Draft', 'Purchase already submitted.')
@@ -711,14 +782,23 @@ function post(db, u, a, day) {
       }
       check(count, 'Enter at least one received unit.')
       d.status = d.lines.every((l) => l.qty === l.received) ? 'Received' : 'Partial'
+      if (d.status === 'Received') d.receivedOn = day
       event = 'Goods received'
     } else if (['paySale', 'payPO'].includes(type)) {
       check(
         (sale && type === 'paySale') || (purchase && d.status === 'Received' && type === 'payPO'),
         'Payment unavailable.',
       )
-      check(methods.includes(a.method) || (sale && a.method === 'Cheque'), 'Select a valid payment method.')
+      if (isTransferOrder(d)) {
+        check(canVerifyTransfer(u), 'Accounts or Manager must verify the transfer.')
+        check(a.method === 'Bank transfer', 'Match the bank transfer before recording a receipt.')
+      } else
+        check(
+          sale ? db.tenders.receipts.includes(a.method) : methods.includes(a.method),
+          'Select a valid payment method.',
+        )
       const amt = number(a.amount, 1, payable(db, d))
+      d.originalMethod ??= d.method
       d.method = a.method
       if (a.method === 'Cheque') {
         addCheque(d, amt, a)
@@ -727,7 +807,7 @@ function post(db, u, a, day) {
         d.paid += amt
         if (!openBalance(d)) d.settled = day
         cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
-        event = 'Payment recorded'
+        event = isTransferOrder(d) ? 'Bank transfer verified' : 'Payment recorded'
       }
     } else if (type === 'request' || type === 'return') {
       check(
@@ -755,7 +835,9 @@ function post(db, u, a, day) {
       })
       event = 'Return requested'
     } else throw Error('Unknown action.')
+    if (sale) track(d, day)
   }
+  syncRewards(db, day)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref
 }

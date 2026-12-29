@@ -1,4 +1,5 @@
 import { Performance } from './Performance'
+import { awaitingTransfer, collectAtDoor } from '../orders.js'
 import React, { useState } from 'react'
 import { Truck, MapPin, Plus, Phone, LogOut } from 'lucide-react'
 import { useApp, Field, Form, Empty, Badge, Logo, signOut, SearchBox } from '../context'
@@ -107,7 +108,7 @@ export function Team() {
 function Handover({ order, step }) {
   const { run } = useApp()
   const deliver = step === 'Deliver',
-    due = openBalance(order)
+    due = collectAtDoor(order)
   return (
     <Form
       button={deliver ? 'Confirm delivery' : 'Record attempt'}
@@ -118,7 +119,13 @@ function Handover({ order, step }) {
       </h3>
       {deliver && (
         <>
-          <p>Collect {money(due)} in cash.</p>
+          <p>
+            {order.dueDate
+              ? 'Approved credit · Due ' + order.dueDate
+              : awaitingTransfer(order)
+                ? 'Awaiting transfer verification'
+                : 'Collect ' + money(due) + ' in cash.'}
+          </p>
           <Field
             title="Cash collected (LKR)"
             type="number"
@@ -181,7 +188,14 @@ function Stop({ d }) {
             </p>
           ))}
           <strong>
-            {money(d.total)} · {openBalance(d) ? money(openBalance(d)) + ' due' : 'Paid'}
+            {money(d.total)} ·{' '}
+            {awaitingTransfer(d)
+              ? 'Waiting for bank verification'
+              : d.dueDate && openBalance(d)
+                ? 'Credit due ' + d.dueDate
+                : openBalance(d)
+                  ? money(openBalance(d)) + ' due'
+                  : 'Paid'}
           </strong>
         </div>
       </div>
@@ -216,6 +230,7 @@ function Stop({ d }) {
         {rep && !done && (
           <button
             className="btn gold"
+            disabled={road && awaitingTransfer(d)}
             onClick={() =>
               road
                 ? show('Handover', <Handover order={d} step={step} />)

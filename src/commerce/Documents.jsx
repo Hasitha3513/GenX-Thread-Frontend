@@ -1,10 +1,13 @@
+import { isTransferOrder, awaitingTransfer } from './orders.js'
+import { saleTerms } from './statements.js'
+import { canReadDoc, canOpen, canVerifyTransfer } from './access'
+import { bill } from './billing.js'
 import React, { useState } from 'react'
 import { Plus, Trash2, FileText } from 'lucide-react'
 import { useApp, Photo, Grid, Field, Form, Badge, Print, Logo, SearchBox } from './context'
 import {
   money,
   stock,
-  total,
   item,
   label,
   openBalance,
@@ -69,7 +72,10 @@ export function Pick({ products, onPick }) {
   )
 }
 function Payment({ account = false, purchase = false }) {
-  const [method, set] = useState('Cash')
+  const { db } = useApp()
+  const options = purchase ? methods : account ? db.tenders.counter : db.tenders.receipts
+  const [selected, set] = useState(options[0])
+  const method = options.includes(selected) ? selected : options[0]
   return (
     <>
       <Field
@@ -77,7 +83,7 @@ function Payment({ account = false, purchase = false }) {
         name="method"
         value={method}
         onChange={(e) => set(e.target.value)}
-        options={[...methods, ...(purchase ? [] : ['Cheque']), ...(account ? ['On account'] : [])]}
+        options={options}
       />
       {method === 'Cheque' && (
         <>
@@ -90,12 +96,36 @@ function Payment({ account = false, purchase = false }) {
     </>
   )
 }
+export function Charges({ invoice }) {
+  if (!invoice) return null
+  return (
+    <>
+      {invoice.discount > 0 && (
+        <div className="between">
+          <span>Points discount</span>
+          <strong>−{money(invoice.discount)}</strong>
+        </div>
+      )}
+      {invoice.charges
+        .filter((c) => c.kind !== 'Levy')
+        .map((c) => (
+          <div className="between" key={c.id}>
+            <span>
+              {c.name} · {c.rate}%{c.base !== 100 ? ' on ' + c.base + '%' : ''}
+            </span>
+            <strong>{money(c.amount)}</strong>
+          </div>
+        ))}
+    </>
+  )
+}
 export function CreateDoc({ kind, initial }) {
   const { db, run, show } = useApp()
   const purchase = kind === 'Purchase',
     sale = kind === 'Sale'
   const make = (p) => ({ id: p.id, qty: 1, price: purchase ? p.cost : p.price })
   const [lines, set] = useState(initial ? [make(initial)] : [])
+  const invoice = bill(lines, db.taxes, purchase)
   const modify = (id, part) => set(lines.map((l) => (l.id === id ? { ...l, ...part } : l)))
   const action = sale ? 'Create invoice' : purchase ? 'Save purchase order' : 'Generate quotation'
   return (
@@ -178,8 +208,13 @@ export function CreateDoc({ kind, initial }) {
       ))}
       <Field title="Notes" name="note" placeholder="Optional terms or instructions" maxLength={260} />
       <div className="between">
+        <strong>Merchandise</strong>
+        <b>{money(invoice.base)}</b>
+      </div>
+      <Charges invoice={invoice} />
+      <div className="between">
         <strong>Total (LKR)</strong>
-        <h2>{money(total(lines))}</h2>
+        <h2>{money(invoice.grand)}</h2>
       </div>
     </Form>
   )
@@ -190,11 +225,20 @@ export function showDoc(show, id) {
 function Action({ d, type }) {
   const { run, show, db } = useApp()
   const [qty, set] = useState({})
+  const transfer = type === 'paySale' && isTransferOrder(d)
   const receive = type === 'receive',
     conversion = type === 'convert'
   return (
     <Form
-      button={receive ? 'Receive stock' : conversion ? 'Create invoice' : 'Record payment'}
+      button={
+        receive
+          ? 'Receive stock'
+          : conversion
+            ? 'Create invoice'
+            : transfer
+              ? 'Confirm bank receipt'
+              : 'Record payment'
+      }
       submit={(data) => run({ id: d.id, type, ...data, receipt: qty }, null, (ref) => showDoc(show, ref))}
     >
       <div className="between">
@@ -232,7 +276,16 @@ function Action({ d, type }) {
         </>
       ) : (
         <>
-          <Payment account={conversion} purchase={type === 'payPO'} />
+          {transfer ? (
+            <>
+              <p className="hint">
+                Check the received amount against bank reference {d.bankReference}. Only record cleared funds.
+              </p>
+              <input type="hidden" name="method" value="Bank transfer" />
+            </>
+          ) : (
+            <Payment account={conversion} purchase={type === 'payPO'} />
+          )}
           {!conversion && (
             <Field
               title="Amount (LKR)"
@@ -302,8 +355,7 @@ export function ReturnForm({ d }) {
 export function Document({ id }) {
   const { db, user, run, show } = useApp()
   const d = db.docs.find((r) => r.id === id)
-  if (!d || (!staff(user) && (d.party !== user.id || d.type === 'Purchase')))
-    return <p>Document unavailable.</p>
+  if (!canReadDoc(user, d)) return <p>Document unavailable.</p>
   const purchase = d.type === 'Purchase',
     sale = d.type === 'Sale',
     quote = d.type === 'Quote'
@@ -366,7 +418,7 @@ export function Document({ id }) {
                 {cancelled ? 'Cancelled' : d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid'}
               </Badge>
               <small>
-                {d.delivery} · {d.method}
+                {d.delivery} · {saleTerms(d)}
               </small>
             </>
           )}
@@ -397,12 +449,23 @@ export function Document({ id }) {
         <div className="hint">
           {d.area} · {d.route || 'Awaiting assignment'} ·{' '}
           {db.agents.find((x) => x.id === d.agent)?.name || 'Dispatch desk'}
-          {staff(user) && (
+          {canOpen(user.role, 'dispatch') && (
             <a className="link noprint" href="/erp/#dispatch">
               Area deliveries
             </a>
           )}
         </div>
+      )}
+      {d.dueDate && !cancelled && (
+        <div className="hint">
+          Credit due {d.dueDate} · Balance {money(openBalance(d))}
+        </div>
+      )}
+      {d.bankReference && (
+        <p>
+          Transfer reference · {d.bankReference} ·{' '}
+          {cancelled ? 'Cancelled' : awaitingTransfer(d) ? 'Awaiting verification' : 'Settled'}
+        </p>
       )}
       {d.note && <p>{d.note}</p>}
       {d.fee > 0 && (
@@ -410,6 +473,11 @@ export function Document({ id }) {
           Delivery <b>{money(d.fee)}</b>
         </div>
       )}
+      <div className="between">
+        <b>Merchandise</b>
+        <b>{money(d.bill?.base ?? d.total - d.fee)}</b>
+      </div>
+      <Charges invoice={d.bill} />
       <div className="between">
         <b>Total</b>
         <h2>{money(d.total)}</h2>
@@ -462,7 +530,9 @@ export function Document({ id }) {
         )}
         {(sale || d.status === 'Received') &&
           payable(db, d) > 0 &&
-          action(purchase ? 'payPO' : 'paySale', 'Record payment', true)}
+          (isTransferOrder(d)
+            ? canVerifyTransfer(user) && action('paySale', 'Verify bank transfer', true)
+            : action(purchase ? 'payPO' : 'paySale', 'Record payment', true))}
         {canReturn && (permit(user, 'return') || permit(user, 'request')) && (
           <button className="btn" onClick={() => show('Return or exchange', <ReturnForm d={d} />)}>
             Return or exchange

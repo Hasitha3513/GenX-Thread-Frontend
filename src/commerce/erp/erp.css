@@ -852,3 +852,168 @@
     display: none;
   }
 }
+.metric-select {
+  width: auto;
+  max-width: 100%;
+  font-size: 0.91rem;
+  min-height: 34px;
+}
+.profit-plot {
+  height: 182px;
+  position: relative;
+  margin: 0 18px 0 49px;
+  isolation: isolate;
+}
+.profit-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.profit-plot button {
+  height: 100%;
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  min-width: 0;
+  border: 0;
+}
+.profit-plot button i {
+  position: absolute;
+  left: 50%;
+  translate: -50% -50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid #fff;
+}
+.profit-plot .point-focus {
+  width: 13px;
+  height: 13px;
+  box-shadow: 0 0 0 4px #137e7322;
+}
+.profit-plot small {
+  position: absolute;
+  right: calc(100% + 9px);
+  font-variant-numeric: tabular-nums;
+}
+.profit-plot .upper {
+  top: 6px;
+}
+.profit-plot .lower {
+  bottom: 6px;
+}
+.axis {
+  margin: -13px 10px 0 36px;
+}
+.receipt-wheel {
+  width: 148px;
+  aspect-ratio: 1;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.receipt-wheel > div {
+  display: grid;
+  align-content: center;
+  background: #fff;
+  border-radius: 50%;
+  text-align: center;
+  width: 76%;
+  height: 76%;
+}
+.receipt-wheel strong {
+  font-size: 1.45rem;
+}
+.mix-keys button {
+  width: 100%;
+  font-size: 0.91rem;
+  padding: 5px;
+  border-radius: 6px;
+}
+.mix-keys i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.mix-keys button[aria-pressed='true'],
+.mix-keys button:hover,
+.rank-bar:hover {
+  background: #f3f6f8;
+}
+.rank-bar {
+  display: grid;
+  grid-template-columns: minmax(100px, 24%) 1fr 28px;
+  gap: 13px;
+  text-align: left;
+  font-size: 0.93rem;
+}
+.rank-track {
+  height: 10px;
+  background: #f1f4f7;
+  border-radius: 6px;
+}
+.rank-track i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+}
+@media (max-width: 620px) {
+  .rank-bar {
+    grid-template-columns: 100px 1fr 24px;
+    font-size: 0.85rem;
+  }
+  .profit-plot {
+    margin-left: 40px;
+  }
+  .mix-keys button {
+    flex-wrap: wrap;
+  }
+}
+
+.float-panel {
+  padding: clamp(1.1rem, 3vw, 1.7rem);
+  background: linear-gradient(112deg, #11202b, #134940);
+  border-radius: 16px;
+  color: white;
+}
+.float-panel h2 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.float-panel small {
+  color: #dbede8;
+  font-size: 0.9rem;
+}
+.float-panel progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 9px;
+  border: 0;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #ffffff30;
+  accent-color: var(--gold);
+}
+.float-panel progress::-webkit-progress-bar {
+  background: #ffffff30;
+}
+.float-panel progress::-webkit-progress-value {
+  background: var(--gold);
+}
+.float-panel progress::-moz-progress-bar {
+  background: var(--gold);
+}
+.float-panel strong {
+  color: #ffcf76;
+}
+.float-panel .btn {
+  color: #17212c;
+}
+.float-panel .btn:disabled {
+  opacity: 0.65;
+}

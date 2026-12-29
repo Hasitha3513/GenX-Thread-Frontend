@@ -20,10 +20,11 @@ export function earnings(db, id, month) {
     name: d.name,
     net:
       d.total -
+      (d.bill?.tax || 0) -
       d.fee +
       add(
         db.returns.filter((r) => r.doc === d.id && r.status === 'Approved'),
-        (r) => r.delta,
+        (r) => r.net ?? r.delta,
       ),
   }))
   const sales = add(lines, (t) => t.net)

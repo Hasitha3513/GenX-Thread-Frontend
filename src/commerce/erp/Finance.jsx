@@ -1,3 +1,9 @@
+import { TenderSettings } from './TenderSettings'
+import { PettySettings } from './PettyCash'
+import { StatementSettings } from '../Statements.jsx'
+import { grants, permit } from '../access.js'
+import { TaxSettings } from './Taxes'
+import { BenefitsButton } from './Rewards'
 import React, { useState } from 'react'
 import { Plus, Download } from 'lucide-react'
 import { sum, money, summary, dateKey, methods } from '../domain'
@@ -55,7 +61,7 @@ function useRange(period = 30) {
   return { from, start, to, end }
 }
 export function EarningsBand({ from, to, detail = false }) {
-  const { db } = useApp()
+  const { db, user } = useApp()
   const { gross, net, capital, roi } = profit(db, from, to)
   return (
     <section className="earnings-band">
@@ -74,7 +80,9 @@ export function EarningsBand({ from, to, detail = false }) {
       <div>
         <small>Invested capital · demo</small>
         <b>{money(capital)}</b>
-        <a href={detail ? '#settings' : '#profit'}>{detail ? 'Edit capital' : 'View P&L'} →</a>
+        {(!detail || permit(user, 'settings')) && (
+          <a href={detail ? '#settings' : '#profit'}>{detail ? 'Edit capital' : 'View P&L'} →</a>
+        )}
       </div>
     </section>
   )
@@ -154,9 +162,14 @@ export function Finance() {
       title="Income & expenses"
       note="Cash received and paid, including customer refunds and supplier payments."
       actions={
-        <button className="btn gold" onClick={() => show('Record income or expense', <Entry />)}>
-          <Plus /> New entry
-        </button>
+        <>
+          <a className="btn" href="#petty">
+            Petty cash
+          </a>
+          <button className="btn gold" onClick={() => show('Record income or expense', <Entry />)}>
+            <Plus /> New entry
+          </button>
+        </>
       }
     >
       <Range {...range} />
@@ -311,22 +324,35 @@ export function Settings() {
           <button className="btn gold">Save settings</button>
         </form>
       </div>
+      <TenderSettings />
+      <StatementSettings />
+      <PettySettings />
+      <TaxSettings />
+      <section className="panel between wrap">
+        <h2>Customer loyalty</h2>
+        <BenefitsButton />
+      </section>
       <div className="panel stack settings">
         <h2>Workspace roles</h2>
+        <p>Role permissions · RBAC</p>
+        <Grid
+          compact
+          cols={['Role', 'Order', 'Counter sale', 'Stock change', 'Route', 'Receipt', 'Journal', 'Settings']}
+          rows={Object.keys(grants)}
+          draw={(role) => [
+            <b>{role}</b>,
+            ...['checkout', 'Sale', 'stock', 'route', 'paySale', 'journal', 'settings'].map((key) =>
+              grants[role].includes(key) ? 'Yes' : '—',
+            ),
+          ]}
+        />
+        <h3>Record access · ABAC</h3>
         <p>
-          <b>Manager</b> · All operations, financial reports and settings.
-        </p>
-        <p>
-          <b>Sales</b> · Customer orders, invoices, quotations, receipts and returns.
-        </p>
-        <p>
-          <b>Agent</b> · Assigned deliveries and personal targets.
-        </p>
-        <p>
-          <b>Inventory</b> · Stock, adjustments, transfers, procurement and suppliers.
+          Customers can view only their own orders. Active agents see their assigned deliveries. Journal
+          approval requires a different operator and an open posting date.
         </p>
         <small>
-          Demo role views only. Server-side access controls are required before using business data.
+          Demo permissions only. Server-side enforcement is required before working with business data.
         </small>
       </div>
     </Page>

@@ -1,9 +1,18 @@
+import { PettyCash } from './PettyCash'
+import { pettyBalance } from '../petty.js'
+import { Statements } from '../Statements.jsx'
+import { canReadDoc, canOpen } from '../access'
 import React, { useState, useEffect } from 'react'
 import {
   LayoutDashboard,
   Boxes,
   Layers,
   Truck,
+  Calculator,
+  Gift,
+  CreditCard,
+  BookOpen,
+  BookUser,
   MessagesSquare,
   Target,
   MapPinned,
@@ -11,6 +20,7 @@ import {
   ShoppingCart,
   ShoppingBag,
   Wallet,
+  Coins,
   TrendingUp,
   Landmark,
   ChartNoAxesCombined,
@@ -41,6 +51,11 @@ import { Cheques } from './Cheques'
 import { Dispatch, AgentPortal } from './Dispatch'
 import { Performance } from './Performance'
 import { Requests } from '../Negotiation'
+import { Taxes } from './Taxes'
+import { Books } from './Books'
+import { Credit } from './Credit'
+import { Rewards } from './Rewards'
+import { Insights } from './Insights'
 import './erp.css'
 
 const sections = [
@@ -54,40 +69,45 @@ const sections = [
   [
     'Sales',
     [
-      ['orders', 'Online orders', ShoppingBag, 'S'],
-      ['offers', 'Price requests', MessagesSquare, 'S'],
-      ['dispatch', 'Area deliveries', MapPinned, 'S'],
-      ['sales', 'Sales & invoices', ShoppingCart, 'S'],
-      ['cheques', 'Cheque register', Landmark, 'S'],
-      ['quotes', 'Quotations', FileText, 'S'],
-      ['returns', 'Returns & exchanges', RotateCcw, 'S'],
-      ['customers', 'Customers', Users, 'S'],
+      ['orders', 'Online orders', ShoppingBag],
+      ['offers', 'Price requests', MessagesSquare],
+      ['dispatch', 'Area deliveries', MapPinned],
+      ['sales', 'Sales & invoices', ShoppingCart],
+      ['cheques', 'Cheque register', Landmark],
+      ['quotes', 'Quotations', FileText],
+      ['returns', 'Returns & exchanges', RotateCcw],
+      ['customers', 'Customers', Users],
     ],
   ],
   [
     'Supply',
     [
       ['inventory', 'Inventory', Boxes],
-      ['batches', 'Stock batches', Layers, 'I'],
+      ['batches', 'Stock batches', Layers],
       ['alerts', 'Stock alerts', TriangleAlert],
-      ['movements', 'Stock movements', ArrowRightLeft, 'I'],
-      ['purchases', 'Procurement', Truck, 'I'],
-      ['suppliers', 'Suppliers', Contact, 'I'],
+      ['movements', 'Stock movements', ArrowRightLeft],
+      ['purchases', 'Procurement', Truck],
+      ['suppliers', 'Suppliers', Contact],
     ],
   ],
   [
     'Management',
     [
-      ['performance', 'Agent incentives', Target, 'M'],
-      ['profit', 'Profit & ROI', TrendingUp, 'M'],
-      ['finance', 'Income & expenses', Wallet, 'M'],
-      ['reports', 'Reports', ChartNoAxesCombined, 'M'],
-      ['history', 'Activity log', History, 'M'],
-      ['settings', 'Settings', Settings, 'M'],
+      ['performance', 'Agent incentives', Target],
+      ['profit', 'Profit & ROI', TrendingUp],
+      ['loyalty', 'Customer loyalty', Gift],
+      ['ledgers', 'Customer ledgers', BookUser],
+      ['credit', 'Customer credit', CreditCard],
+      ['books', 'Accounting', BookOpen],
+      ['petty', 'Petty cash', Coins],
+      ['taxes', 'Tax register', Calculator],
+      ['finance', 'Income & expenses', Wallet],
+      ['reports', 'Reports', ChartNoAxesCombined],
+      ['history', 'Activity log', History],
+      ['settings', 'Settings', Settings],
     ],
   ],
 ]
-const can = (role, scope) => !scope || role === 'Manager' || role[0] === scope
 const compact = (n) =>
   new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 function CashChart({ cash, period }) {
@@ -155,20 +175,20 @@ function Dashboard({ period, set }) {
   const current = summary(db, dateKey(1 - period), dateKey())
   const { receipts, spending, net, sales, units, value } = current
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
-  const low = alerts(db)
-  const manager = user.role === 'Manager',
+  const low = canOpen(user.role, 'inventory') ? alerts(db) : []
+  const manager = canOpen(user.role, 'finance'),
     supply = user.role === 'Inventory'
   const stats = manager
     ? [
-        ['Income', money(receipts), HandCoins, 'finance', 'Cash received'],
-        ['Expenses', money(spending), ReceiptText, 'finance', 'Cash paid out'],
+        ['Cash received', money(receipts), HandCoins, 'finance', 'All inflows'],
+        ['Cash paid out', money(spending), ReceiptText, 'finance', 'All outflows'],
         ['Net cash flow', money(net), Wallet, 'reports', 'Income less expenses'],
         ['Sales', sales.length, ShoppingBag, 'sales', money(current.booked) + ' invoiced'],
       ]
     : supply
       ? [
           ['Stock on hand', units, Boxes, 'inventory', 'Both locations'],
-          ['Inventory value', money(value), Wallet, 'inventory', 'At unit cost'],
+          ['Inventory value', money(value), Wallet, 'inventory', 'At batch cost'],
           ['Low stock', low.length, TriangleAlert, 'alerts', 'Including zero stock'],
           [
             'Open POs',
@@ -228,6 +248,7 @@ function Dashboard({ period, set }) {
           </a>
         ))}
       </div>
+      {manager && <Insights key={period} period={period} cash={current.cash} />}
       <div className={'dash-body ' + (!manager ? 'single' : '')}>
         {manager && (
           <div className="panel">
@@ -240,23 +261,45 @@ function Dashboard({ period, set }) {
             <CashChart key={period} cash={current.cash} period={period} />
           </div>
         )}
-        <div className="panel shortages">
-          <div className="between">
-            <h2>
-              Stock alerts <sup>{low.length}</sup>
-            </h2>
-            <a className="link" href="#alerts">
-              View all
+        {user.role === 'Accounts' ? (
+          <div className="panel stack">
+            <h2>Open balances</h2>
+            {['Sale', 'Purchase'].map((type) => (
+              <a key={type} className="between tile" href={type === 'Sale' ? '#sales' : '#purchases'}>
+                <span>{type === 'Sale' ? 'Customer receivables' : 'Supplier payables'}</span>
+                <strong>
+                  {money(
+                    sum(
+                      db.docs.filter((d) => d.type === type && (type === 'Sale' || d.status === 'Received')),
+                      openBalance,
+                    ),
+                  )}
+                </strong>
+              </a>
+            ))}
+            <a className="link" href="#cheques">
+              Cheque register
             </a>
           </div>
-          {low.slice(0, 4).map((p) => (
-            <button className="between" key={p.id} onClick={() => openProduct(show, p)}>
-              <Photo p={p} />
-              <Badge>{stock(p) ? stock(p) + ' left' : 'Out of stock'}</Badge>
-            </button>
-          ))}
-          {!low.length && <Empty>All stock is above threshold.</Empty>}
-        </div>
+        ) : (
+          <div className="panel shortages">
+            <div className="between">
+              <h2>
+                Stock alerts <sup>{low.length}</sup>
+              </h2>
+              <a className="link" href="#alerts">
+                View all
+              </a>
+            </div>
+            {low.slice(0, 4).map((p) => (
+              <button className="between" key={p.id} onClick={() => openProduct(show, p)}>
+                <Photo p={p} />
+                <Badge>{stock(p) ? stock(p) + ' left' : 'Out of stock'}</Badge>
+              </button>
+            ))}
+            {!low.length && <Empty>All stock is above threshold.</Empty>}
+          </div>
+        )}
       </div>
       <div className="panel dash-recent">
         <div className="between">
@@ -286,14 +329,10 @@ function Lookup() {
   const { db, user, show } = useApp()
   const [q, set] = useState('')
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
-  const products = db.products.filter((p) => match(label(p) + ' ' + p.id)).slice(0, 5)
-  const docs = db.docs
-    .filter(
-      (d) =>
-        (d.type === 'Purchase' ? user.role !== 'Sales' : user.role !== 'Inventory') &&
-        match(d.id + ' ' + d.name),
-    )
+  const products = (canOpen(user.role, 'inventory') ? db.products : [])
+    .filter((p) => match(label(p) + ' ' + p.id))
     .slice(0, 5)
+  const docs = db.docs.filter((d) => canReadDoc(user, d) && match(d.id + ' ' + d.name)).slice(0, 5)
   return (
     <div className="stack">
       <SearchBox value={q} onChange={set} placeholder="Tyre, size, invoice, customer…" />
@@ -355,7 +394,7 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, notices, period, setPeriod }) {
+function MainView({ page, selected, notices, period, setPeriod }) {
   const { db } = useApp()
   switch (page) {
     case 'inventory':
@@ -392,6 +431,18 @@ function MainView({ page, notices, period, setPeriod }) {
       return <Performance />
     case 'profit':
       return <Profit period={period} />
+    case 'loyalty':
+      return <Rewards />
+    case 'ledgers':
+      return <Statements selected={selected} />
+    case 'credit':
+      return <Credit />
+    case 'petty':
+      return <PettyCash />
+    case 'books':
+      return <Books />
+    case 'taxes':
+      return <Taxes />
     case 'finance':
       return <Finance />
     case 'reports':
@@ -424,10 +475,18 @@ function BackOffice() {
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
+  const route = hash.startsWith('ledgers/') ? 'ledgers' : hash
+  const selected =
+    route === 'ledgers'
+      ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''
+      : ''
   const nav = sections
-    .map(([section, arr]) => [section, arr.filter(([, , icon, scope]) => can(user.role, scope))])
+    .map(([section, arr]) => [section, arr.filter(([key]) => canOpen(user.role, key, db))])
     .filter(([, arr]) => arr.length)
-  const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === hash) || ['dashboard', 'Dashboard']
+  const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === route) || [
+    'dashboard',
+    'Dashboard',
+  ]
   useEffect(() => {
     set(false)
     close()
@@ -444,7 +503,7 @@ function BackOffice() {
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [])
-  const low = alerts(db)
+  const low = canOpen(user.role, 'inventory') ? alerts(db) : []
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
   const list = [
@@ -464,7 +523,7 @@ function BackOffice() {
               detail: (c.status === 'Pending' ? 'Deposit due' : 'Bounced') + ' · ' + money(c.amount),
               doc: c.doc,
             })),
-          ...db.deals
+          ...(canOpen(user.role, 'offers') ? db.deals : [])
             .filter(
               (x) => ['Requested', 'Offered'].includes(x.status) && x.messages.at(-1).side === 'Customer',
             )
@@ -482,13 +541,57 @@ function BackOffice() {
             detail: d.name + ' · ' + money(d.total),
             doc: d.id,
           })),
-          ...returns.map((r) => ({
+          ...(canOpen(user.role, 'returns') ? returns : []).map((r) => ({
             id: r.id,
             icon: RotateCcw,
             title: r.id + ' · Return pending',
             detail: r.reason,
           })),
         ]),
+    ...(canOpen(user.role, 'petty') && db.pettyPolicy.active && pettyBalance(db) <= db.pettyPolicy.low
+      ? [
+          {
+            id: 'petty-low-' + (db.vouchers[0]?.id || 'empty'),
+            title: 'Low petty cash',
+            detail: money(pettyBalance(db)) + ' · ' + db.pettyPolicy.name,
+            icon: Coins,
+            page: 'petty',
+          },
+        ]
+      : []),
+    ...(user.role === 'Manager'
+      ? db.vouchers
+          .filter((v) => v.status === 'Pending')
+          .map((v) => ({
+            id: v.id,
+            title: 'Petty cash approval · ' + v.id,
+            detail: v.payee + ' · ' + money(v.amount),
+            icon: Coins,
+            page: 'petty',
+          }))
+      : []),
+    ...(canOpen(user.role, 'books')
+      ? db.journals
+          .filter((j) => j.status === 'Pending' && j.user !== user.id)
+          .map((j) => ({
+            id: j.id,
+            title: 'Journal review · ' + j.id,
+            detail: money(j.amount) + ' · ' + j.note,
+            icon: BookOpen,
+            page: 'books',
+          }))
+      : []),
+    ...(canOpen(user.role, 'credit')
+      ? db.docs
+          .filter((d) => openBalance(d) > 0 && ((d.dueDate && d.dueDate < dateKey()) || d.bankReference))
+          .map((d) => ({
+            id: 'due-' + d.id,
+            title: (d.bankReference ? 'Verify transfer' : 'Overdue credit') + ' · ' + d.id,
+            detail: d.name + ' · ' + money(openBalance(d)),
+            icon: CreditCard,
+            doc: d.id,
+          }))
+      : []),
     ...low.map((p) => ({
       id: p.id + '-' + stock(p),
       icon: TriangleAlert,
@@ -501,6 +604,7 @@ function BackOffice() {
   const counts = {
     offers: list.filter((n) => n.page === 'offers').length,
     notifications: unread,
+    petty: list.filter((n) => n.page === 'petty').length,
     alerts: low.length,
     returns: returns.length,
     orders: orders.length,
@@ -589,6 +693,7 @@ function BackOffice() {
           <MainView
             key={page}
             page={page}
+            selected={selected}
             period={period}
             setPeriod={setPeriod}
             notices={{ list, read, setRead }}

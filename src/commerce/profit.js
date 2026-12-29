@@ -1,3 +1,4 @@
+import { journalImpact } from './books.js'
 import { sum } from './domain.js'
 import { costOf } from './batches.js'
 
@@ -8,8 +9,9 @@ export function profit(db, from, to) {
   )
   const returns = db.returns.filter((r) => r.status === 'Approved' && within(r.resolved || r.date))
   const cash = db.cash.filter((c) => within(c.date))
-  const billed = sum(invoices, (d) => d.total)
-  const changes = sum(returns, (r) => r.delta)
+  const billed = sum(invoices, (d) => d.total - (d.bill?.tax || 0))
+  const changes = sum(returns, (r) => r.net ?? r.delta)
+  const levy = sum(invoices, (d) => d.bill?.levy || 0) + sum(returns, (r) => r.levy || 0)
   const cost = sum(invoices, (d) => sum(d.lines, (l) => l.issueCost ?? l.cost * l.qty))
   const reversed = sum(returns, (r) =>
     r.restock
@@ -31,15 +33,17 @@ export function profit(db, from, to) {
     cash.filter((c) => c.category === 'Expense'),
     (c) => c.amount,
   )
-  const net = gross + other - expenses - writeoffs
+  const journals = journalImpact(db, from, to)
+  const net = gross + other - expenses - writeoffs - levy + journals
   const capital = db.settings.capital
   return {
     gross,
+    revenue: billed + changes,
     net,
     capital,
     roi: capital ? (net / capital) * 100 : null,
     rows: [
-      ['Completed invoices incl. delivery', billed],
+      ['Completed sales incl. freight, excluding taxes', billed],
       ['Refunds and exchange differences', changes],
       ['Cost of tyres issued', -cost],
       ['Cost of tyres restocked', reversed],
@@ -47,7 +51,9 @@ export function profit(db, from, to) {
       ['Gross profit', gross],
       ['Other income', other],
       ['Operating expenses incl. incentives', -expenses],
+      ['Business levies', -levy],
       ['Stock written off', -writeoffs],
+      ['Posted journal adjustments', journals],
       ['Net profit / loss', net],
     ],
     incomplete:

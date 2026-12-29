@@ -1,5 +1,10 @@
+import { Statements } from './Statements.jsx'
 import { PriceButton, Ask, Requests } from './Negotiation'
 import { areas, dateKey } from './domain'
+import { paymentChoices, terms, addDays } from './orders.js'
+import { wallet, redeemLimit, projected } from './rewards.js'
+import { MemberCard } from './MemberCard'
+import { Tracking } from './Tracking'
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -16,7 +21,8 @@ import {
 } from 'lucide-react'
 import { label, stock, sellable, sum, total, money, item, staff } from './domain'
 import { useApp, Logo, useHash, useLocal, Field, Photo, Badge, SearchBox, Empty, signOut } from './context'
-import { ContactForm, showDoc } from './Documents'
+import { bill } from './billing.js'
+import { Charges, ContactForm, showDoc } from './Documents'
 import { groupPatterns, filterMatches, product, sizes, unknown } from '../catalogue'
 import { variantPath } from '../routes'
 import './store.css'
@@ -338,8 +344,16 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
     const p = item(db, l.id)
     return !sellable(p) || stock(p) < l.qty
   })
-  const [card, choose] = useState(false)
-  const fee = delivery === 'Pickup' ? 0 : db.settings.fee
+  const choices = paymentChoices(delivery, db.tenders)
+  const [selection, choose] = useState(choices[0][0])
+  const method = choices.some(([k]) => k === selection) ? selection : choices[0][0]
+  const credit = terms(db, user?.id, dateKey())
+  const member = wallet(db, user?.id)
+  const [redeem, usePoints] = useState('')
+  const limit = redeemLimit(db, member, total(lines))
+  const validPoints = !Number(redeem) || (Number(redeem) >= db.rewardPlan.minimum && Number(redeem) <= limit)
+  const invoice = bill(lines, db.taxes, false, validPoints ? Number(redeem) : 0)
+  const fee = delivery === 'Pickup' || member.free ? 0 : db.settings.fee
   function submit(e) {
     e.preventDefault()
     if (!checkout) {
@@ -351,10 +365,12 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
       {
         type: 'checkout',
         deal: dealId,
+        redeem: Number(redeem),
+        expectedTotal: invoice.grand + fee,
         lines,
         delivery,
         ...data,
-        method: card ? 'Card demo' : 'Pay on ' + delivery.toLowerCase(),
+        method,
       },
       null,
       (id) => {
@@ -440,7 +456,10 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
                     type="button"
                     key={v}
                     className={'btn ' + (delivery === v ? 'dark' : '')}
-                    onClick={() => change(v)}
+                    onClick={() => {
+                      change(v)
+                      choose(paymentChoices(v, db.tenders)[0][0])
+                    }}
                   >
                     {v === 'Pickup' ? <Shop /> : <Truck />}
                     {v}
@@ -466,11 +485,31 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
               )}
               <Field
                 title="Payment"
-                options={['Pay on ' + delivery.toLowerCase(), 'Card payment simulator']}
-                value={card ? 'Card payment simulator' : 'Pay on ' + delivery.toLowerCase()}
-                onChange={(e) => choose(e.target.selectedIndex === 1)}
+                options={choices}
+                value={method}
+                onChange={(e) => choose(e.target.value)}
               />
-              {card && <small>The demo will mark the order as paid. No card details are collected.</small>}
+              {method === 'Credit' && (
+                <div className="hint">
+                  {credit.enabled
+                    ? 'Available ' + money(credit.available) + ' · Due ' + addDays(dateKey(), credit.days)
+                    : 'Ask the accounts desk to enable credit.'}
+                  {credit.available < invoice.grand + fee && (
+                    <small className="error">
+                      Credit unavailable for this total. Choose another payment method.
+                    </small>
+                  )}
+                </div>
+              )}
+              {method === 'Transfer pending' && (
+                <>
+                  <Field title="Demo transfer reference" name="bankReference" required maxLength="50" />
+                  <small>Use sample data. Accounts must verify payment before handover.</small>
+                </>
+              )}
+              {method === 'Card demo' && (
+                <small>The demo will mark the order as paid. No card details are collected.</small>
+              )}
             </div>
           )}
           {lines.map((l) => {
@@ -517,15 +556,65 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
           <div className="between">
             Subtotal <b>{money(total(lines))}</b>
           </div>
+          {checkout && db.rewardPlan.active && (
+            <div className="redeem-box stack">
+              <strong>
+                {member.tier} · {member.balance.toLocaleString()} points
+              </strong>
+              {limit ? (
+                <>
+                  <div className="between">
+                    <Field
+                      title={'Use points · up to ' + limit}
+                      type="number"
+                      min="0"
+                      max={limit}
+                      placeholder="0"
+                      value={redeem}
+                      onChange={(e) => usePoints(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => usePoints(redeem ? '' : String(limit))}
+                    >
+                      {redeem ? 'Clear' : 'Use max'}
+                    </button>
+                  </div>
+                  {!validPoints && (
+                    <small className="error">
+                      Redeem {db.rewardPlan.minimum} to {limit} points or clear the field.
+                    </small>
+                  )}
+                </>
+              ) : (
+                <small>
+                  Minimum {db.rewardPlan.minimum} points · Up to {db.rewardPlan.cap}% of tyre value.
+                </small>
+              )}
+              <small>
+                Earn {projected(invoice.merchandise, member).toLocaleString()} points after payment and
+                completion.{member.free && ' Gold delivery included.'}
+              </small>
+            </div>
+          )}
+          <Charges invoice={invoice} />
           <div className="between">
             Delivery <b>{checkout ? money(fee) : 'At checkout'}</b>
           </div>
           <div className="rule" />
           <div className="between">
             <h3>Total</h3>
-            <h2>{money(total(lines) + fee)}</h2>
+            <h2>{money(invoice.grand + fee)}</h2>
           </div>
-          <button disabled={invalid} className="btn gold">
+          <button
+            disabled={
+              !validPoints ||
+              invalid ||
+              (checkout && method === 'Credit' && credit.available < invoice.grand + fee)
+            }
+            className="btn gold"
+          >
             {checkout ? 'Place demo order' : user ? 'Checkout' : 'Sign in to check out'}
           </button>
           <small>Demo only. No payment or order will be sent.</small>
@@ -535,8 +624,14 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
   )
 }
 
-function Account({ current }) {
+function Account({ current, cart, setCart }) {
   const { user, db, show } = useApp()
+  if (current === 'statement' && db.statements.customer)
+    return (
+      <main className="shop-width section">
+        <Statements />
+      </main>
+    )
   const person = db.customers.find((c) => c.id === user.id)
   const orders = db.docs.filter((d) => d.party === user.id && d.type === 'Sale')
   const quotes = db.docs.filter((d) => d.party === user.id && d.type === 'Quote')
@@ -550,42 +645,23 @@ function Account({ current }) {
       )}
       <div className="between wrap">
         <h1>Hi, {person?.name || user.name}</h1>
-        <button className="btn" onClick={() => show('My profile', <ContactForm row={person || user} />)}>
-          Edit profile
-        </button>
+        <div className="row wrap">
+          {db.statements.customer && (
+            <a href="#statement" className="btn dark">
+              My statement
+            </a>
+          )}
+          <button className="btn" onClick={() => show('My profile', <ContactForm row={person || user} />)}>
+            Edit profile
+          </button>
+        </div>
       </div>
       <p>
         Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
       </p>
+      <MemberCard />
       <Requests current={current} />
-      <h2>My orders</h2>
-      {!orders.length && (
-        <Empty>
-          No orders yet.
-          <a className="btn gold" href="/store/">
-            Browse tyres
-          </a>
-        </Empty>
-      )}
-      {orders.map((d) => (
-        <div className="panel between wrap" key={d.id}>
-          <div>
-            <h3>{d.id}</h3>
-            <small>
-              {d.date} · {d.delivery} {d.area} {d.status !== 'Cancelled' && d.route && ' · ' + d.route}
-            </small>
-          </div>
-          <div className="order-label">
-            {d.lines[0].label}
-            {d.lines.length > 1 ? ' + ' + (d.lines.length - 1) + ' more' : ''}
-          </div>
-          <Badge>{d.status}</Badge>
-          <b>{money(d.total)}</b>
-          <button className="btn" onClick={() => showDoc(show, d.id)}>
-            View order
-          </button>
-        </div>
-      ))}
+      <Tracking {...{ orders, current, cart, setCart }} />
       {quotes.length > 0 && (
         <>
           <h2>My quotations</h2>
@@ -689,7 +765,7 @@ export default function Store({ account }) {
               <a href="/erp/">Open ERP</a>
             </Empty>
           ) : (
-            <Account current={current} />
+            <Account {...{ current, cart, setCart }} />
           )
         ) : current.startsWith('deal-') ? (
           <Cart cart={cart} setCart={setCart} checkout dealId={current.slice(5)} />

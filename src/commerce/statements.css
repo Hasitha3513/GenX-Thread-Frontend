@@ -1,0 +1,109 @@
+.st-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #182431;
+  color: white;
+  border-radius: 14px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.st-summary > div {
+  padding: 1.2rem;
+  min-width: 0;
+}
+.st-summary small {
+  color: #d3dfe9;
+  font-size: 0.89rem;
+  margin-bottom: 0.45rem;
+}
+.st-summary strong {
+  font-size: clamp(1rem, 1.5vw, 1.45rem);
+  overflow-wrap: anywhere;
+}
+.st-summary > div:last-child {
+  background: #115e55;
+}
+.st-filters {
+  align-items: end;
+}
+.st-filters .field {
+  flex: 1 1 145px;
+}
+.st-filters .field:first-child {
+  flex: 1.6 1 200px;
+}
+.st-items,
+.statement td small {
+  display: block;
+  white-space: normal;
+  min-width: 140px;
+  max-width: 260px;
+  overflow-wrap: anywhere;
+}
+.statement td,
+.statement th {
+  padding: 0.82rem 0.7rem;
+}
+.statement td:last-child,
+.statement th:last-child {
+  text-align: right;
+}
+@media (max-width: 840px) {
+  .st-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .st-summary > div {
+    padding: 1rem;
+  }
+}
+@media print {
+  .st-summary,
+  .st-summary > div:last-child,
+  .st-summary small {
+    color: black;
+    background: white;
+  }
+  .st-summary > div {
+    padding: 0.4rem;
+  }
+  .statement td,
+  .statement th {
+    font-size: 9pt;
+    padding: 0.4rem;
+    overflow-wrap: anywhere;
+  }
+  .statement td small,
+  .st-items {
+    min-width: 0;
+    font-size: 8pt;
+  }
+  body:has(.statement) header,
+  body:has(.statement) footer {
+    display: none !important;
+  }
+}
+
+.st-details.panel {
+  padding: 1rem 1.2rem;
+}
+.st-details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.st-details > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 0.7rem 2.2rem;
+  margin: 1rem 0;
+}
+.st-details > div > div {
+  border-bottom: 1px solid #e7ebee;
+  padding-bottom: 0.5rem;
+  font-size: 0.93rem;
+}
+.st-details small {
+  font-size: 0.88rem;
+}
+.st-details strong {
+  white-space: nowrap;
+}
