@@ -13,7 +13,12 @@ export const modelPath = (p) => directory + slug(modelName(p)) + '/'
 export function variantPath(p) {
   return modelPath(p) + (variantList(p)[0].id === p.id ? '' : '?variant=' + encodeURIComponent(p.id))
 }
-export const routes = ['/', directory, ...models.map(modelPath)]
+export const vehiclePages = [...new Set(catalogue.map((p) => p.category))].map((category) => ({
+  category,
+  path: '/vehicles/' + slug(category) + '/',
+  variants: catalogue.filter((p) => p.category === category),
+}))
+export const routes = ['/', directory, ...models.map(modelPath), ...vehiclePages.map((v) => v.path)]
 export const normalizePath = (path) => path.replace(/\/index\.html$/, '/').replace(/\/$/, '') + '/'
 export const modelForPath = (path) => models.find((p) => modelPath(p) === normalizePath(path))
 export const imageText = (p) => modelName(p) + ' tyre for ' + p.category.toLowerCase()

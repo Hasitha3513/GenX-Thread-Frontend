@@ -30,7 +30,12 @@ const keys = ['make', 'model', 'year', 'variant', 'axle']
 export function matches(db, values) {
   return records(db, 'fitment').filter(
     (x) =>
-      x.active && keys.every((k) => String(x[k]).toLowerCase() === String(values[k]).trim().toLowerCase()),
+      x.active &&
+      +values.year >= x.year &&
+      +values.year <= (x.through || x.year) &&
+      keys
+        .filter((k) => k !== 'year')
+        .every((k) => String(x[k]).toLowerCase() === String(values[k]).trim().toLowerCase()),
   )
 }
 export const remaining = (d, l) =>
@@ -91,6 +96,7 @@ export const tradeActions = {
           make: required(a.make),
           model: required(a.model),
           year: amount(a.year, 1900, 2100),
+          through: amount(a.through || a.year, +a.year, 2100),
           variant: required(a.variant),
           axle: choice(a.axle, ['Front', 'Rear', 'Trailer']),
           sku: p.id,

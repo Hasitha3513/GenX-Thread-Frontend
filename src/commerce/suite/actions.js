@@ -1,3 +1,4 @@
+import { shopActions } from '../review/shop.js'
 import { records, ensure, get } from './core.js'
 import { counterActions } from './counter.js'
 import { inventoryActions } from './stock.js'
@@ -13,6 +14,7 @@ import { treasuryActions } from '../advanced/treasury.js'
 import { engagementActions } from '../advanced/engagement.js'
 import { planningActions } from '../advanced/planning.js'
 const operations = {
+  ...shopActions,
   ...planningActions,
   ...engagementActions,
   ...treasuryActions,

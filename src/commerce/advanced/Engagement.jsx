@@ -76,7 +76,11 @@ function Wholesale() {
       <Act
         op="Import bulk order"
         params={r ? { id: r.id } : {}}
-        fields={[['lines', 'SKU,qty · one item per line', 'textarea', r?.raw]]}
+        fields={[
+          ['po', 'Company PO', 'text', r?.po, { optional: true }],
+          ['site', 'Project site', 'text', r?.site, { optional: true }],
+          ['lines', 'SKU,qty · one item per line', 'textarea', r?.raw],
+        ]}
       >
         {r ? 'Edit and resubmit' : 'Import bulk order'}
       </Act>
@@ -84,6 +88,36 @@ function Wholesale() {
   }
   return (
     <>
+      {user.role === 'Manager' &&
+        records(db, 'company')
+          .filter((c) => c.buyers.length)
+          .map((c) => (
+            <Act
+              key={c.id}
+              op="Buyer limit"
+              params={{ id: c.id }}
+              fields={[['buyer', 'Buyer', c.buyers], num('limit', 'Per order merchandise limit', 100000)]}
+            >
+              {c.name} · Buyer limits
+            </Act>
+          ))}
+      {co && (
+        <Table
+          headers="Company PO|Site|Order|Total|Outstanding"
+          rows={records(db, 'bulk')
+            .filter((r) => r.company === co.id && r.order && (user.id === co.party || user.id === r.party))
+            .map((r) => {
+              const d = db.docs.find((x) => x.id === r.order)
+              return [
+                r.po,
+                r.site,
+                d.id,
+                money(d.total),
+                money(d.status === 'Cancelled' ? 0 : d.total - d.paid),
+              ]
+            })}
+        />
+      )}
       {buyer && (
         <>
           <p>Paste CSV rows from your contract list. The company owner reviews your order before checkout.</p>
@@ -101,7 +135,7 @@ function Wholesale() {
         .map((r) => (
           <details className="panel" key={r.id}>
             <summary>
-              {r.id} · {r.party} · {r.lines.length} lines · {r.status}
+              {r.id} · {r.party} · {r.po} {r.site} · {r.lines.length} lines · {r.status}
             </summary>
             <Table
               headers="SKU|Qty|Unit|Check"
@@ -112,7 +146,10 @@ function Wholesale() {
               <Act
                 op="Review bulk order"
                 params={{ id: r.id }}
-                fields={[['status', 'Decision', ['Approved', 'Rejected']]]}
+                fields={[
+                  ['status', 'Decision', ['Approved', 'Rejected']],
+                  txt('note', 'Above-limit approval reason', true),
+                ]}
               />
             )}
             {buyer && r.status === 'Approved' && (

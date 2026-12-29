@@ -227,3 +227,87 @@ test('11 distinct scan codes are unique even across a different size', () => {
   s.post({ ...data, id: s.p.id })
   assert.throws(() => s.post({ ...data, id: s.db.products[1].id }), /barcode/)
 })
+
+import { catalogue } from '../src/catalogue.js'
+import { matches } from '../src/commerce/advanced/trade.js'
+test('21-22 publish only verified rows once and match a year range', () => {
+  const s = setup(),
+    p = catalogue.find((x) => x.reference),
+    a = {
+      confirmed: 'yes',
+      source: 'example',
+      lines: [p.id, p.construction === 'Ask HMTP' ? 'Bias' : p.construction, 50000, 30000, 3, 'LOT1'].join(
+        ',',
+      ),
+    }
+  s.op('Publish verified stock', a)
+  assert.equal(s.db.products.find((x) => x.id === p.id).depot, 3)
+  assert.throws(() => s.op('Publish verified stock', a))
+  const f = {
+    sku: p.id,
+    make: 'A',
+    model: 'B',
+    variant: 'C',
+    year: 2019,
+    through: 2022,
+    axle: 'Front',
+    source: 'example',
+    verified: dateKey(),
+  }
+  s.op('Verify fitment', f)
+  assert.equal(matches(s.db, { ...f, year: 2022 }).length, 1)
+  assert.equal(matches(s.db, { ...f, year: 2023 }).length, 0)
+})
+test('23-25 signed quote checks out with locked prices and its reserved stock once', () => {
+  const s = setup(),
+    id = s.post({
+      type: 'Quote',
+      party: s.party,
+      expiry: dateKey(3),
+      lines: [{ id: s.p.id, price: s.p.price - 2000, qty: 12 }],
+    })
+  s.op('Reserve stock', { id, until: dateKey(1) })
+  s.op('Accept quotation', { id, total: s.doc(id).total }, 'customer')
+  const buy = () =>
+    checkout(s, {
+      quote: id,
+      lines: s.doc(id).lines,
+      delivery: 'Pickup',
+      method: 'Pay on pickup',
+      pickupDay: dateKey(1),
+      pickupTime: '09:00',
+    })
+  const doc = buy()
+  assert.equal(s.doc(doc).total, s.doc(id).total)
+  assert.throws(buy)
+  assert.throws(() => s.post({ type: 'convert', id, method: 'Cash' }))
+})
+test('26-28 limits, local enquiry and two-step change approval', () => {
+  const s = setup(),
+    owner = s.db.customers[1].id,
+    co = s.op('Register company', { party: owner, name: 'Demo' })
+  s.op('Add buyer', { id: co, buyer: s.party })
+  s.op('Buyer limit', { id: co, buyer: s.party, limit: 5 })
+  const bulk = s.op('Import bulk order', { po: 'A1', site: 'Site', lines: s.p.id + ',1' }, 'customer')
+  assert.throws(
+    () => s.op('Review bulk order', { id: bulk, status: 'Approved' }, { id: owner, role: 'Customer' }),
+    /exception/,
+  )
+  const lead = s.op(
+    'Request fitment',
+    { note: 'sidewall', consent: 'yes', due: dateKey(), callback: 'morning' },
+    'customer',
+  )
+  s.op('Quote enquiry', { id: lead, sku: s.p.id, qty: 2, expiry: dateKey(4) }, 'sales')
+  const order = checkout(s, { method: 'Pay on delivery' }),
+    id = s.op(
+      'Request change',
+      { id: order, sku: s.p.id, line: s.p.id, qty: 2, address: 'New', note: 'two' },
+      'customer',
+    )
+  s.op('Review order change', { id, decision: 'Offered', note: 'ready' }, 'sales')
+  assert.equal(s.doc(order).status, 'Placed')
+  s.op('Decide change', { id, decision: 'Accept' }, 'customer')
+  assert.equal(s.doc(order).status, 'Cancelled')
+  assert.equal(s.db.docs[0].lines[0].qty, 2)
+})

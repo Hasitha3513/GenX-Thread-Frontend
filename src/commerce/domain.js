@@ -1,3 +1,4 @@
+import { checkPickup } from './review/shop.js'
 import { refreshHolds } from './advanced/service.js'
 import { conflict } from './advanced/offline.js'
 import { bulkCheckout } from './advanced/engagement.js'
@@ -232,6 +233,22 @@ function post(db, u, a, day, approved = false) {
   function make(kind, src) {
     const online = type === 'checkout',
       buy = kind === 'Purchase'
+    const quote = online && src.quote ? locate(db.docs, src.quote) : null
+    if (quote) {
+      check(
+        !src.deal &&
+          !src.bulk &&
+          !+src.redeem &&
+          quote.type === 'Quote' &&
+          quote.party === user &&
+          quote.signoff?.total === quote.total &&
+          quote.status === 'Open' &&
+          quote.expiry >= day &&
+          quote.lines.length === src.lines?.length &&
+          quote.lines.every((l, i) => ['id', 'price', 'qty'].every((k) => l[k] === src.lines[i][k])),
+        'Accepted quotation changed or unavailable.',
+      )
+    }
     const bulk = online && src.bulk ? bulkCheckout(db, src, user, day) : null
     const deal = online && src.deal ? locate(db.deals, src.deal) : null
     if (deal) {
@@ -252,7 +269,7 @@ function post(db, u, a, day, approved = false) {
       check(!seen.has(l.id), 'Combine duplicate tyre lines.')
       seen.add(l.id)
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
-      if (online)
+      if (online && !quote)
         check(
           l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day, !!bulk)),
           'A price changed. Review your basket.',
@@ -273,8 +290,9 @@ function post(db, u, a, day, approved = false) {
     const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
     check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
     const fee = delivery && !member.free ? db.settings.fee : 0
-    const invoice =
-      type === 'convert'
+    const invoice = quote
+      ? quote.bill
+      : type === 'convert'
         ? src.bill || bill(lines, [])
         : bill(
             lines,
@@ -338,6 +356,12 @@ function post(db, u, a, day, approved = false) {
       expiry: src.expiry || '',
       source: src.source || '',
     }
+    if (quote) {
+      doc.source = quote.id
+      quote.invoice = id
+      quote.status = 'Converted'
+    }
+    if (online && !delivery) Object.assign(doc, checkPickup(db, src, day))
     if (online) {
       if (method === 'Credit') doc.dueDate = creditDue(db, user, amount, day)
       if (method === 'Transfer pending') doc.bankReference = required(src.bankReference)
@@ -1083,7 +1107,10 @@ export function transact(db, user, action, day = dateKey()) {
   let ref = post(next, user, action, day)
   const isSale =
     ['Sale', 'checkout', 'convert'].includes(action.type) ||
-    (action.type === 'operation' && action.op === 'POS sale')
+    (action.type === 'operation' &&
+      (action.op === 'POS sale' ||
+        (action.op === 'Decide change' &&
+          next.docs.some((d) => d.id === ref && !db.docs.some((b) => b.id === ref)))))
   if (isSale && policies(next).margin) {
     const margin = marginSnapshot(next, locate(next.docs, ref))
     if (belowFloor(margin)) {

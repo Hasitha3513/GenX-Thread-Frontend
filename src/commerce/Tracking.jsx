@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { Check, Truck, PackageCheck, RotateCcw, ScanLine } from 'lucide-react'
 import { saleTerms } from './statements.js'
 import { tracking, passport } from './orders.js'
+import { Amendments } from './review/Shop'
 import { free } from './suite/crm.js'
 import { dateKey as today } from './domain.js'
 import { useApp, Photo, Badge, Empty } from './context'
@@ -122,6 +123,14 @@ export function Tracking({ orders, current, cart, setCart }) {
                 </small>
               </div>
             </div>
+            {d.online && (
+              <>
+                <small>
+                  {d.pickupDay} {d.pickupTime}
+                </small>
+                <Amendments order={d} />
+              </>
+            )}
             {d.online && at >= 0 && (
               <ol className="shipment" aria-label="Order progress">
                 {steps.map((s, i) => (
@@ -132,7 +141,7 @@ export function Tracking({ orders, current, cart, setCart }) {
                   >
                     <span>{i < at || !active(d) ? <Check /> : i + 1}</span>
                     <div>
-                      {s}
+                      {t(s)}
                       <small>{d.timeline?.findLast((x) => x.label === s)?.date || (!i ? d.date : '')}</small>
                     </div>
                   </li>

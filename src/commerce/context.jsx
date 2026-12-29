@@ -1,3 +1,4 @@
+import { t as localText } from './suite/locale.js'
 import { workspaceKey as key } from '../seasons/storefront.js'
 import { atBranch, updateBranch, branches } from './suite/management.js'
 import { storeData } from './suite/crm.js'
@@ -204,7 +205,7 @@ export function Provider({ children }) {
       localStorage.setItem(key, JSON.stringify(result.db))
       setDB(result.db)
     } catch (error) {
-      notify(error.message, true)
+      notify(user?.role === 'Customer' ? localText(error.message) : error.message, true)
       return false
     }
     close()
@@ -433,7 +434,7 @@ export function exportCSV(name, rows) {
 export function Print() {
   return (
     <button type="button" className="btn noprint" onClick={() => print()}>
-      <Printer /> Print / PDF
+      <Printer /> {localText('Print / PDF')}
     </button>
   )
 }

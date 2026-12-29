@@ -19,7 +19,7 @@ export function useClock(ref, count, period) {
   }
   useEffect(() => {
     const mq = matchMedia('(prefers-reduced-motion: reduce)')
-    const pref = () => pause(mq.matches)
+    const pref = () => pause(mq.matches || localStorage.getItem('hmtp:lite') === 'yes')
     pref()
     let seen = false
     function check() {

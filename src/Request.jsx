@@ -94,6 +94,9 @@ export function Request({ context = {} }) {
         <button className="btn border" disabled={!valid} onClick={copy}>
           {copied ? <Check /> : <Copy />}Copy
         </button>
+        <a href="/store/#fitment" className="btn border">
+          Sidewall photo &amp; callback
+        </a>
         <output role="status">{copied}</output>
       </div>
       <p className="ask-note">

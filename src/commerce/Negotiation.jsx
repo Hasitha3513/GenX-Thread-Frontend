@@ -42,7 +42,7 @@ export function Ask({ id, qty = 1 }) {
         <a href="/erp/#offers">Open sales desk</a>
       ) : (
         <Form
-          button="Request price"
+          button={t('Request price')}
           submit={(data) =>
             run({ ...data, type: 'ask', sku: id }, null, (ref) => location.assign('/account/#request-' + ref))
           }
@@ -59,7 +59,7 @@ export function Ask({ id, qty = 1 }) {
             />
             <Field
               name="wanted"
-              title="Your price per tyre (LKR)"
+              title={t('Your price per tyre (LKR)')}
               type="number"
               min="1"
               max={p.price - 1}
@@ -235,7 +235,7 @@ export function Requests({ current }) {
   if (!desk)
     return (
       <section className="stack">
-        <h2>My price requests</h2>
+        <h2>{t('My price requests')}</h2>
         {list.map((x) => (
           <div className="panel between wrap" key={x.id}>
             <div>

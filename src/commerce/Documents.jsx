@@ -3,6 +3,7 @@ import { isTransferOrder, awaitingTransfer, pickupBlock, canConvertPickup, terms
 import { saleTerms } from './statements.js'
 import { canReadDoc, canOpen, canVerifyTransfer } from './access'
 import { bill } from './billing.js'
+import { t as tr } from './suite/locale'
 import React, { useState } from 'react'
 import { Plus, Trash2, FileText } from 'lucide-react'
 import { useApp, Photo, Grid, Field, Form, Badge, Print, Logo, SearchBox } from './context'
@@ -357,7 +358,7 @@ export function ReturnForm({ d }) {
   if (!l) return <p>Every line has already been returned or requested.</p>
   return (
     <Form
-      button="Submit request"
+      button={tr('Submit request')}
       submit={(data) =>
         run(
           { id: d.id, type: staff(user) ? 'return' : 'request', sku, ...data },
@@ -381,20 +382,20 @@ export function ReturnForm({ d }) {
         defaultValue={1}
       />
       <Field
-        title="Resolution"
+        title={tr('Resolution')}
         options={openBalance(d) ? ['Credit outstanding balance'] : ['Refund', 'Exchange']}
         onChange={(e) => change(e.target.value === 'Exchange')}
       />
       {swap && (
         <Field
-          title="Replacement tyre"
+          title={tr('Replacement tyre')}
           name="exchange"
           options={db.products
             .filter((p) => p.id !== sku && sellable(p) && stock(p))
             .map((p) => [p.id, label(p) + ' · ' + money(p.price)])}
         />
       )}
-      <Field name="reason" title="Reason" required maxLength={140} />
+      <Field name="reason" title={tr('Reason')} required maxLength={140} />
     </Form>
   )
 }
@@ -582,6 +583,9 @@ export function Document({ id }) {
       <small>HMTP demo · Sample document only. No payment or order has been sent to the shop.</small>
       <div className="row wrap end noprint">
         <Print />
+        <span>
+          {d.pickupDay} {d.pickupTime}
+        </span>
         {quote && d.invoice && (
           <button className="btn" onClick={() => showDoc(show, d.invoice)}>
             View invoice
@@ -618,7 +622,7 @@ export function Document({ id }) {
             : action(purchase ? 'payPO' : 'paySale', 'Record payment', true))}
         {canReturn && (permit(user, 'return') || permit(user, 'request')) && (
           <button className="btn" onClick={() => show('Return or exchange', <ReturnForm d={d} />)}>
-            Return or exchange
+            {tr('Return or exchange')}
           </button>
         )}
       </div>
