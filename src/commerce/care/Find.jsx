@@ -29,7 +29,28 @@ export function Dropdown({ title, items, value, onChange, blank = 'Choose' }) {
 function Vehicle({ apply }) {
   const { db, close } = useApp(),
     [criteria, set] = useState({})
-  const rows = vehicleRows(db),
+  const [demo, tryDemo] = useState(false)
+  const verified = vehicleRows(db)
+  const samples =
+    demo && !verified.length
+      ? db.products
+          .filter((p) => p.active && !p.verify)
+          .slice(0, 2)
+          .map((p, i) => ({
+            id: 'example-' + i,
+            sku: p.id,
+            size: p.size,
+            make: 'Demo make',
+            model: 'Sample machine',
+            year: 2024,
+            through: 2026,
+            variant: i ? 'B' : 'A',
+            axle: 'Front',
+            source: 'Example only',
+            verified: 'Not a fitment approval',
+          }))
+      : []
+  const rows = verified.length ? verified : samples,
     matched = narrow(rows, criteria)
   if (!rows.length)
     return (
@@ -51,10 +72,16 @@ function Vehicle({ apply }) {
         >
           Open fitment request
         </button>
+        {db.products.some((p) => p.active && !p.verify) && (
+          <button className="btn" onClick={() => tryDemo(true)}>
+            Try an example vehicle
+          </button>
+        )}
       </div>
     )
   return (
     <div className="stack">
+      {samples.length > 0 && <small>Fictional vehicle for a walkthrough. No fitment is verified.</small>}
       <div className="two">
         {fields.map(([k, title], i) => {
           const prev = Object.fromEntries(fields.slice(0, i).map(([key]) => [key, criteria[key]]))
@@ -76,12 +103,26 @@ function Vehicle({ apply }) {
       </div>
       {criteria.year && criteria.model && criteria.make && (
         <>
-          <strong>{matched.length} verified fitments</strong>
+          <strong>
+            {matched.length} {samples.length ? 'examples' : 'verified fitments'}
+          </strong>
           {matched.map((x) => (
             <button
               className="btn care-match"
               key={x.id}
-              onClick={() => apply([x.sku], x.make + ' ' + x.model + ' · ' + x.variant + ' · ' + x.axle)}
+              onClick={() =>
+                apply(
+                  [x.sku],
+                  (samples.length ? 'Example only · ' : '') +
+                    x.make +
+                    ' ' +
+                    x.model +
+                    ' · ' +
+                    x.variant +
+                    ' · ' +
+                    x.axle,
+                )
+              }
             >
               <span>
                 {x.variant} · {x.axle} · {x.size}
@@ -138,7 +179,7 @@ function Road({ apply }) {
                     )
                   }
                 >
-                  {title} · {options[key].length} sizes
+                  {title} · {options[key].length} variants
                   <ChevronRight />
                 </button>
               ),

@@ -4,7 +4,7 @@ import { useApp, Field, Form } from '../context'
 import { dateKey, label } from '../domain'
 import { frames, packFrames } from './assets'
 import { grades, manufacturerDocs, latestSpin } from './resources'
-import { Act } from '../suite/kit'
+import { Act, when, num } from '../suite/kit'
 import { records } from '../suite/core'
 const photos = Array.from({ length: 114 }, (_, i) => '/spin/' + i + '.webp')
 function usePhotos(record) {
@@ -427,6 +427,46 @@ export function Library() {
                 <FileText />
                 Add document
               </button>
+              {p.active && !p.verify && (
+                <>
+                  <h3>Vehicle fitment</h3>
+                  <small>
+                    Check the trim, axle and size against a manufacturer reference. Published matches appear
+                    in the store vehicle finder.
+                  </small>
+                  <Act
+                    op="Verify fitment"
+                    params={{ sku: p.id }}
+                    info={<strong>{label(p)}</strong>}
+                    fields={[
+                      ['make', 'Make', 'text'],
+                      ['model', 'Vehicle model', 'text'],
+                      num('year', 'First model year', undefined, 1900, 2100),
+                      [
+                        'through',
+                        'Through year (optional)',
+                        'number',
+                        '',
+                        { min: 1900, max: 2100, optional: true },
+                      ],
+                      ['variant', 'Variant / trim', 'text'],
+                      ['axle', 'Axle', ['Front', 'Rear', 'Trailer']],
+                      ['source', 'Manufacturer reference', 'text'],
+                      when('verified', 'Checked on', dateKey(), { max: dateKey() }),
+                    ]}
+                  />
+                  {records(db, 'fitment')
+                    .filter((r) => r.active && r.sku === p.id)
+                    .map((r) => (
+                      <div className="between wrap" key={r.id}>
+                        <small>
+                          {r.make} {r.model} · {r.year}–{r.through} · {r.variant} · {r.axle}
+                        </small>
+                        <Act op="Withdraw fitment" params={{ id: r.id }} />
+                      </div>
+                    ))}
+                </>
+              )}
               <PhotoInput key={p.id} p={p} />
             </section>
           )}

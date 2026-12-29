@@ -53,7 +53,7 @@ export function Reader({ use, batch = false }) {
       set(result)
       say(
         (result.size || result.dot
-          ? 'Confirm the highlighted size and week against the original photo.'
+          ? 'Check the size and week against the original photo.'
           : 'No clear markings. Retake a closer photo or type the values.') +
           ' ' +
           data.text.trim().slice(0, 100),

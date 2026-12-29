@@ -1,4 +1,4 @@
-import { TyreCare } from '../care/Desk'
+import { TyreCare, CareReminders } from '../care/Desk'
 import { Categories } from '../tyres/Management'
 import { Serials, Warehouse, Claims } from '../suite/Stock'
 import { canReviewRequest } from '../suite/finance.js'
@@ -288,6 +288,7 @@ function Dashboard({ period, set }) {
         </>
       }
     >
+      <CareReminders />
       {manager && <EarningsBand from={dateKey(1 - period)} to={dateKey()} />}
       <div className="stats">
         {stats.map(([name, val, Icon, to, caption]) => (

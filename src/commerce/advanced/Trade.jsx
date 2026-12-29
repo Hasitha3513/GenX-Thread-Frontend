@@ -64,7 +64,11 @@ const vehicle = [
 export function Lookup() {
   const { db } = useApp(),
     [q, set] = useState(null),
-    found = q ? matches(db, q) : []
+    found = q
+      ? matches(db, q).filter((x) =>
+          db.products.some((p) => p.id === x.sku && p.active && !p.verify && x.size === p.size),
+        )
+      : []
   return (
     <details
       id="verified-vehicle"
