@@ -257,3 +257,85 @@ test('Mobile job completion posts cash once and buyback reduces a single POS sal
   assert.equal(s.db.docs[0].total, p.price - 1000)
   assert.throws(() => s.op('POS sale', sale))
 })
+import { free, priceFor, reminders, storeData } from '../src/commerce/suite/crm.js'
+import { t } from '../src/commerce/suite/locale.js'
+test('Reserved stock blocks unrelated sales but quotation conversion consumes its own hold', () => {
+  const s = scenario(),
+    q = s.db.docs.find((d) => d.type === 'Quote'),
+    id = q.id,
+    p = s.db.products.find((x) => x.id === q.lines[0].id)
+  s.op('Reserve stock', { id, until: q.expiry })
+  assert.equal(free(s.db, p, dateKey()), stock(p) - q.lines[0].qty)
+  assert.throws(
+    () => s.post({ type: 'Sale', method: 'Cash', party: 'customer', lines: [{ id: p.id, qty: stock(p) }] }),
+    /reserved/,
+  )
+  s.post({ type: 'convert', id, method: 'Cash' })
+  assert.equal(free(s.db, p, dateKey()), stock(p))
+})
+test('Dealer pricing, date-limited contracts and checkout use the same price', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    party = 'customer',
+    sku = p.id
+  s.op('Dealer terms', { party, rate: 5, target: 220000 })
+  s.op('Set contract', { party, sku, price: 1000, until: dateKey() })
+  assert.equal(storeData(s.db, party, dateKey()).products[0].price, 1000)
+  assert.equal(priceFor(s.db, p, party, dateKey(1)), Math.round(p.price * 0.95))
+  const data = {
+    type: 'checkout',
+    method: 'Pay on pickup',
+    delivery: 'Pickup',
+    name: 'Test',
+    phone: '0771234567',
+    lines: [{ id: sku, qty: 1, price: p.price }],
+  }
+  assert.throws(() => s.post(data, 'customer'), /price/)
+  data.lines[0].price = 1000
+  s.post(data, 'customer')
+  assert.equal(s.db.docs[0].total, 1000)
+  assert.equal(t('Checkout', 'si'), 'ඇණවුම සම්පූර්ණ කරන්න')
+  assert.equal(t('Delivery', 'ta'), 'விநியோகம்')
+})
+test('Corporate buyers require a different approver for company prices', () => {
+  const s = scenario(),
+    party = 'customer',
+    buyer = s.db.customers[1].id
+  const id = s.op('Register company', { party, name: 'Buyer Ltd' })
+  s.op('Add buyer', { id, buyer })
+  const result = transact(
+    s.db,
+    { id: buyer, role: 'Customer' },
+    { type: 'operation', op: 'Request purchase', sku: s.db.products[0].id, qty: 1 },
+  )
+  const data = { type: 'operation', op: 'Company decision', id: result.ref, approve: true }
+  assert.throws(() => transact(result.db, { id: buyer, role: 'Customer' }, data), /owner/)
+  const final = transact(result.db, { id: party, role: 'Customer' }, data)
+  assert.equal(final.db.deals[0].status, 'Accepted')
+  assert.equal(final.db.deals[0].party, buyer)
+})
+test('Restock triggers customer alert. Referral points post once and reverse on full return', () => {
+  const s = scenario(),
+    p = s.db.products.find((p) => p.price && !stock(p))
+  s.op('Backorder', { sku: p.id, qty: 1 }, 'customer')
+  const buyer = s.post({ type: 'customer', name: 'Buyer', phone: '12345678' })
+  s.op('Use referral', { party: 'customer', buyer })
+  s.op('Receive import', {
+    qty: 1,
+    foreign: 100,
+    fx: 300,
+    freight: 0,
+    duty: 0,
+    clearing: 0,
+    currency: 'USD',
+    code: 'SEA02',
+    sku: p.id,
+    supplier: s.db.suppliers[0].id,
+  })
+  assert.ok(reminders(s.db, dateKey()).some((x) => x.type === 'Restocked'))
+  const id = s.post({ type: 'Sale', party: buyer, method: 'Cash', lines: [{ id: p.id, qty: 1 }] })
+  const ret = s.post({ type: 'return', id, sku: p.id, qty: 1, reason: 'Changed' })
+  assert.equal(s.db.points.filter((x) => x.label === 'Referral bonus').length, 1)
+  s.post({ type: 'resolve', id: ret, approve: true })
+  assert.equal(records(s.db, 'referral')[0].issued, 0)
+})

@@ -3,7 +3,14 @@ import { counterActions } from './counter.js'
 import { inventoryActions } from './stock.js'
 import { financeActions } from './finance.js'
 import { workshopActions } from './garage.js'
-const operations = { ...workshopActions, ...financeActions, ...inventoryActions, ...counterActions }
+import { crmActions } from './crm.js'
+const operations = {
+  ...crmActions,
+  ...workshopActions,
+  ...financeActions,
+  ...inventoryActions,
+  ...counterActions,
+}
 export function operation(ctx) {
   const { db, u, a, day, next } = ctx
   const entry = Object.hasOwn(operations, a.op) && operations[a.op]

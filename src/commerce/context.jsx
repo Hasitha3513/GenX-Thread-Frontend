@@ -1,3 +1,5 @@
+import { storeData } from './suite/crm.js'
+import { dateKey } from './domain.js'
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react'
 import {
   X,
@@ -16,6 +18,9 @@ const Context = createContext(null)
 export const useApp = () => useContext(Context)
 const key = 'hmtp:commerce:1',
   session = 'hmtp:session'
+export function buyerProfiles() {
+  return load().customers.filter((c) => c.id.startsWith('CUS-'))
+}
 export function agentProfiles() {
   return Object.fromEntries(
     load()
@@ -26,6 +31,10 @@ export function agentProfiles() {
 export function readSession() {
   const id = sessionStorage.getItem(session)
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
+  if (id?.startsWith('CUS-')) {
+    const person = load().customers.find((c) => c.id === id)
+    return person ? { id, role: 'Customer', name: person.name } : null
+  }
   if (id?.startsWith('agent')) {
     const a = agentProfiles()[id]
     return a ? { id, ...a } : null
@@ -148,7 +157,16 @@ export function Provider({ children }) {
     </div>
   )
   return (
-    <Context.Provider value={{ db, user, run, show, close, notify }}>
+    <Context.Provider
+      value={{
+        db: location.pathname.startsWith('/store/') ? storeData(db, user?.id, dateKey()) : db,
+        user,
+        run,
+        show,
+        close,
+        notify,
+      }}
+    >
       {children}
       {modal ? (
         <Dialog key={modal.title} {...modal} close={close}>

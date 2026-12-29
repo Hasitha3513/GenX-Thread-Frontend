@@ -1,3 +1,4 @@
+import { t } from './suite/locale.js'
 import React, { useState } from 'react'
 import { Check, Truck, PackageCheck, RotateCcw, ScanLine } from 'lucide-react'
 import { saleTerms } from './statements.js'
@@ -65,7 +66,7 @@ export function Tracking({ orders, current, cart, setCart }) {
   return (
     <section className="stack">
       <div className="between wrap">
-        <h2>My orders</h2>
+        <h2>{t('My orders')}</h2>
         <select aria-label="Order status" value={view} onChange={(e) => set(e.target.value)}>
           {['All orders', 'In progress', 'Completed', 'Cancelled'].map((x) => (
             <option key={x}>{x}</option>

@@ -1,6 +1,8 @@
 import { Serials, Warehouse, Claims } from '../suite/Stock'
 import { Financials, Limits } from '../suite/Finance'
 import { Garage } from '../suite/Garage'
+import { CRM } from '../suite/CRM'
+import { reminders } from '../suite/crm'
 import { POS, Tills, Suppliers, Bank } from '../suite/Counter'
 import { PettyCash } from './PettyCash'
 import { pettyBalance } from '../petty.js'
@@ -82,6 +84,7 @@ const sections = [
       ['financials', 'Financial planning', Calculator],
       ['authorise', 'Spending limits', HandCoins],
       ['garage', 'Fleet & workshop', Truck],
+      ['crm', 'Sales & CRM', Contact],
       ['supLedger', 'Supplier ledger', BookUser],
     ],
   ],
@@ -428,6 +431,8 @@ function MainView({ page, selected, notices, period, setPeriod }) {
       return <Limits />
     case 'garage':
       return <Garage />
+    case 'crm':
+      return <CRM />
     case 'pos':
       return <POS />
     case 'tills':
@@ -546,6 +551,15 @@ function BackOffice() {
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
   const list = [
+    ...(canOpen(user.role, 'crm')
+      ? reminders(db, dateKey()).map((x) => ({
+          id: x.key,
+          title: x.type + ' · ' + x.ref,
+          detail: x.due + ' · ' + x.detail,
+          icon: Bell,
+          page: 'crm',
+        }))
+      : []),
     ...(user.role === 'Inventory'
       ? []
       : [

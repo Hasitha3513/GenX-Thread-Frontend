@@ -67,6 +67,7 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'crm',
     'garage',
     'authorise',
     'claims',

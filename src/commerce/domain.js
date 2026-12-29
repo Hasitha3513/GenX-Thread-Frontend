@@ -1,3 +1,4 @@
+import { priceFor, syncCRM, companyFor } from './suite/crm.js'
 import { gate } from './suite/finance.js'
 import { issueUnits, releaseUnits, validateUnits } from './suite/stock.js'
 import { operation } from './suite/actions.js'
@@ -188,6 +189,7 @@ function post(db, u, a, day) {
       buy = kind === 'Purchase'
     const deal = online && src.deal ? locate(db.deals, src.deal) : null
     if (deal) {
+      if (deal.company) check(companyFor(db, user)?.id === deal.company, 'Company membership changed.')
       check(
         deal.party === user && deal.status === 'Accepted' && deal.expiry >= day,
         'Agreement is unavailable or expired.',
@@ -206,7 +208,7 @@ function post(db, u, a, day) {
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
       if (online)
         check(
-          l.price === (deal ? Math.min(deal.price, p.price) : p.price),
+          l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day)),
           'A price changed. Review your basket.',
         )
       return {
@@ -906,6 +908,7 @@ function post(db, u, a, day) {
   }
   validateUnits(db)
   syncRewards(db, day)
+  syncCRM(db, day)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref
 }
