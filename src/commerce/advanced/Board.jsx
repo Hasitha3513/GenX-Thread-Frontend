@@ -50,12 +50,12 @@ export const party = (db) => select('party', 'Customer', db.customers)
 export const supplier = (db) => select('supplier', 'Supplier', db.suppliers)
 export const docs = (rows, key = 'doc', title = 'Invoice') =>
   select(key, title, rows, (d) => d.id + ' · ' + d.name + ' · ' + money(d.total))
-export function Board({ title, subtitle, panels }) {
+export function Board({ title, subtitle, panels, initial = '' }) {
   const { user } = useApp()
   const visible = panels.filter(
     ([, , , roles]) => user.role === 'Manager' || !roles || roles.includes(user.role),
   )
-  const [selected, choose] = useState('')
+  const [selected, choose] = useState(initial)
   const [active, help, Panel] = visible.find((p) => p[0] === selected) || visible[0] || []
   return (
     <Desk title={title} note={subtitle} tabs={visible.map((p) => p[0])} active={active} onTab={choose}>

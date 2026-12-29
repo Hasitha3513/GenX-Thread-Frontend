@@ -1,3 +1,4 @@
+import { conflict } from './advanced/offline.js'
 import { bulkCheckout } from './advanced/engagement.js'
 import { remaining, trip } from './advanced/trade.js'
 import { checkOperator, trace } from './advanced/shared.js'
@@ -785,6 +786,11 @@ function post(db, u, a, day, approved = false) {
           trip(d, l, a.qty, u, day, a, 0, 0)
           d.route = 'Assigned'
         } else if (d.route === 'On road' && a.step === 'Deliver') {
+          if (a.offline) {
+            const problem = conflict(db, u, a)
+            check(u.role === 'Agent' && a.requestId && !problem, problem || 'Invalid delivery receipt.')
+            d.offlineReceipt = a.requestId
+          }
           const due = collectAtDoor(d)
           check(!awaitingTransfer(d), 'The accounts desk must verify the transfer first.')
           check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')

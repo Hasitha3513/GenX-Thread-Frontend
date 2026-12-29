@@ -11,7 +11,9 @@ import { serviceActions } from '../advanced/service.js'
 import { tradeActions } from '../advanced/trade.js'
 import { treasuryActions } from '../advanced/treasury.js'
 import { engagementActions } from '../advanced/engagement.js'
+import { planningActions } from '../advanced/planning.js'
 const operations = {
+  ...planningActions,
   ...engagementActions,
   ...treasuryActions,
   ...tradeActions,

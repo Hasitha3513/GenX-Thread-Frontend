@@ -441,20 +441,13 @@ export function PeopleDesk() {
         })}
         actions={([name]) => {
           const employee = name.split(' · ')[0]
-          return payroll.some((x) => x.employee === employee && x.period === period)
-            ? 'Paid'
-            : user.role === 'Manager' && (
-                <Act
-                  op="Pay salary"
-                  params={{ employee, period }}
-                  info={
-                    <p>
-                      Post {money(payEstimate(db, employee, period).net)} to bank expenses and lock this
-                      employee’s month?
-                    </p>
-                  }
-                />
-              )
+          return payroll.some((x) => x.employee === employee && x.period === period) ? (
+            'Paid'
+          ) : (
+            <a href="#planning/payroll" className="btn">
+              Review payroll
+            </a>
+          )
         }}
       />
       <h2>Time register</h2>
@@ -571,7 +564,15 @@ const initial = (source) => ({
   from: '',
   to: '',
   filter: '',
-  group: { Sales: 'Customer', Inventory: 'Brand', Expenses: 'Category' }[source],
+  group: {
+    Sales: 'Customer',
+    Inventory: 'Brand',
+    Expenses: 'Category',
+    Purchases: 'Supplier',
+    Returns: 'Status',
+    'Agent earnings': 'Agent',
+    'Workshop jobs': 'Service',
+  }[source],
   metric: source === 'Inventory' ? 'Value' : 'Amount',
 })
 export function Builder() {

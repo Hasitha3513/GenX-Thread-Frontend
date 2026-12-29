@@ -404,3 +404,73 @@ test('G35 Christmas draft is isolated until approved publication and rolls back 
   assert.equal(current(), 'classic')
   assert.throws(() => s.op('Roll back design', { id }))
 })
+import { consolidated, scenario } from '../src/commerce/advanced/planning.js'
+import { reportRows } from '../src/commerce/suite/management.js'
+import { queued, conflict } from '../src/commerce/advanced/offline.js'
+test('G36-G38 capital at close, revoked report recipient and reorder timing', () => {
+  const s = setup(),
+    day = dateKey()
+  s.op('Add branch', { name: 'North', address: 'North depot', capital: 100000 })
+  s.op('Record invested capital', { from: day, amount: 75000, note: 'Opening' })
+  s.op('Record invested capital', { from: dateKey(1), amount: 120000, note: 'New' })
+  const result = consolidated(s.db, dateKey(-30), day)
+  assert.equal(result.capital, 175000)
+  assert.equal(result.roi, (100 * result.net) / 175000)
+  const recipient = s.op('Add employee login', {
+    login: 'ops',
+    role: 'Accounts',
+    name: 'Nila',
+    mode: 'View only',
+  })
+  const data = { recipient, source: 'Purchases', due: day, time: '00:00', frequency: 'Weekly' }
+  s.op('Schedule report', data)
+  s.op('Run due reports')
+  assert.equal(s.rows('reportRun')[0].status, 'Ready')
+  s.op('Change employee access', { id: recipient, state: 'Inactive', role: 'Accounts', mode: 'View only' })
+  s.op('Run due reports', {}, 'admin', 7)
+  assert.deepEqual(s.rows('reportRun')[0].data, [])
+  assert.match(s.rows('reportRun')[0].status, /Blocked/)
+  for (const name of ['Purchases', 'Returns', 'Agent earnings', 'Workshop jobs'])
+    assert.ok(Array.isArray(reportRows(s.db, name)))
+  const plan = (lead) =>
+    scenario(
+      s.db,
+      { supplier: s.db.suppliers[0].id, sku: s.p.id, lead, minimum: 50, units: 30, buffer: 2, variance: 0 },
+      day,
+    )
+  assert.ok(plan(30).due < plan(7).due)
+  assert.ok(plan(30).qty >= 50)
+})
+test('G39 an independently approved 80k payslip less 5k posts 75k once', () => {
+  const s = setup(),
+    employee = s.op('Add employee', { name: 'Ana', department: 'Shop', salary: 80000, rate: 500 }),
+    period = dateKey().slice(0, 7)
+  const slip = s.op(
+    'Prepare payslip',
+    { employee, period, additions: 0, deductions: 5000, note: 'Adjustment' },
+    'accounts',
+  )
+  const pay = () => s.op('Pay salary', { employee, period, slip })
+  assert.throws(pay)
+  s.op('Review payslip', { id: slip, status: 'Approved' })
+  pay()
+  assert.equal(s.db.cash[0].amount, -75000)
+  assert.equal(s.rows('slip')[0].net, 75000)
+  assert.throws(pay)
+})
+test('G40 offline queue rejects reassignment or changed stop, retry cannot credit COD twice', () => {
+  const s = setup(),
+    id = s.db.docs.find((d) => d.delivery === 'Delivery' && d.status === 'Placed').id
+  const agent = { id: s.doc(id).agent, role: 'Agent' }
+  for (const step of ['Accept', 'Prepare', 'Dispatch']) s.post({ type: 'route', step, id }, agent)
+  const a = queued(s.db, agent, s.doc(id), { note: 'Signed', collected: s.doc(id).total }, 'handover-1')
+  const other = structuredClone(s.db)
+  other.docs.find((d) => d.id === id).agent = 'different'
+  assert.match(conflict(other, agent, a), /Assignment/)
+  assert.throws(() => transact(other, agent, a))
+  assert.throws(() => s.post({ ...a, version: 0 }, agent), /Route/)
+  s.post(a, agent)
+  s.post(a, agent)
+  assert.equal(s.db.cash.filter((c) => c.ref === id).length, 1)
+  assert.equal(conflict(s.db, agent, a), 'Already synced')
+})

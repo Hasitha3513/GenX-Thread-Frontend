@@ -1,3 +1,4 @@
+import { Offline } from '../advanced/Offline'
 import { remaining } from '../advanced/trade'
 import { Trips } from '../advanced/Trade'
 import { Performance } from './Performance'
@@ -353,6 +354,7 @@ export function AgentPortal() {
       <main className="agent-main stack">
         {agent ? (
           <>
+            <Offline key={db.branchId || 'HQ'} />
             <Performance />
             <Dispatch />
           </>

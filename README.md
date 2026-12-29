@@ -228,3 +228,5 @@ G21–G25 • Sales fulfilment links variants, verified fitments, quote revision
 G26–G30 • Collections & close includes promise tracking, bank groups with fee postings, deposit allocations, supplier comparisons and dated tax reviews. Demo rates require approval and are not tax advice.
 
 G31–G35 • Customer programmes covers expiring campaign awards, company CSV requests, communication consent, simulated sends, ticket escalation and reviewed seasonal drafts. Select the branch before drafting. The storefront sees that browser’s published design. Use separate sales and manager logins for review.
+
+G36–G40 • Management planning consolidates branch results using closing capital. A signed-in branch manager processes due schedules in the open app. Under Payroll review, Accounts prepares the payslip and a separate manager approves before posting. Agent outbox receipts are queued on the device and replayed while the agent desk is open. All records remain prototype data in this browser.
