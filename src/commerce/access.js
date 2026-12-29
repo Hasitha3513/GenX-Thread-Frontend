@@ -17,7 +17,17 @@ const sales = [
   'customer',
 ]
 const stock = ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO']
-const finance = ['petty', 'entry', 'paySale', 'payPO', 'cheque', 'journal', 'reviewJournal', 'credit']
+const finance = [
+  'petty',
+  'entry',
+  'paySale',
+  'payPO',
+  'pickupCredit',
+  'cheque',
+  'journal',
+  'reviewJournal',
+  'credit',
+]
 export const grants = {
   Manager: [
     ...new Set([

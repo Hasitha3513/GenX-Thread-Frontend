@@ -1,4 +1,4 @@
-import { isTransferOrder, awaitingTransfer } from './orders.js'
+import { isTransferOrder, awaitingTransfer, pickupBlock, canConvertPickup, terms, addDays } from './orders.js'
 import { saleTerms } from './statements.js'
 import { canReadDoc, canOpen, canVerifyTransfer } from './access'
 import { bill } from './billing.js'
@@ -71,7 +71,28 @@ export function Pick({ products, onPick }) {
     </div>
   )
 }
-function Payment({ account = false, purchase = false }) {
+function CreditInfo({ party, amount }) {
+  const { db } = useApp()
+  const day = dateKey()
+  const policy = terms(db, party, day)
+  return (
+    <div className="hint" role="status">
+      <b>
+        {!policy.enabled
+          ? 'Credit disabled'
+          : policy.overdue
+            ? 'Overdue invoices'
+            : amount > policy.available
+              ? 'Limit exceeded'
+              : 'Due ' + addDays(day, policy.days)}
+      </b>
+      <small>
+        {money(policy.available)} available · {money(amount)} requested
+      </small>
+    </div>
+  )
+}
+function Payment({ account = false, purchase = false, party, amount }) {
   const { db } = useApp()
   const options = purchase ? methods : account ? db.tenders.counter : db.tenders.receipts
   const [selected, set] = useState(options[0])
@@ -85,6 +106,7 @@ function Payment({ account = false, purchase = false }) {
         onChange={(e) => set(e.target.value)}
         options={options}
       />
+      {method === 'On account' && <CreditInfo party={party} amount={amount} />}
       {method === 'Cheque' && (
         <>
           <Field title="Bank" name="bank" required />
@@ -125,6 +147,7 @@ export function CreateDoc({ kind, initial }) {
     sale = kind === 'Sale'
   const make = (p) => ({ id: p.id, qty: 1, price: purchase ? p.cost : p.price })
   const [lines, set] = useState(initial ? [make(initial)] : [])
+  const [party, setParty] = useState(db.customers[0]?.id)
   const invoice = bill(lines, db.taxes, purchase)
   const modify = (id, part) => set(lines.map((l) => (l.id === id ? { ...l, ...part } : l)))
   const action = sale ? 'Create invoice' : purchase ? 'Save purchase order' : 'Generate quotation'
@@ -138,11 +161,12 @@ export function CreateDoc({ kind, initial }) {
         <Field
           title={purchase ? 'Supplier' : 'Customer'}
           name="party"
+          onChange={(e) => setParty(e.target.value)}
           options={(purchase ? db.suppliers : db.customers).map((c) => [c.id, c.name])}
           required
         />
         {sale ? (
-          <Payment account />
+          <Payment account party={party} amount={invoice.grand} />
         ) : purchase ? (
           <Field
             title="Expected delivery"
@@ -284,7 +308,7 @@ function Action({ d, type }) {
               <input type="hidden" name="method" value="Bank transfer" />
             </>
           ) : (
-            <Payment account={conversion} purchase={type === 'payPO'} />
+            <Payment account={conversion} purchase={type === 'payPO'} party={d.party} amount={d.total} />
           )}
           {!conversion && (
             <Field
@@ -299,6 +323,27 @@ function Action({ d, type }) {
           )}
         </>
       )}
+    </Form>
+  )
+}
+function PickupCredit({ d }) {
+  const { db, run, show } = useApp()
+  const balance = openBalance(d)
+  const available = terms(db, d.party, dateKey()).available
+  return (
+    <Form
+      button="Approve credit"
+      disabled={balance > available}
+      submit={({ reason }) =>
+        run({ type: 'pickupCredit', id: d.id, balance, reason }, null, (id) => showDoc(show, id))
+      }
+    >
+      <strong>
+        {d.id} · {d.name}
+      </strong>
+      <CreditInfo party={d.party} amount={balance} />
+      <p>Only the unpaid balance moves to credit. No payment is posted. Confirm collection separately.</p>
+      <Field title="Reason for credit" name="reason" required maxLength={180} />
     </Form>
   )
 }
@@ -374,6 +419,7 @@ export function Document({ id }) {
       </button>
     )
   }
+  const blocked = pickupBlock(db, d, dateKey())
   const cancelled = d.status === 'Cancelled',
     canReturn =
       sale &&
@@ -465,6 +511,21 @@ export function Document({ id }) {
           Credit due {d.dueDate} · Balance {money(openBalance(d))}
         </div>
       )}
+      {d.pickupApproval && staff(user) && (
+        <small>
+          Pickup credit · {money(d.pickupApproval.balance)} approved by {d.pickupApproval.user}
+          {' on '}
+          {d.pickupApproval.day} · {d.pickupApproval.reason}
+        </small>
+      )}
+      {blocked && staff(user) && (
+        <div className="hint" role="status">
+          <b>Pickup on hold · {money(openBalance(d))}</b>
+          <small>
+            {payable(db, d) < openBalance(d) ? 'Resolve the pending cheque before pickup.' : blocked}
+          </small>
+        </div>
+      )}
       {d.bankReference && (
         <p>
           Transfer reference · {d.bankReference} ·{' '}
@@ -538,7 +599,13 @@ export function Document({ id }) {
             {staff(user)
               ? d.route !== 'On road' && action('void', 'Cancel order')
               : d.status === 'Placed' && action('cancelOrder', 'Cancel order')}
-            {!(d.delivery === 'Delivery' && d.status === 'Ready') &&
+            {permit(user, 'pickupCredit') && canConvertPickup(db, d) && payable(db, d) === openBalance(d) && (
+              <button className="btn" onClick={() => show('Move balance to credit', <PickupCredit d={d} />)}>
+                Approve pickup credit
+              </button>
+            )}
+            {!blocked &&
+              !(d.delivery === 'Delivery' && d.status === 'Ready') &&
               action('fulfil', 'Mark ' + stages[stages.indexOf(d.status) + 1].toLowerCase())}
           </>
         )}

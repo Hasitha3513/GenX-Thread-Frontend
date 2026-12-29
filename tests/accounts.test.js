@@ -184,9 +184,12 @@ test('points debit immediately, earn at settlement and unwind on cancellation an
   assert.equal(member().balance, before)
   activate(post, 'VAT', 18)
   const sale = checkout({ redeem: 101, lines: [{ id: p.id, price: p.price, qty: 2 }] })
-  for (let i = 0; i < 3; i++) post('fulfil', { id: sale })
+  for (let i = 0; i < 2; i++) post('fulfil', { id: sale })
+  assert.throws(() => post('fulfil', { id: sale }), /before pickup/)
   assert.equal(member().balance, before - 101)
   post('paySale', { id: sale, amount: doc(sale).total, method: 'Cash' }, 'accounts')
+  assert.equal(member().balance, before - 101)
+  post('fulfil', { id: sale })
   assert.equal(member().balance, before - 101 + doc(sale).earned)
   const total = doc(sale).total
   assert.ok(doc(sale).earned > 0)
@@ -275,4 +278,73 @@ test('delivery by bank transfer requires cleared bank receipts and never tells t
     ['Bank transfer', 'Bank transfer'],
   )
   assert.equal(doc(id).paid, total)
+})
+
+test('pickup credit records the exception, rechecks terms, and never posts a receipt', () => {
+  const { checkout, doc, db, post } = setup()
+  const id = checkout()
+  const approval = { id, balance: 128000, reason: 'Fleet terms agreed' }
+  assert.throws(() => post('pickupCredit', approval), /ready/)
+  post('fulfil', { id })
+  post('fulfil', { id })
+  post('paySale', { id, amount: 10000, method: 'Cash' })
+  const receipts = db().cash.length
+  assert.throws(() => post('pickupCredit', approval, 'sales'), /permitted/)
+  assert.throws(() => post('pickupCredit', { ...approval, reason: ' ' }), /required/)
+  assert.throws(() => post('pickupCredit', { ...approval, balance: 138000 }), /changed/)
+  post('credit', { id: 'customer', limit: 127999, enabled: true, days: 10 })
+  assert.throws(() => post('pickupCredit', approval), /limit/)
+  post('credit', { id: 'customer', limit: 128000, enabled: true, days: 10 })
+  post('pickupCredit', approval, 'accounts')
+  assert.equal(doc(id).pickupApproval.user, 'accounts')
+  assert.equal(doc(id).originalMethod, 'Pay on pickup')
+  assert.equal(doc(id).dueDate, dateKey(10))
+  assert.equal(terms(db(), 'customer', dateKey()).available, 0)
+  assert.throws(() => post('pickupCredit', approval))
+  assert.throws(() => post('fulfil', { id }, 'sales', dateKey(11)), /overdue/)
+  post('fulfil', { id }, 'sales')
+  assert.equal(doc(id).status, 'Completed')
+  assert.equal(openBalance(doc(id)), 128000)
+  assert.equal(db().cash.length, receipts)
+})
+
+test('pending cheques cannot release cash pickups or be converted to credit', () => {
+  const { checkout, doc, db, post } = setup()
+  const id = checkout()
+  post('fulfil', { id })
+  post('fulfil', { id })
+  post('paySale', {
+    id,
+    amount: doc(id).total,
+    method: 'Cheque',
+    bank: 'Demo',
+    chequeNo: '9999',
+    due: dateKey(),
+  })
+  const cheque = db().cheques[0].id
+  assert.throws(() => post('pickupCredit', { id, reason: 'test', balance: doc(id).total }), /cheque/)
+  post('cheque', { id: cheque, status: 'Deposited' })
+  assert.throws(() => post('fulfil', { id }), /pickup/)
+  post('cheque', { id: cheque, status: 'Cleared' })
+  post('fulfil', { id })
+  assert.equal(openBalance(doc(id)), 0)
+})
+
+test('legacy tender switches cannot bypass shared limits for sales, checkout or quote conversion', () => {
+  const { checkout, p, db, post, doc } = setup()
+  post('tenderSettings', { ...db().tenders, checkCounterCredit: false })
+  post('credit', { id: 'customer', limit: 100000, days: 10, enabled: true })
+  const line = { id: p.id, qty: 1, price: 85000 }
+  const invoice = post('Sale', { party: 'customer', lines: [line], method: 'On account' })
+  const balance = { party: 'customer', lines: [{ ...line, price: 20000 }] }
+  const id = post('Quote', { ...balance, expiry: dateKey(40) })
+  assert.throws(() => post('convert', { id, method: 'On account' }), /limit/)
+  assert.throws(() => post('Sale', { ...balance, method: 'On account' }), /limit/)
+  assert.throws(() => checkout({ method: 'Credit' }), /limit/)
+  assert.equal(doc(id).status, 'Open')
+  post('paySale', { id: invoice, amount: 5000, method: 'Cash' })
+  assert.throws(() => post('convert', { id, method: 'On account' }, 'sales', dateKey(11)), /Credit/)
+  const converted = post('convert', { id, method: 'On account' }, 'sales')
+  assert.equal(doc(converted).dueDate, dateKey(10))
+  assert.equal(terms(db(), 'customer', dateKey()).available, 0)
 })

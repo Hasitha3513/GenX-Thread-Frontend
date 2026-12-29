@@ -15,8 +15,9 @@ import {
   configureTenders,
   track,
   paymentChoices,
-  terms,
-  addDays,
+  pickupBlock,
+  canConvertPickup,
+  creditDue,
   collectAtDoor,
 } from './orders.js'
 import { pettyAction } from './petty.js'
@@ -302,14 +303,7 @@ function post(db, u, a, day) {
       source: src.source || '',
     }
     if (online) {
-      if (method === 'Credit') {
-        const policy = terms(db, user, day)
-        check(
-          amount <= policy.available,
-          'Credit unavailable or limit exceeded. Select another payment method.',
-        )
-        doc.dueDate = addDays(day, policy.days)
-      }
+      if (method === 'Credit') doc.dueDate = creditDue(db, user, amount, day)
       if (method === 'Transfer pending') doc.bankReference = required(src.bankReference)
       track(doc, day)
     }
@@ -323,11 +317,7 @@ function post(db, u, a, day) {
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       if (!online) {
         check(db.tenders.counter.includes(method), 'Invalid sale method.')
-        if (method === 'On account' && db.tenders.checkCounterCredit) {
-          const policy = terms(db, party.id, day)
-          check(amount <= policy.available, 'Credit unavailable or limit exceeded.')
-          doc.dueDate = addDays(day, policy.days)
-        }
+        if (method === 'On account') doc.dueDate = creditDue(db, party.id, amount, day)
       }
       issueUnits(db, doc, a.op === 'POS sale' ? a.lines : [])
       if (method === 'Cheque') addCheque(doc, amount, src)
@@ -788,13 +778,22 @@ function post(db, u, a, day) {
       d.invoice = inv.id
       ref = inv.id
       event = 'Quotation invoiced'
+    } else if (type === 'pickupCredit') {
+      check(canConvertPickup(db, d), 'Choose an unpaid cash pickup that is ready for collection.')
+      check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')
+      const balance = openBalance(d)
+      check(Number(a.balance) === balance, 'Balance changed. Review the pickup again.')
+      d.dueDate = creditDue(db, d.party, balance, day)
+      d.pickupApproval = { user, day, balance, reason: required(a.reason), dueDate: d.dueDate }
+      event = 'Pickup balance approved for credit'
     } else if (type === 'fulfil') {
       check(sale && stages.includes(d.status) && d.status !== 'Completed', 'Order cannot advance.')
       check(
         d.delivery !== 'Delivery' || d.status !== 'Ready',
         'Use Area deliveries for dispatch and handover.',
       )
-      check(d.status !== 'Ready' || !awaitingTransfer(d), 'Verify the transfer before pickup.')
+      const blocked = pickupBlock(db, d, day)
+      check(!blocked, blocked)
       d.status = stages[stages.indexOf(d.status) + 1]
       if (d.status === 'Completed') d.completed = day
       event = 'Order ' + d.status.toLowerCase()
@@ -946,6 +945,7 @@ export function seed() {
       address: ['Colombo', 'Kandy', 'Galle', 'Anuradhapura', 'Kelaniya', 'Negombo'][i],
     }))
   const db = {
+    credit: ['customer', 'CUS-103'].map((id) => ({ id, limit: 500000, days: 30, enabled: true })),
     revision: 0,
     sequence: 1000,
     docs: [],

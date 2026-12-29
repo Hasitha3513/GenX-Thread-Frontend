@@ -23,6 +23,31 @@ export const isTransferOrder = (d) =>
 export const awaitingTransfer = (d) => isTransferOrder(d) && d.status !== 'Cancelled' && d.total > d.paid
 export const collectAtDoor = (d) =>
   d.dueDate || isTransferOrder(d) || d.status === 'Cancelled' ? 0 : Math.max(0, d.total - d.paid)
+// A pending cheque reserves capacity for receipts but is not a cleared payment.
+export function pickupBlock(db, d, day) {
+  if (d.delivery !== 'Pickup' || d.status !== 'Ready' || d.total <= d.paid) return ''
+  if (awaitingTransfer(d)) return 'Verify the transfer before pickup.'
+  if (!d.dueDate) return 'Collect the outstanding balance or approve credit before pickup.'
+  const policy = terms(db, d.party, day)
+  if (!policy.enabled || policy.overdue || policy.used > policy.limit)
+    return 'Credit is disabled, overdue or over limit. Collect payment or review credit terms.'
+  return ''
+}
+export const canConvertPickup = (db, d) =>
+  d.type === 'Sale' &&
+  d.delivery === 'Pickup' &&
+  d.status === 'Ready' &&
+  (d.originalMethod || d.method) === 'Pay on pickup' &&
+  !d.dueDate &&
+  d.total > d.paid &&
+  !isTransferOrder(d) &&
+  db.tenders.counter.includes('On account')
+export function creditDue(db, party, amount, day) {
+  const policy = terms(db, party, day)
+  if (amount > policy.available)
+    throw Error('Credit unavailable or limit exceeded. Select another payment method.')
+  return addDays(day, policy.days)
+}
 export const tenderLabels = {
   online: [
     ['Pay on pickup', 'Cash at pickup'],
@@ -46,7 +71,7 @@ export const tenderLabels = {
   ],
 }
 export function configureTenders(a) {
-  const policy = { checkCounterCredit: a.checkCounterCredit === true }
+  const policy = {}
   for (const [kind, list] of Object.entries(tenderLabels)) {
     policy[kind] = list.map(([key]) => key).filter((key) => a[kind]?.includes(key))
   }
@@ -60,10 +85,7 @@ export function configureTenders(a) {
   return policy
 }
 export const tenderDefaults = () =>
-  Object.fromEntries([
-    ...Object.entries(tenderLabels).map(([k, list]) => [k, list.map(([key]) => key)]),
-    ['checkCounterCredit', false],
-  ])
+  Object.fromEntries(Object.entries(tenderLabels).map(([k, list]) => [k, list.map(([key]) => key)]))
 export const paymentChoices = (delivery, policy) =>
   [
     delivery === 'Delivery' ? ['Pay on delivery', 'Cash on delivery'] : ['Pay on pickup', 'Cash at pickup'],
