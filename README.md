@@ -24,7 +24,7 @@ The role shortcuts open the same demo workspaces. A browser tab remembers its se
 
 Use fictitious staff data only. Payroll, HR files, exported tables and browser backups may include compensation and contact details. Demo roles operate within one browser profile. Anyone with access to the browser data or manager demo can read it. No server enforces these roles, transfers money, files returns or synchronises separate devices.
 
-1. Sign in as `admin` and open HR & payroll at `/erp/#payroll`. In an empty team use Create sample team for monthly, daily and hourly staff. Otherwise use Employees to enter profiles and effective terms. Bank details accept only a label and the last four digits.
+1. Sign in as `admin` and open HR & payroll at `/erp/#payroll`. An empty head office demo opens with eight fictional staff plus shifts, attendance, example earnings and training tasks. An existing team keeps its records and has an optional Add sample staff action. Branches with no staff can use Create sample team. Demo setup never issues payments or grants access. Use Employees to enter profiles and effective terms. Bank details accept only a label and the last four digits.
 2. As `hr`, plan a roster, mark attendance once per person per day and check Roster exceptions. A shift ending earlier on the clock rolls into the next day. Approved leave posts to attendance. Only a different manager can approve a request. Initiate staff leave as HR or the employee. Leave limits count calendar days, including the first and last date.
 3. Check Pay items for bonuses, arrears and deductions. Check whether each additional earning belongs in each contribution base. The sample bases include basic earnings, fixed allowance and commission. Overtime is separate. APIT requires a reviewed manual amount. Check the current Department of Labour, ETF Board and IRD guidance linked in Settings before assessing any sample figures.
 4. Review partial months in Settings. Manual mode assumes full monthly pay and allowance before adjustments. Calendar days mode prorates monthly basic and fixed allowance by employment days in the month. Unpaid time uses the configured divisor. Missing shifts generate review flags and do not directly reduce pay.
@@ -32,6 +32,17 @@ Use fictitious staff data only. Payroll, HR files, exported tables and browser b
 6. In HR files, the manager can enable self service. Sign in with the assigned `staff-` username and `Demo123` in another tab of the same browser profile. Verify the employee's own paid slips, shifts, attendance and leave. Close assigned asset and offboarding tasks, settle advances and resolve outstanding leave before recording an exit. Exit deactivates the linked portal.
 
 Run `npm run check` and `npm run test:browser` for calculation, permission, integration and desktop/mobile journeys. Production use requires authenticated backend access, validated labour and tax policies, secure personal data handling, reconciled payments and audit controls.
+
+### HR-linked staff accounts
+
+Open Settings → Users & access at `/erp/#settings/access` as the manager. Demo shortcuts remain available. Only fictional data belongs in this browser simulation.
+
+1. In HR directory, select Grant access on an eligible employee. Use a unique short username. For example, entering `maya` creates `staff-maya` with the shared demo password `Demo123`. Existing accounts created with a free-text name need Link HR record before they can sign in. Confirm the identity yourself. No name matching or automatic reassignment occurs.
+2. Choose Sales, Inventory, Accounts or HR. Each employee can have one named ERP account and a separate employee portal login. Use HR files for the portal. Role determines screen access. Changing roles starts in view-only mode. Select Read and write to adjust individual allowed actions. Linked actions can depend on other permitted operations.
+3. Set optional department and site locks, validity dates, weekdays and Colombo shift hours. Both dates are inclusive. End times are exclusive. Overnight hours follow the starting weekday. Preview access at a chosen date and time before saving. Changes require a reason and appear under History.
+4. Sign in using another tab in the same browser profile and branch. The application rechecks active employment, current terms, the account rules and the selected branch. Updating access ends the previous session. Employee exit disables both linked logins. Use Edit ABAC to adjust the policy or disable a named account.
+
+All access checks and the clock run in the browser. Demo credentials are public. Real deployments need server-side identity, authorisation, trusted time and independent audit records.
 
 ### Local sync
 
@@ -231,7 +242,7 @@ To review artwork, open `/?previewSeason=christmas`, replacing the last value wi
 
 ### Operations expansion · frontend only
 
-**Workspace controls (G06–10)** provides a till retry and conflict simulation, branch-local employee logins (Demo123), a before/after history for the last 100 actions, three branch recovery snapshots with isolated restore checks, and simulated card settlement and refund reconciliation. Use fictional records only. Browser storage has a finite quota. Sessions, permissions, event history, snapshots, and duplicate prevention are demonstrations, with no server enforcement or device synchronization. No external payments or messages are sent.
+**Workspace controls (G06–10)** provides a till retry and conflict simulation, a shortcut to Settings → Users & access, a before/after history for the last 100 actions, three branch recovery snapshots with isolated restore checks, and simulated card settlement and refund reconciliation. Use fictional records only. Browser storage has a finite quota. Sessions, permissions, event history, snapshots, and duplicate prevention are demonstrations, with no server enforcement or device synchronization. No external payments or messages are sent.
 
 **Supply desk (G11–15)** compares bids, creates purchase drafts, checks partial receipts against supplier bills and allocates prepaid container costs by weight or value. Assign warehouse bins by lot. Managers dispatch and receive branch transfers from Colombo. Short quantities stay in transit.
 

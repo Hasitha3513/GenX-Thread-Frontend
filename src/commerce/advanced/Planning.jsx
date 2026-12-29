@@ -95,7 +95,7 @@ function Reports() {
   const { db, user } = useApp(),
     manager = user.role === 'Manager',
     staff = records(db, 'staff'),
-    available = staff.filter((x) => x.active && x.role === 'Accounts'),
+    available = staff.filter((x) => entitled(db, { recipient: x.id, branch: db.branchId || 'HQ' })),
     name = (id) => staff.find((x) => x.id === id)?.login || id
   return (
     <>
@@ -115,7 +115,7 @@ function Reports() {
             />
             <Act op="Run due reports" />
           </div>
-          {!available.length && <p>Add an Accounts login under Workspace controls to schedule a report.</p>}
+          {!available.length && <p>An eligible Accounts login is required. See Settings → Users & access.</p>}
           <Table
             headers="ID|Report|Recipient|Frequency|Next run"
             rows={records(db, 'schedule').map((x) => [

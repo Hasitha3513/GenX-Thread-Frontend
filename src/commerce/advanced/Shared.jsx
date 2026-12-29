@@ -68,48 +68,13 @@ function Race() {
     </>
   )
 }
-const role = ['role', 'Role', ['Accounts', 'Inventory', 'Sales', 'HR']],
-  mode = ['mode', 'Permissions', ['View only', 'Read and write']]
 function Staff() {
-  const { db } = useApp()
   return (
-    <>
-      <Actions>
-        <Entry
-          op="Add employee login"
-          fields={[txt('name', 'Employee'), txt('login', 'Username suffix · staff- is added'), role, mode]}
-        />
-      </Actions>
-      <Table
-        headers="ID|Name|Username|Branch|Role|Access|Status"
-        rows={records(db, 'staff').map((x) => [
-          x.id,
-          x.name,
-          x.login,
-          x.branch,
-          x.role,
-          x.readOnly ? 'View only' : 'Read and write',
-          x.active ? 'Active' : 'Disabled',
-        ])}
-        actions={([id, , , , r, m, s]) =>
-          r === 'Employee' ? (
-            <small>Manage in HR files</small>
-          ) : (
-            <Act
-              op="Change employee access"
-              params={{ id }}
-              fields={[
-                [...role, r],
-                [...mode, m],
-                ['state', 'Status', ['Active', 'Disabled'], s],
-              ]}
-            >
-              Edit
-            </Act>
-          )
-        }
-      />
-    </>
+    <div>
+      <a className="btn gold" href="#settings/access">
+        Manage users & access
+      </a>
+    </div>
   )
 }
 function Audit() {
@@ -235,12 +200,7 @@ export function Shared() {
           Race,
           [],
         ],
-        [
-          'Staff access',
-          'Use the branch login name and Demo123. Assign the least access needed for the task.',
-          Staff,
-          [],
-        ],
+        ['Staff access', 'Manage HR-linked accounts, roles and access conditions under Settings.', Staff, []],
         [
           'Change history',
           'Compare the last 100 actions. Browser records are editable outside this app.',

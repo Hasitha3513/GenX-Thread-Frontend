@@ -393,7 +393,10 @@ function Lookup() {
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
   const modules = sections
     .flatMap(([, links]) => links)
-    .concat([['settings/seasons', 'Seasonal animations', Settings]])
+    .concat([
+      ['settings/seasons', 'Seasonal animations', Settings],
+      ['settings/access', 'Users & access', Users],
+    ])
     .filter(([key, title]) => canOpen(user.role, key, db) && match(title))
     .slice(0, 6)
   const products = (canOpen(user.role, 'inventory') ? db.products : [])
@@ -467,7 +470,7 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
+function MainView({ page, selected, notices, period, setPeriod, seasonal, access }) {
   const { db } = useApp()
   switch (page) {
     case 'serials':
@@ -573,7 +576,7 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
     case 'planning':
       return <Planning key={page} />
     case 'settings':
-      return <Preferences seasonal={seasonal} />
+      return <Preferences seasonal={seasonal} access={access} />
     case 'notifications':
       return <Notifications {...notices} />
     case 'history':
@@ -602,13 +605,14 @@ function BackOffice() {
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
-  const seasonal = hash === 'settings/seasons'
+  const seasonal = hash === 'settings/seasons',
+    access = hash === 'settings/access'
   const route =
     user.role === 'HR'
       ? 'payroll'
       : hash === 'planning/payroll'
         ? 'planning'
-        : seasonal
+        : seasonal || access
           ? 'settings'
           : hash.startsWith('ledgers/')
             ? 'ledgers'
@@ -850,6 +854,7 @@ function BackOffice() {
                 <strong>{user.name}</strong>
                 <small>
                   {db.branchName || 'Colombo'} · {user.role}
+                  {user.readOnly ? ' · View only' : ''}
                 </small>
               </div>
             </div>
@@ -863,6 +868,7 @@ function BackOffice() {
             key={page}
             page={page}
             seasonal={seasonal}
+            access={access}
             selected={selected}
             period={period}
             setPeriod={setPeriod}

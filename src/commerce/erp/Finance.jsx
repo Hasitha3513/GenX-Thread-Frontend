@@ -1,3 +1,4 @@
+import { UserAccess } from './UserAccess'
 import { SeasonalSettings, SettingsTabs } from './SeasonalSettings'
 import { TenderSettings } from './TenderSettings'
 import { PettySettings } from './PettyCash'
@@ -274,13 +275,29 @@ export function Reports() {
     </Page>
   )
 }
-export function Settings({ seasonal = false }) {
+export function Settings({ seasonal = false, access = false }) {
   const { db, run } = useApp()
   const cfg = db.settings
   if (seasonal) return <SeasonalSettings />
+  if (access)
+    return (
+      <Page title="Settings" note="Users and access rules for this branch.">
+        <SettingsTabs access />
+        <UserAccess />
+      </Page>
+    )
   return (
     <Page title="Settings" note="Changes apply to this browser’s demo workspace.">
       <SettingsTabs />
+      <div className="panel between wrap">
+        <div>
+          <h3>Users & access</h3>
+          <p>Link ERP logins to HR employees and manage individual ABAC rules.</p>
+        </div>
+        <a className="btn" href="#settings/access">
+          Manage access
+        </a>
+      </div>
       <div className="panel between wrap">
         <div>
           <h3>Tyre categories</h3>

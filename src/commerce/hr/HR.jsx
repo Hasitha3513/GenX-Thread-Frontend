@@ -269,7 +269,16 @@ export function PeopleDesk() {
     <Desk
       title="HR & payroll"
       note="Employees, labour and salary management · Frontend demo"
-      actions={<Month m={m} set={set} />}
+      actions={
+        <>
+          {user.role === 'Manager' && (
+            <a href="#settings/access" className="btn">
+              ERP access
+            </a>
+          )}
+          <Month m={m} set={set} />
+        </>
+      }
       tabs={Object.keys(modules)}
       active={active}
       onTab={choose}

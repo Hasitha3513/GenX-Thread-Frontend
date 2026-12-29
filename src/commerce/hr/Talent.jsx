@@ -121,7 +121,12 @@ export function Records() {
       />
       {admin && (
         <section className="panel stack">
-          <h3>Employee portal & exit controls</h3>
+          <div className="between wrap">
+            <h3>Employee portal & exit controls</h3>
+            <a className="btn" href="#settings/access">
+              Manage ERP access
+            </a>
+          </div>
           <small>
             Use the assigned username and Demo123 in a separate browser tab. Only sample identities and
             payroll data belong here.

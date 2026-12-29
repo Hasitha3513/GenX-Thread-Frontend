@@ -217,7 +217,11 @@ function Root() {
   if (route === 'login') return <Login />
   if ((route === 'account' || route === 'erp') && !u) {
     location.replace(
-      route === 'erp' && location.hash === '#settings/seasons' ? '/login/?next=seasons' : '/login/',
+      route === 'erp' && location.hash === '#settings/access'
+        ? '/login/?next=access'
+        : route === 'erp' && location.hash === '#settings/seasons'
+          ? '/login/?next=seasons'
+          : '/login/',
     )
     return null
   }
