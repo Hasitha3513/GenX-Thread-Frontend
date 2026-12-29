@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from 'react'
 import { t } from './commerce/suite/locale.js'
 export const words = {
+  'All vehicles': ['සියලු වාහන', 'அனைத்து வாகனங்கள்'],
+  'By enquiry': ['මිල විමසන්න', 'விலை கேட்க'],
+  Front: ['ඉදිරිපස', 'முன்புறம்'],
+  Rear: ['පසුපස', 'பின்புறம்'],
+  'View Details': ['විස්තර බලන්න', 'விவரங்கள்'],
+  'Can’t find your size?': ['අවශ්‍ය ප්‍රමාණය නැද්ද?', 'உங்கள் அளவு கிடைக்கவில்லையா?'],
+  'Confirm fitment and availability with HMTP before ordering.': [
+    'ඇණවුමට පෙර වාහනයට ගැළපෙන බව සහ තොග තිබේදැයි HMTP වෙතින් තහවුරු කරගන්න.',
+    'ஆர்டர் செய்வதற்கு முன் பொருத்தத்தையும் கையிருப்பையும் HMTP உடன் உறுதி செய்யுங்கள்.',
+  ],
   'Heavy Machinery': ['බර යන්ත්‍ර', 'கனரக இயந்திரங்கள்'],
   'Light Vehicles': ['සැහැල්ලු වාහන', 'இலகு வாகனங்கள்'],
   'Two Wheelers': ['රෝද දෙකේ වාහන', 'இரு சக்கர வாகனங்கள்'],

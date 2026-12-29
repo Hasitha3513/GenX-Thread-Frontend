@@ -140,7 +140,7 @@ export function App({ path }) {
                 <Hero open={open} shop={shop} />
                 <World shop={shop} open={open} suspended={!!dialog} />
                 <Finder shop={shop} open={open} />
-                <Machinery shop={shop} open={open} />
+                <Machinery shop={shop} />
                 <Brands shop={shop} />
               </>
             )}

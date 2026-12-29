@@ -1,6 +1,6 @@
 import { machines } from './catalogue.js'
 
-// The illustrated vehicles extend the category picker, not the published tyre listings.
+// Preserve the machine indexes used by the original catalogue and film sequence.
 // Each row of vehicles.webp follows the corresponding group's order below.
 export const vehicleGroups = [
   { id: 'heavy', label: 'Heavy Machinery', short: 'Heavy', items: machines },
@@ -48,11 +48,10 @@ export const enquiryTypes = [
 ]
 
 // Read only the active branch on click. The public homepage never seeds ERP demo records.
-export function vehicleDestination(category, root, branchId) {
-  if (machines.includes(category)) return { catalogue: category }
+export function branchStoreLink(category, root, branchId) {
   const db = branchId && branchId !== 'HQ' ? root?.branches?.find((b) => b.branchId === branchId) : root
   if (db?.products?.some((p) => p.active && p.category === category)) {
-    return { store: '/store/?category=' + encodeURIComponent(category) }
+    return '/store/?category=' + encodeURIComponent(category)
   }
-  return { request: category }
+  return ''
 }

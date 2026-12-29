@@ -1,3 +1,4 @@
+import { vehicleTypes } from '../src/vehicleGroups.js'
 import {
   directory,
   models,
@@ -7,7 +8,7 @@ import {
   variantPath,
   imageText,
 } from '../src/routes.js'
-import { brands, machines, variantList, sizes, storeNumber, unknown } from '../src/catalogue.js'
+import { catalogueBrands, variantList, sizes, storeNumber, unknown } from '../src/catalogue.js'
 
 export const origin = 'https://heavy-machinery-tyre.black-grass-2345.chatgpt.site'
 const shop = 'Heavy Machinery Tyre Point'
@@ -53,7 +54,7 @@ function info(p) {
       p.category.toLowerCase() +
       '. Send the sidewall marking to HMTP in Colombo to confirm size, availability and price.'
     )
-  if (p.construction === unknown)
+  if (!p.reference && p.construction === unknown)
     return (
       name +
       ' for ' +
@@ -82,7 +83,7 @@ function productData(p) {
     category: p.category,
   }
   const attributes = (t) => ({
-    ...(t.size !== unknown && t.construction !== unknown ? { size: t.size } : {}),
+    ...(t.size !== unknown && (t.reference || t.construction !== unknown) ? { size: t.size } : {}),
     additionalProperty: Object.entries({
       'Ply rating': t.rating,
       Construction: t.construction,
@@ -127,15 +128,15 @@ export function metadata(path) {
   if (path === directory)
     return {
       url,
-      title: 'Tyre Catalogue by Brand, Size & Machine | HMTP Sri Lanka',
+      title: 'Tyre Catalogue by Brand, Size & Vehicle | HMTP Sri Lanka',
       description:
         'Compare ' +
         models.length +
         ' tyre models from ' +
-        brands.length +
+        catalogueBrands.length +
         ' brands for ' +
-        machines.length +
-        ' machine types. Filter by size, tread and construction, then request a quote from HMTP in Colombo.',
+        vehicleTypes.length +
+        ' vehicle types. Filter by size, tread and construction, then request a quote from HMTP in Colombo.',
       image: origin + '/films/work-1.webp',
       alt: 'Wheel loader tyres at work',
       type: 'website',
@@ -162,7 +163,7 @@ export function metadata(path) {
     url,
     title: 'OTR & Industrial Tyres in Sri Lanka | Heavy Machinery Tyre Point',
     description:
-      'Find loader, forklift, tractor and truck tyres by size, machine or brand. Compare specifications and request a quote from Heavy Machinery Tyre Point in Colombo.',
+      'Find tyres for cars, motorcycles, three wheelers, trucks and machinery by size or brand. Compare specifications and request a quote from Heavy Machinery Tyre Point in Colombo.',
     image: origin + '/films/work-0.webp',
     alt: 'Heavy machinery tyre in motion',
     type: 'website',

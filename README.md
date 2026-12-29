@@ -111,9 +111,13 @@ The transaction rules and fixtures live in `src/commerce/domain.js`, with report
 
 ## Catalogue and contact data
 
+The public Tyre Finder covers 32 vehicle types. The 20 additional categories have 42 reference models and 119 selected variants in `src/vehicleTyres.js`. Each record links to the manufacturer's or supplier's product page. The corresponding WebP images in `public/products/reference/` are product photos from those sources. Model families are browsing examples. Check the exact vehicle, axle, sidewall, load and speed specification with HMTP before placing an order.
+
+Reference tyres can be compared and quoted. They carry no price, quantity or stock promise and never create ERP seed inventory. If the current branch publishes its own product for one of these categories, a filtered catalogue view includes a link to shop that category. The ERP continues to use its previous product IDs, orders and opening balances.
+
 The 37 entries in `src/listings.js` use the five product directories on https://hmtp.lk/ and their linked detail pages. Rows contain the product image key, model name, index into the machine list, source page and the size records. Preserve the model key, size and ply to keep links stable. The HMTP product photos and marks are under `public/products` and `public/brands`. The shop logo is the supplied WebP. Business details come from HMTP's home and about pages.
 
-The catalogue contains 125 distinct model, size and rating combinations plus one enquiry-only model. Repeated identical records were collapsed. The Annaite 302 entry uses its matching title link. The GRI Grip EX R410 listing has no linked specifications. Ascenso SSB330 shows an unusual size on HMTP's detail page, so the site asks for confirmation. Ask the supplier to verify product marks, matching rim, ply and fitment. Machine groupings are browsing aids. Construction and rim fields are interpreted from the listed markings.
+The original HMTP listings contain 125 distinct model, size and rating combinations plus one enquiry-only model. Repeated identical records were collapsed. The Annaite 302 entry uses its matching title link. The GRI Grip EX R410 listing has no linked specifications. Ascenso SSB330 shows an unusual size on HMTP's detail page, so the site asks for confirmation. Ask the supplier to verify product marks, matching rim, ply and fitment. Machine groupings are browsing aids. Construction and rim fields are interpreted from the listed markings.
 
 The animated catalogue uses the shop’s enquiry process. The separate demonstration checkout uses sample stock and prices. HMTP's WhatsApp number is in `src/catalogue.js`. The buyer chooses to open WhatsApp and confirms sending there. Product selections and comparisons are stored locally in the visitor's browser. Extra notes live only in the open draft.
 

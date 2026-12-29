@@ -1,3 +1,4 @@
+import vehicleTyres from './vehicleTyres.js'
 import listings from './listings.js'
 // Category assignments help people browse. Fitment must be verified separately.
 export const machines = [
@@ -74,17 +75,66 @@ export const inventory = listings.flatMap(([key, name, machine, link, rows]) => 
     }
   })
 })
+// Keep catalogue-only references out of ERP seed stock, prices and financial reports.
+export const references = vehicleTyres.flatMap((pattern) =>
+  pattern.sizes.map((entry) => {
+    const { size, position, etrto, ply = pattern.ply } = typeof entry === 'string' ? { size: entry } : entry
+    const rating = ply ? ply + ' PR' : unknown
+    // Bicycle wheel names are not rim diameters. Preserve their exact ETRTO markings.
+    const rim = etrto ? '' : size.match(/[RD-](\d+(?:\.\d+)?)C?$/)?.[1] || ''
+    return {
+      id: 'ref-' + pattern.key + '-' + size.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name: pattern.name,
+      category: pattern.category,
+      brand: pattern.brand,
+      source: pattern.source,
+      picture: '/products/reference/' + pattern.key + '.webp',
+      description: pattern.description,
+      reference: true,
+      size,
+      rating,
+      option: position ? size + ' · ' + position : size,
+      rim,
+      code: '',
+      construction: pattern.construction || unknown,
+      details: {
+        ...(position ? { 'Wheel position': position } : {}),
+        ...(etrto ? { ETRTO: etrto } : {}),
+        ...(pattern.tube ? { 'Tube type': pattern.tube } : {}),
+      },
+    }
+  }),
+)
+export const catalogue = [...inventory, ...references]
+export const catalogueBrands = [...new Set(catalogue.map((t) => t.brand))].sort((a, b) => a.localeCompare(b))
+export const byVehicle = (filters, category) => {
+  const next = { ...filters, category }
+  if (!category) return next
+  for (const key of ['size', 'brand', 'code', 'construction', 'q']) {
+    if (next[key] && !filterMatches({ category, [key]: next[key] }).length) delete next[key]
+  }
+  return filterMatches(next).length ? next : { category }
+}
+export function finderOptions(filters) {
+  const available = (key) => filterMatches({ ...filters, [key]: '' })
+  const offered = new Set(available('brand').map((p) => p.brand))
+  return {
+    sizes: sizes(available('size')),
+    brands: catalogueBrands.filter((brand) => offered.has(brand)),
+  }
+}
 export const itemLabel = (p) => p.brand + ' ' + p.name + ' · ' + p.option
-export const product = (id) => inventory.find((t) => t.id === id)
+export const product = (id) => catalogue.find((t) => t.id === id)
 export const samePattern = (p, t) => p.brand === t.brand && p.name === t.name
-export const variantList = (p) => inventory.filter((t) => samePattern(p, t))
+export const variantList = (p) => catalogue.filter((t) => samePattern(p, t))
 export const sizes = (list) =>
   [...new Set(list.map((p) => p.size).filter((size) => size !== unknown))].sort(
-    (a, b) => parseFloat(a) - parseFloat(b) || a.localeCompare(b),
+    (a, b) =>
+      parseFloat(a.replace(/^[A-Z]+/, '')) - parseFloat(b.replace(/^[A-Z]+/, '')) || a.localeCompare(b),
   )
 export const codes = [...new Set(inventory.flatMap((t) => t.code.split(' / ')).filter(Boolean))].sort()
 export const clean = (str) => str.toLowerCase().replace(/[^a-z0-9]/g, '')
-export function filterMatches(filters, list = inventory) {
+export function filterMatches(filters, list = catalogue) {
   return list.filter((p) =>
     Object.entries(filters).every(([k, v]) => {
       if (!v) return true
@@ -127,10 +177,10 @@ export function groupPatterns(list) {
 }
 export function specifications(p) {
   return {
-    'Machine type': p.category,
+    'Vehicle type': p.category,
     'Tyre size': p.size,
     Construction: p.construction,
-    'Rim diameter': p.rim ? p.rim + ' in' : unknown,
+    ...(!p.details.ETRTO ? { 'Rim diameter': p.rim ? p.rim + ' in' : unknown } : {}),
     ...(p.code ? { 'Tread code': p.code } : {}),
     'Ply rating': p.rating,
     ...p.details,
@@ -150,6 +200,7 @@ export function quoteText(items, notes = '') {
         (p.details['Listed pattern'] || p.name) +
         ' · ' +
         (p.size === unknown ? 'please confirm size' : p.size) +
+        (p.details['Wheel position'] ? ' · ' + p.details['Wheel position'] : '') +
         (p.rating === unknown ? '' : ' · ' + p.rating) +
         ' (' +
         p.category +

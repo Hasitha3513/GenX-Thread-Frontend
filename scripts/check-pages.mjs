@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { origin } from './metadata.mjs'
 import { directory, routes, models, modelName, modelPath, variantPath, modelForPath } from '../src/routes.js'
-import { variantList, unknown, inventory } from '../src/catalogue.js'
+import { variantList, unknown, catalogue, groupPatterns } from '../src/catalogue.js'
 
 const pages = new Map(routes.map((path) => [path, readFileSync('dist' + path + 'index.html', 'utf8')]))
 const graph = (page) =>
   JSON.parse(page.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1])['@graph']
 const hrefs = (html) => [...html.matchAll(/<a [^>]*?href="([^"]+)"/g)].map((m) => m[1])
 test('sitemap includes only the canonical homepage, complete catalogue and each model once', () => {
-  assert.equal(pages.size, 39)
+  assert.equal(pages.size, 2 + groupPatterns(catalogue).length)
   const xml = readFileSync('dist/sitemap.xml', 'utf8')
   assert.deepEqual(
     [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]),
@@ -90,11 +90,11 @@ test('model HTML, size options, variant links and structured data stay consisten
       seen.add(link)
       if (list.length > 1) assert.ok(hrefs(page).includes(link))
       if (v.size !== unknown) assert.ok(page.split('<body')[1].includes(v.size))
-      if (v.construction === unknown) assert.equal(variants[i].size, undefined)
+      if (!v.reference && v.construction === unknown) assert.equal(variants[i].size, undefined)
       else assert.equal(variants[i].size, v.size)
     })
   }
-  assert.equal(seen.size, inventory.length)
+  assert.equal(seen.size, catalogue.length)
 })
 
 test('demo store, ERP, account and sign-in are separate working HTML entry points outside search', () => {

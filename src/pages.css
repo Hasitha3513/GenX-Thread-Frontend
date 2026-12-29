@@ -391,3 +391,70 @@
     max-width: 101px;
   }
 }
+
+/* Manufacturer references use the same quote and compare tools as shop listings. */
+.reference-note {
+  margin: -4px 0 22px;
+  padding-inline-start: 14px;
+  border-left: 4px solid var(--gold);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  color: #45484b;
+}
+.reference-note span {
+  margin-right: auto;
+}
+.reference-note .link {
+  min-height: 36px;
+}
+.reference-product .reference-caption {
+  color: #6b4a03;
+  background: #fff1c4;
+  font-weight: 700;
+  font-size: 0.875rem;
+  border-radius: 4px;
+  padding: 3px 9px;
+  align-self: flex-start;
+  margin: auto 0 12px;
+}
+.reference-product .size-row {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+.reference-product .size-row span {
+  white-space: normal;
+}
+.reference-product .size-row .sort {
+  max-width: 100%;
+  min-width: 0;
+}
+.reference-product .size-row strong {
+  overflow-wrap: anywhere;
+}
+.reference-product .size-row select {
+  font-weight: 700;
+}
+.reference-product .meta {
+  letter-spacing: 0.01em;
+}
+.reference-product .cardinfo h3 {
+  overflow-wrap: anywhere;
+}
+.product {
+  min-width: 0;
+}
+@media (max-width: 740px) {
+  .reference-product .cardinfo h3 {
+    font-size: 1.24rem;
+  }
+  .reference-note {
+    margin-bottom: 18px;
+    font-size: 0.94rem;
+  }
+  .reference-product .size-row select {
+    font-size: clamp(0.8rem, 4vw, 0.94rem);
+    padding-right: 19px;
+  }
+}

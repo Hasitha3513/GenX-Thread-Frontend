@@ -36,7 +36,11 @@ export function ModelPage({ model, compare, toggle, items, add }) {
       <div className="model-info">
         <figure>
           <Picture index={p.picture} alt={imageText(p)} priority />
-          <figcaption>Tread appearance may vary by size.</figcaption>
+          <figcaption>
+            {p.reference
+              ? 'Reference photo. Tread and wheel appearance can vary by size.'
+              : 'Tread appearance may vary by size.'}
+          </figcaption>
         </figure>
         <div className="model-spec">
           <a className="kicker" href={directory + '?category=' + encodeURIComponent(p.category)}>
@@ -56,7 +60,7 @@ export function ModelPage({ model, compare, toggle, items, add }) {
                 >
                   {variants.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.size}
+                      {t.option}
                       {t.rating !== unknown ? ' · ' + t.rating : ''}
                     </option>
                   ))}
@@ -84,11 +88,13 @@ export function ModelPage({ model, compare, toggle, items, add }) {
           <div className="choice" aria-live="polite">
             {p.size !== unknown && (
               <strong>
-                {p.size}
+                {p.option}
                 {p.rating !== unknown ? ' · ' + p.rating : ''}
               </strong>
             )}
-            Ask about stock and price in LKR.
+            {p.reference
+              ? 'Reference model. Confirm fitment, availability and price with HMTP.'
+              : 'Ask about stock and price in LKR.'}
           </div>
           <div className="actions">
             <button className="btn primary" onClick={() => add(p.id)}>
@@ -101,7 +107,7 @@ export function ModelPage({ model, compare, toggle, items, add }) {
             </button>
           </div>
           {p.construction !== unknown && <p className="model-advice">{p.description}</p>}
-          {p.construction !== unknown && (
+          {!p.reference && p.construction !== unknown && (
             <a className="btn ink model-store" href={'/store/?sku=' + encodeURIComponent(p.id)}>
               <ShoppingCart />
               View in store
@@ -118,7 +124,7 @@ export function ModelPage({ model, compare, toggle, items, add }) {
           </dl>
           <Notice />
           <a className="link source" href={p.source} target="_blank" rel="noopener noreferrer">
-            <BookOpen /> View original HMTP listing
+            <BookOpen /> {p.reference ? 'View tyre source' : 'View original HMTP listing'}
           </a>
         </div>
       </div>
