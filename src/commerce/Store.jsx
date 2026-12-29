@@ -1,3 +1,4 @@
+import { FinderTools } from './care/Find'
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { belongs, groupsOf, groupPath, seasons, treads } from '../tyreProfile.js'
 import { TreadPicker, TyreBits, TyreSpecs } from '../TreadPicker'
@@ -282,8 +283,9 @@ function Browse({ add, wishes, toggle, saved }) {
       history.replaceState(null, '', shopLink)
     }
   }, [])
-  const { available, max, tyreGroup, tread, season, ...rest } = filters
+  const { available, max, tyreGroup, tread, season, assisted, ...rest } = filters
   const eligible = filterMatches(rest, active)
+    .filter((p) => !assisted || assisted.ids.includes(p.id))
     .filter((p) => belongs(db, p, tyreGroup))
     .filter(
       (p) =>
@@ -316,6 +318,7 @@ function Browse({ add, wishes, toggle, saved }) {
           {t('Demo store · Sample prices and stock in LKR. No real orders or payments.')}
         </div>
         <TreadPicker word={t} filters={filters} rows={eligible} set={set} shop />
+        <FinderTools set={set} selection={assisted} />
         <Lookup />
         <div className="store-body">
           <aside className={expanded ? 'filters opened' : 'filters'}>

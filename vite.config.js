@@ -1,4 +1,35 @@
 import { defineConfig } from 'vite'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+
+// Serve OCR in the same origin. No sidewall data or runtime models use a third-party service.
+const models = new Map([
+  ['ocr/worker.min.js', 'tesseract.js/dist/worker.min.js'],
+  ['ocr/core.wasm.js', 'tesseract.js-core/tesseract-core-lstm.wasm.js'],
+  ['ocr/eng.traineddata', '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'],
+])
+function asset(path) {
+  const name = models.get(path)
+  const bytes = readFileSync('node_modules/' + name)
+  return name.endsWith('.gz') ? gunzipSync(bytes) : bytes
+}
+const ocrResources = {
+  name: 'tyre-reader',
+  apply(_, env) {
+    return !env.isSsrBuild
+  },
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const key = req.url.split('?')[0].slice(1)
+      if (!models.has(key)) return next()
+      res.setHeader('Content-Type', key.endsWith('.js') ? 'text/javascript' : 'application/octet-stream')
+      res.end(asset(key))
+    })
+  },
+  generateBundle() {
+    for (const fileName of models.keys()) this.emitFile({ type: 'asset', fileName, source: asset(fileName) })
+  },
+}
 
 // Some preview clients remove the final slash. Keep all four HTML entries reachable.
 function useEntryPoints(server) {
@@ -10,6 +41,7 @@ function useEntryPoints(server) {
 
 export default defineConfig({
   plugins: [
+    ocrResources,
     {
       name: 'commerce-entry-points',
       configureServer: useEntryPoints,

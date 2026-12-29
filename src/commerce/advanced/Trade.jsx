@@ -67,6 +67,7 @@ export function Lookup() {
     found = q ? matches(db, q) : []
   return (
     <details
+      id="verified-vehicle"
       className="panel"
       open={(typeof location !== 'undefined' && location.hash === '#fitment') || undefined}
     >

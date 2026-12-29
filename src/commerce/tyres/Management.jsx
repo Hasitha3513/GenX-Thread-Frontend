@@ -1,3 +1,4 @@
+import { Reader } from '../care/Reader'
 import React, { useState } from 'react'
 import { Plus, FolderTree, FolderPlus, ScanBarcode, Settings2, Pencil } from 'lucide-react'
 import { useApp, Form, Field, SearchBox, Grid, Badge } from '../context'
@@ -405,8 +406,13 @@ export function matchesFeatures(db, p, f) {
 }
 export function LotFields({ lot, po = false }) {
   const { db } = useApp()
+  const [dot, setDot] = useState(lot?.dot || '')
   return (
     <>
+      <details className="care-scan">
+        <summary>Read DOT from a photo</summary>
+        <Reader batch use={(m) => setDot(m.dot)} />
+      </details>
       <div className="two">
         <Field
           title="DOT week / year (WWYY)"
@@ -414,7 +420,8 @@ export function LotFields({ lot, po = false }) {
           pattern="[0-9]{4}"
           maxLength={4}
           placeholder="1225"
-          defaultValue={lot?.dot}
+          value={dot}
+          onChange={(e) => setDot(e.target.value)}
         />
         <Field title="Storage bin" name="bin" maxLength={48} defaultValue={lot?.bin} />
       </div>
