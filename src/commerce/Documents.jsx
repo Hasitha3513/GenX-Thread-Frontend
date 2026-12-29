@@ -1,3 +1,4 @@
+import { canReadDoc, canOpen } from './access'
 import React, { useState } from 'react'
 import { Plus, Trash2, FileText } from 'lucide-react'
 import { useApp, Photo, Grid, Field, Form, Badge, Print, Logo, SearchBox } from './context'
@@ -302,8 +303,7 @@ export function ReturnForm({ d }) {
 export function Document({ id }) {
   const { db, user, run, show } = useApp()
   const d = db.docs.find((r) => r.id === id)
-  if (!d || (!staff(user) && (d.party !== user.id || d.type === 'Purchase')))
-    return <p>Document unavailable.</p>
+  if (!canReadDoc(user, d)) return <p>Document unavailable.</p>
   const purchase = d.type === 'Purchase',
     sale = d.type === 'Sale',
     quote = d.type === 'Quote'
@@ -397,7 +397,7 @@ export function Document({ id }) {
         <div className="hint">
           {d.area} · {d.route || 'Awaiting assignment'} ·{' '}
           {db.agents.find((x) => x.id === d.agent)?.name || 'Dispatch desk'}
-          {staff(user) && (
+          {canOpen(user.role, 'dispatch') && (
             <a className="link noprint" href="/erp/#dispatch">
               Area deliveries
             </a>

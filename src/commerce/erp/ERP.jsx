@@ -1,3 +1,4 @@
+import { canReadDoc, canOpen } from '../access'
 import React, { useState, useEffect } from 'react'
 import {
   LayoutDashboard,
@@ -54,40 +55,39 @@ const sections = [
   [
     'Sales',
     [
-      ['orders', 'Online orders', ShoppingBag, 'S'],
-      ['offers', 'Price requests', MessagesSquare, 'S'],
-      ['dispatch', 'Area deliveries', MapPinned, 'S'],
-      ['sales', 'Sales & invoices', ShoppingCart, 'S'],
-      ['cheques', 'Cheque register', Landmark, 'S'],
-      ['quotes', 'Quotations', FileText, 'S'],
-      ['returns', 'Returns & exchanges', RotateCcw, 'S'],
-      ['customers', 'Customers', Users, 'S'],
+      ['orders', 'Online orders', ShoppingBag],
+      ['offers', 'Price requests', MessagesSquare],
+      ['dispatch', 'Area deliveries', MapPinned],
+      ['sales', 'Sales & invoices', ShoppingCart],
+      ['cheques', 'Cheque register', Landmark],
+      ['quotes', 'Quotations', FileText],
+      ['returns', 'Returns & exchanges', RotateCcw],
+      ['customers', 'Customers', Users],
     ],
   ],
   [
     'Supply',
     [
       ['inventory', 'Inventory', Boxes],
-      ['batches', 'Stock batches', Layers, 'I'],
+      ['batches', 'Stock batches', Layers],
       ['alerts', 'Stock alerts', TriangleAlert],
-      ['movements', 'Stock movements', ArrowRightLeft, 'I'],
-      ['purchases', 'Procurement', Truck, 'I'],
-      ['suppliers', 'Suppliers', Contact, 'I'],
+      ['movements', 'Stock movements', ArrowRightLeft],
+      ['purchases', 'Procurement', Truck],
+      ['suppliers', 'Suppliers', Contact],
     ],
   ],
   [
     'Management',
     [
-      ['performance', 'Agent incentives', Target, 'M'],
-      ['profit', 'Profit & ROI', TrendingUp, 'M'],
-      ['finance', 'Income & expenses', Wallet, 'M'],
-      ['reports', 'Reports', ChartNoAxesCombined, 'M'],
-      ['history', 'Activity log', History, 'M'],
-      ['settings', 'Settings', Settings, 'M'],
+      ['performance', 'Agent incentives', Target],
+      ['profit', 'Profit & ROI', TrendingUp],
+      ['finance', 'Income & expenses', Wallet],
+      ['reports', 'Reports', ChartNoAxesCombined],
+      ['history', 'Activity log', History],
+      ['settings', 'Settings', Settings],
     ],
   ],
 ]
-const can = (role, scope) => !scope || role === 'Manager' || role[0] === scope
 const compact = (n) =>
   new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 function CashChart({ cash, period }) {
@@ -155,8 +155,8 @@ function Dashboard({ period, set }) {
   const current = summary(db, dateKey(1 - period), dateKey())
   const { receipts, spending, net, sales, units, value } = current
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
-  const low = alerts(db)
-  const manager = user.role === 'Manager',
+  const low = canOpen(user.role, 'inventory') ? alerts(db) : []
+  const manager = canOpen(user.role, 'finance'),
     supply = user.role === 'Inventory'
   const stats = manager
     ? [
@@ -240,23 +240,45 @@ function Dashboard({ period, set }) {
             <CashChart key={period} cash={current.cash} period={period} />
           </div>
         )}
-        <div className="panel shortages">
-          <div className="between">
-            <h2>
-              Stock alerts <sup>{low.length}</sup>
-            </h2>
-            <a className="link" href="#alerts">
-              View all
+        {user.role === 'Accounts' ? (
+          <div className="panel stack">
+            <h2>Open balances</h2>
+            {['Sale', 'Purchase'].map((type) => (
+              <a key={type} className="between tile" href={type === 'Sale' ? '#sales' : '#purchases'}>
+                <span>{type === 'Sale' ? 'Customer receivables' : 'Supplier payables'}</span>
+                <strong>
+                  {money(
+                    sum(
+                      db.docs.filter((d) => d.type === type && (type === 'Sale' || d.status === 'Received')),
+                      openBalance,
+                    ),
+                  )}
+                </strong>
+              </a>
+            ))}
+            <a className="link" href="#cheques">
+              Cheque register
             </a>
           </div>
-          {low.slice(0, 4).map((p) => (
-            <button className="between" key={p.id} onClick={() => openProduct(show, p)}>
-              <Photo p={p} />
-              <Badge>{stock(p) ? stock(p) + ' left' : 'Out of stock'}</Badge>
-            </button>
-          ))}
-          {!low.length && <Empty>All stock is above threshold.</Empty>}
-        </div>
+        ) : (
+          <div className="panel shortages">
+            <div className="between">
+              <h2>
+                Stock alerts <sup>{low.length}</sup>
+              </h2>
+              <a className="link" href="#alerts">
+                View all
+              </a>
+            </div>
+            {low.slice(0, 4).map((p) => (
+              <button className="between" key={p.id} onClick={() => openProduct(show, p)}>
+                <Photo p={p} />
+                <Badge>{stock(p) ? stock(p) + ' left' : 'Out of stock'}</Badge>
+              </button>
+            ))}
+            {!low.length && <Empty>All stock is above threshold.</Empty>}
+          </div>
+        )}
       </div>
       <div className="panel dash-recent">
         <div className="between">
@@ -286,14 +308,10 @@ function Lookup() {
   const { db, user, show } = useApp()
   const [q, set] = useState('')
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
-  const products = db.products.filter((p) => match(label(p) + ' ' + p.id)).slice(0, 5)
-  const docs = db.docs
-    .filter(
-      (d) =>
-        (d.type === 'Purchase' ? user.role !== 'Sales' : user.role !== 'Inventory') &&
-        match(d.id + ' ' + d.name),
-    )
+  const products = (canOpen(user.role, 'inventory') ? db.products : [])
+    .filter((p) => match(label(p) + ' ' + p.id))
     .slice(0, 5)
+  const docs = db.docs.filter((d) => canReadDoc(user, d) && match(d.id + ' ' + d.name)).slice(0, 5)
   return (
     <div className="stack">
       <SearchBox value={q} onChange={set} placeholder="Tyre, size, invoice, customer…" />
@@ -425,7 +443,7 @@ function BackOffice() {
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
   const nav = sections
-    .map(([section, arr]) => [section, arr.filter(([, , icon, scope]) => can(user.role, scope))])
+    .map(([section, arr]) => [section, arr.filter(([key]) => canOpen(user.role, key))])
     .filter(([, arr]) => arr.length)
   const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === hash) || ['dashboard', 'Dashboard']
   useEffect(() => {
@@ -444,7 +462,7 @@ function BackOffice() {
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [])
-  const low = alerts(db)
+  const low = canOpen(user.role, 'inventory') ? alerts(db) : []
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
   const list = [
@@ -464,7 +482,7 @@ function BackOffice() {
               detail: (c.status === 'Pending' ? 'Deposit due' : 'Bounced') + ' · ' + money(c.amount),
               doc: c.doc,
             })),
-          ...db.deals
+          ...(canOpen(user.role, 'offers') ? db.deals : [])
             .filter(
               (x) => ['Requested', 'Offered'].includes(x.status) && x.messages.at(-1).side === 'Customer',
             )
@@ -482,7 +500,7 @@ function BackOffice() {
             detail: d.name + ' · ' + money(d.total),
             doc: d.id,
           })),
-          ...returns.map((r) => ({
+          ...(canOpen(user.role, 'returns') ? returns : []).map((r) => ({
             id: r.id,
             icon: RotateCcw,
             title: r.id + ' · Return pending',

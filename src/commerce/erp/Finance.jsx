@@ -317,6 +317,9 @@ export function Settings() {
           <b>Manager</b> · All operations, financial reports and settings.
         </p>
         <p>
+          <b>Accounts</b> · Financial reports, customer balances, supplier payments and cheques.
+        </p>
+        <p>
           <b>Sales</b> · Customer orders, invoices, quotations, receipts and returns.
         </p>
         <p>

@@ -1,5 +1,7 @@
 import { inventory, unknown, machines } from '../catalogue.js'
 
+import { authorize } from './access.js'
+export { permit } from './access.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
 import { allocate, sliceParts, costOf, batchValue } from './batches.js'
@@ -33,6 +35,7 @@ export const unitsLeft = (db, d, l) =>
     (r) => r.qty,
   )
 export const profile = {
+  accounts: { name: 'Accounts desk', role: 'Accounts', password: 'Demo123' },
   admin: { name: 'Store manager', role: 'Manager', password: 'Demo123' },
   sales: { name: 'Sales desk', role: 'Sales', password: 'Demo123' },
   stock: { name: 'Stock desk', role: 'Inventory', password: 'Demo123' },
@@ -40,34 +43,9 @@ export const profile = {
 }
 export const matchesDemo = (id, pwd) => Object.hasOwn(profile, id) && profile[id].password === pwd
 export const staff = (u) => u && u.role !== 'Customer'
-const allowed = {
-  Manager: 'all',
-  Agent: ['route'],
-  Sales: [
-    'chat',
-    'offer',
-    'decline',
-    'route',
-    'assign',
-    'Sale',
-    'Quote',
-    'fulfil',
-    'convert',
-    'void',
-    'paySale',
-    'cheque',
-    'return',
-    'resolve',
-    'customer',
-  ],
-  Inventory: ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO'],
-  Customer: ['ask', 'chat', 'accept', 'withdraw', 'checkout', 'cancelOrder', 'request', 'customer'],
-}
 export const areas = (db) => [...new Set(db.agents.filter((x) => x.active).flatMap((x) => x.areas))].sort()
 export const assigned = (db) =>
   db.docs.filter((d) => d.type === 'Sale' && d.delivery === 'Delivery' && d.status !== 'Cancelled')
-export const permit = (user, action) =>
-  !!user && (allowed[user.role] === 'all' || allowed[user.role]?.includes(action))
 const check = (ok, error) => {
   if (!ok) throw Error(error)
 }
@@ -93,7 +71,7 @@ const prefix = { Purchase: 'PO', Quote: 'QT', Sale: 'INV' }
 function post(db, u, a, day) {
   upgrade(db)
   const type = a.type
-  check(permit(u, type), 'Sign in with a permitted demo account.')
+  authorize(db, u, a)
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
