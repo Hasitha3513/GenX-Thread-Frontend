@@ -712,6 +712,7 @@ function post(db, u, a, day, approved = false) {
       r.returnCost = restore ? costOf(restore) : line.cost * r.qty
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
+      if (!r.restock) r.inspection = { status: 'Quarantined', receivedBy: user, received: day }
       Object.assign(r, adjustment(db, r, swap))
       const orig = locate(db.docs, r.doc)
       if (openBalance(orig) > 0) {

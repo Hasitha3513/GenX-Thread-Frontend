@@ -639,6 +639,17 @@ function BackOffice() {
             detail: r.reason,
           })),
         ]),
+    ...(canOpen(user.role, 'warehouse')
+      ? db.returns
+          .filter((r) => r.inspection?.status === 'Quarantined')
+          .map((r) => ({
+            id: 'hold-' + r.id,
+            icon: Boxes,
+            title: 'Inspect return · ' + r.id,
+            detail: r.qty + ' × ' + r.label + ' · Stock control → Quarantine',
+            page: 'warehouse',
+          }))
+      : []),
     ...(canOpen(user.role, 'petty') && db.pettyPolicy.active && pettyBalance(db) <= db.pettyPolicy.low
       ? [
           {

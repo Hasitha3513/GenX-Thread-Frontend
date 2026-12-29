@@ -126,7 +126,10 @@ export function ledger(db, from = '', to = '9999') {
     levy(date, r.id, r.levy)
     const original = db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)
     const restored = r.restock ? (r.returnCost ?? (original?.cost || 0) * r.qty) : 0
-    pair(date, r.id, 'Cost of sales', inventory, (r.issueCost || 0) - restored, 'Return cost')
+    // An exchange leaves inventory on approval. A quarantined return comes
+    // back at its original cost only on the later inspection release date.
+    pair(date, r.id, 'Cost of sales', inventory, r.issueCost || 0, 'Exchange cost')
+    pair(r.restockedOn || date, r.id, inventory, 'Cost of sales', restored, 'Return restocked')
   }
   for (const m of db.moves)
     if (m.ref === 'Adjustment' || (m.ref === m.sku && m.reason === 'Opening stock')) {

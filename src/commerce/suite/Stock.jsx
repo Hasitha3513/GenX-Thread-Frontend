@@ -327,12 +327,139 @@ export function CountDecision({ id }) {
     </>
   )
 }
+function InspectReturn({ id }) {
+  const { db, run } = useApp()
+  const [outcome, choose] = useState('')
+  const r = db.returns.find((x) => x.id === id)
+  if (r?.inspection?.status !== 'Quarantined') return <p>This return has already been inspected.</p>
+  return (
+    <Form
+      button="Confirm inspection"
+      disabled={!outcome}
+      submit={(data) =>
+        run(
+          {
+            ...data,
+            type: 'operation',
+            op: 'Inspect return',
+            id,
+            outcome,
+          },
+          'Inspection saved',
+        )
+      }
+    >
+      <strong>
+        {r.id} · {r.qty} × {r.label}
+      </strong>
+      <small>
+        {r.doc} · {r.reason} · {money(r.returnCost)} original cost
+      </small>
+      {!!r.serials.length && <p>Serials · {r.serials.join(', ')}</p>}
+      <Field
+        title="Decision for all tyres in this return"
+        required
+        value={outcome}
+        onChange={(e) => choose(e.target.value)}
+        options={[
+          ['', 'Choose a decision'],
+          ['Released', 'Release to selling stock'],
+          ['Supplier dispatch', 'Send to supplier'],
+          ['Scrapped', 'Scrap permanently'],
+        ]}
+      />
+      {outcome === 'Released' && (
+        <Field
+          title="Restock at"
+          name="place"
+          options={[
+            ['shop', 'Showroom'],
+            ['depot', 'Warehouse'],
+          ]}
+        />
+      )}
+      {outcome === 'Supplier dispatch' && (
+        <>
+          <Field
+            title="Supplier"
+            name="supplier"
+            required
+            options={db.suppliers.map((s) => [s.id, s.name])}
+          />
+          <Field title="Dispatch reference" name="dispatch" maxLength={70} required />
+          <small>Records the handover only. No supplier credit or cash is posted.</small>
+        </>
+      )}
+      {outcome === 'Scrapped' && (
+        <p className="hint">These tyres will remain out of inventory. No second stock deduction is made.</p>
+      )}
+      <Field title="Inspection findings and reason" name="note" required maxLength={200} />
+    </Form>
+  )
+}
+function Quarantine({ rows }) {
+  const { db, show } = useApp()
+  const [history, setHistory] = useState(false)
+  return (
+    <div className="stack">
+      <div className="between wrap">
+        <div>
+          <h2>{history ? 'Inspection history' : 'Awaiting inspection'}</h2>
+          <small>Keep held tyres separate from stock counts, online orders and counter sales.</small>
+        </div>
+        <Button onClick={() => setHistory(!history)}>{history ? 'Show waiting' : 'Show history'}</Button>
+      </div>
+      <Table
+        name="Return inspections"
+        headers="Return|Received|Invoice|Tyre|Qty|Serials|Original cost|Status|Inspection record"
+        rows={rows
+          .filter((r) => (r.inspection.status !== 'Quarantined') === history)
+          .map((r) => {
+            const a = r.inspection
+            return [
+              r.id,
+              a.received,
+              r.doc,
+              r.label,
+              r.qty,
+              r.serials.join(', ') || 'Untagged',
+              money(r.returnCost),
+              a.status,
+              history
+                ? [
+                    a.day,
+                    a.reviewedBy,
+                    a.note,
+                    a.place && (a.place === 'shop' ? 'Showroom' : 'Warehouse'),
+                    db.suppliers.find((s) => s.id === a.supplier)?.name,
+                    a.dispatch,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : r.reason,
+            ]
+          })}
+        actions={
+          history
+            ? undefined
+            : ([id]) => (
+                <Button primary onClick={() => show('Inspect return', <InspectReturn id={id} />)}>
+                  Inspect
+                </Button>
+              )
+        }
+      />
+    </div>
+  )
+}
 export function Warehouse() {
   const { db, user, show } = useApp(),
     [tab, set] = useState('Stocktake'),
     counts = records(db, 'count'),
     imports = records(db, 'import'),
     today = dateKey()
+  const inspections = db.returns.filter((r) => r.inspection)
+  const waiting = inspections.filter((r) => r.inspection.status === 'Quarantined')
   const lots = db.batches
     .filter((b) => b.shop + b.depot > 0)
     .map((b) => [
@@ -350,7 +477,7 @@ export function Warehouse() {
     <Desk
       title="Stock control"
       note="Count by location, receive prepaid imports and review older lots."
-      tabs={['Stocktake', 'Imports', 'Stock ageing']}
+      tabs={['Stocktake', 'Imports', 'Stock ageing', 'Quarantine']}
       active={tab}
       onTab={set}
       actions={
@@ -367,9 +494,16 @@ export function Warehouse() {
           ['Pending counts', counts.filter((c) => c.status === 'Pending').length],
           ['Import value', money(total(imports, 'value'))],
           ['Lots on hand', lots.length],
+          [
+            'Quarantined tyres',
+            total(waiting, 'qty'),
+            money(total(waiting, 'returnCost')) + ' held at original cost',
+          ],
         ]}
       />
-      {tab === 'Stocktake' ? (
+      {tab === 'Quarantine' ? (
+        <Quarantine rows={inspections} />
+      ) : tab === 'Stocktake' ? (
         <Table
           headers="Count|Tyre|Location|Book|Actual|Difference|Reference|Status"
           rows={counts.map((x) => [

@@ -634,3 +634,64 @@ test('G04 reject a fitted serial and a serial with a pending warranty claim with
   assert.equal(s.db.returns[0].status, 'Pending')
   assert.ok(records(s.db, 'unit').every((u) => u.status === 'Issued'))
 })
+
+import { profit } from '../src/commerce/profit.js'
+function quarantined() {
+  const s = scenario()
+  issued(s)
+  const doc = s.db.docs[0],
+    p = s.db.products[0]
+  const id = s.post({ type: 'return', id: doc.id, sku: p.id, qty: 1, reason: 'Check sidewall' })
+  s.post({ type: 'resolve', id, approve: true, serials: ['TYRE-1'], restock: false }, 'sales')
+  return { s, id, p }
+}
+test('G05 quarantine keeps units unsellable, releases once and never backdates cost into a closed period', () => {
+  const { s, id, p } = quarantined()
+  const today = dateKey(),
+    next = dateKey(1)
+  const before = profit(s.db, today, today)
+  const cash = s.db.cash.length
+  const inspect = { id, outcome: 'Released', place: 'depot', note: 'Inspected, no damage' }
+  assert.equal(records(s.db, 'unit')[0].status, 'Quarantined')
+  assert.equal(storeData(s.db, 'customer', today).products[0].shop, stock(p))
+  assert.throws(
+    () =>
+      s.post({ type: 'Sale', method: 'Cash', party: 'customer', lines: [{ id: p.id, qty: stock(p) + 1 }] }),
+    /available/,
+  )
+  assert.throws(() => s.op('Inspect return', inspect, 'sales'), /role/)
+  assert.throws(() => s.op('Inspect return', { ...inspect, note: '  ' }, 'stock'), /required/)
+  assert.throws(() => s.op('Inspect return', { ...inspect, place: 'invalid' }, 'stock'))
+  s.post({ type: 'period', through: today }, 'admin', next)
+  assert.throws(() => s.op('Inspect return', inspect, 'stock'), /closed/)
+  s.op('Inspect return', inspect, 'stock', next)
+  assert.equal(s.db.products[0].depot, p.depot + 1)
+  assert.equal(storeData(s.db, 'customer', next).products[0].shop, stock(p) + 1)
+  assert.equal(s.db.returns[0].inspection.reviewedBy, 'stock')
+  assert.equal(s.db.cash.length, cash)
+  assert.equal(records(s.db, 'unit')[0].status, 'In stock')
+  assert.equal(ledger(s.db, next, next).find((x) => x.ref === id && x.debit === 'Inventory').amount, p.cost)
+  assert.equal(profit(s.db, next, next).gross, p.cost)
+  assert.deepEqual(profit(s.db, today, today), before)
+  assert.throws(() => s.op('Inspect return', inspect, 'stock', next), /quarantine/)
+})
+test('G05 supplier dispatch and scrap preserve hold history without a duplicate deduction or supplier credit', () => {
+  for (const outcome of ['Supplier dispatch', 'Scrapped']) {
+    const { s, id, p } = quarantined()
+    const before = ledger(s.db)
+    if (outcome === 'Supplier dispatch') {
+      assert.throws(() => s.op('Inspect return', { id, outcome, note: 'test' }))
+      assert.throws(
+        () => s.op('Inspect return', { id, outcome, note: 'test', supplier: s.db.suppliers[0].id }),
+        /required/,
+      )
+    }
+    s.op('Inspect return', { id, outcome, note: 'Damage', supplier: s.db.suppliers[0].id, dispatch: 'DN42' })
+    assert.equal(s.db.returns[0].inspection.status, outcome)
+    assert.equal(records(s.db, 'unit')[0].status, outcome)
+    assert.equal(s.db.returns[0].inspection.dispatch, outcome === 'Supplier dispatch' ? 'DN42' : undefined)
+    assert.deepEqual(ledger(s.db), before)
+    assert.equal(stock(s.db.products[0]), stock(p))
+    assert.throws(() => s.op('Inspect return', { id, outcome: 'Released', place: 'shop', note: 'Retry' }))
+  }
+})

@@ -92,6 +92,10 @@ Manager reviews staff and customer requests. Accounts uses Spending limits to re
 
 In **Returns & exchanges** or **Approval centre**, review the return. Scan the tyre QR with a keyboard scanner or select each serial on the physical tyres. Mixed invoice lines require explicit confirmation of any untagged quantity. Fitted tyres, tyres under an open claim, wrong or repeated serials and already returned units cannot be released. Only the selected original lots and costs are restored. The issued invoice retains the original serials and lists the returned tags separately.
 
+### Return quarantine (G05)
+
+An approved return marked inspected and resaleable goes straight back to the showroom. Leave that box clear to quarantine the entire return, including untagged tyres. **Stock control → Quarantine** shows held quantities, original costs and serials. Inventory or Manager records a single decision with inspection findings. Release restores the original batches at the chosen location, and recognizes the cost recovery on the release date. Scrap and supplier dispatch leave stock unchanged. Dispatch records a supplier and reference only, with no automatic supplier credit. Show history lists the reviewer, date and outcome. Previously processed returns are left as recorded.
+
 ### Customer ledgers and petty cash
 
 - Open Customer ledgers in the ERP, or choose Ledger beside a customer in Customers or Customer credit. The consolidated view includes By customer. Select a name for a single running balance. Use Sales history, Payments or Returns to open the original invoice. Use the date and sale type filters before printing or exporting. The opening balance includes all prior matching activity. Positive balances are due to the shop.

@@ -1,5 +1,5 @@
 import { records, total, ensure, get, amount, required, date, choice, supply, review, days } from './core.js'
-import { returnOptions } from './returnUnits.js'
+import { returnOptions, putBack } from './returnUnits.js'
 import { addDays } from '../orders.js'
 export function dotDate(dot) {
   ensure(/^(0[1-9]|[1-4]\d|5[0-3])\d\d$/.test(dot), 'Use a four-digit DOT week and year, e.g. 1225.')
@@ -60,6 +60,45 @@ export function validateUnits(db) {
   }
 }
 export const inventoryActions = {
+  'Inspect return': [
+    supply,
+    ({ a, u, db, day, move, rows }) => {
+      const r = get(db.returns, a.id)
+      const inspection = r.inspection
+      ensure(
+        r.status === 'Approved' && !r.restock && inspection?.status === 'Quarantined',
+        'Select a return that is still in quarantine.',
+      )
+      ensure(day >= inspection.received, 'Inspection cannot precede receipt.')
+      const status = choice(a.outcome, ['Released', 'Supplier dispatch', 'Scrapped'])
+      const note = required(a.note)
+      if (status === 'Supplier dispatch') {
+        inspection.supplier = get(db.suppliers, a.supplier).id
+        inspection.dispatch = required(a.dispatch)
+      }
+      for (const serial of r.serials) {
+        const unit = rows('unit').find((x) => x.serial === serial)
+        ensure(
+          unit?.status === 'Quarantined' && unit.invoice === r.doc && unit.sku === r.sku,
+          'The held serial no longer matches this return.',
+        )
+        if (status === 'Released') putBack(unit)
+        else unit.status = status
+      }
+      if (status === 'Released') {
+        const place = choice(a.place, ['shop', 'depot'])
+        move(get(db.products, r.sku), r.qty, 'Inspection released', r.id, place, {
+          restore: r.returnParts,
+          cost: r.returnCost / r.qty,
+        })
+        inspection.place = place
+        r.restock = true
+        r.restockedOn = day
+      }
+      Object.assign(inspection, { status, note, reviewedBy: u.id, day })
+      return r
+    },
+  ],
   'Register serial': [
     supply,
     ({ a, db, day, add, rows }) => {

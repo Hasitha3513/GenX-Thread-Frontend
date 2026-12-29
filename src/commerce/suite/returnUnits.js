@@ -84,7 +84,7 @@ export function receiveUnits(db, r, a) {
   r.returnParts = restore
   for (const unit of units) {
     if (a.restock) putBack(unit)
-    else unit.status = 'Returned'
+    else unit.status = 'Quarantined'
   }
   return restore.length ? restore : null
 }

@@ -784,6 +784,11 @@ function Review({ r, db, run, user }) {
             <input type="checkbox" checked={restock} onChange={(e) => toggle(e.target.checked)} /> Inspected
             and suitable for resale
           </label>
+          {!restock && (
+            <small role="status">
+              Approval places these tyres in Stock control → Quarantine. They cannot be sold until released.
+            </small>
+          )}
           <div className="row end">
             <button
               className="btn"
@@ -811,7 +816,13 @@ function Review({ r, db, run, user }) {
           {!!r.serials?.length && <small>Returned serials · {r.serials.join(', ')}</small>}
           {r.status === 'Approved' && (
             <p>
-              {r.restock ? 'Restocked' : 'Kept out of sellable stock'} · Net adjustment {money(r.delta)}
+              {r.inspection?.status || (r.restock ? 'Restocked' : 'Kept out of sellable stock')} · Net
+              adjustment {money(r.delta)}
+              {r.inspection?.note && (
+                <small>
+                  {r.inspection.day} · {r.inspection.reviewedBy} · {r.inspection.note}
+                </small>
+              )}
             </p>
           )}
         </>
@@ -861,7 +872,7 @@ export function Returns() {
           r.name,
           r.exchange ? 'Exchange' : 'Refund',
           r.qty,
-          <Badge>{r.status}</Badge>,
+          <Badge>{r.inspection?.status || r.status}</Badge>,
           <button className="btn sm" onClick={() => show(r.id, <ReturnReview id={r.id} />)}>
             Review
           </button>,
