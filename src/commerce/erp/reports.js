@@ -1,3 +1,4 @@
+import { batchValue } from '../batches.js'
 import { sum, summary, openBalance, label, stock, alerts, stockState } from '../domain.js'
 export function reports(db, from, to) {
   const { cash, sales } = summary(db, from, to)
@@ -16,8 +17,8 @@ export function reports(db, from, to) {
         label(p),
         sum(rows, (l) => l.qty),
         sum(rows, (l) => l.qty * l.price),
-        sum(rows, (l) => l.cost * l.qty),
-        sum(rows, (l) => l.qty * (l.price - l.cost)),
+        sum(rows, (l) => l.issueCost ?? l.cost * l.qty),
+        sum(rows, (l) => l.qty * l.price - (l.issueCost ?? l.qty * l.cost)),
       ]
     })
     .filter((r) => r[1])
@@ -58,7 +59,7 @@ export function reports(db, from, to) {
     row(
       'Stock valuation',
       ['Tyre', 'Showroom', 'Warehouse', 'Unit cost', 'Value'],
-      products.map((p) => [label(p), p.shop, p.depot, p.cost, p.cost * stock(p)]),
+      products.map((p) => [label(p), p.shop, p.depot, p.cost, batchValue(db, p.id)]),
       4,
       true,
     ),

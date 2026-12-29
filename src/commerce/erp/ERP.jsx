@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import {
   LayoutDashboard,
   Boxes,
+  Layers,
   Truck,
   FileText,
   ShoppingCart,
@@ -29,7 +30,7 @@ import {
 import { useApp, Logo, useHash, signOut, useLocal, Badge, Grid, Photo, SearchBox, Empty } from '../context'
 import { sum, stock, summary, money, dateKey, alerts, label } from '../domain'
 import { DocButton, showDoc } from '../Documents'
-import { Page, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
+import { Page, Batches, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
 import { Finance, Reports, Settings as Preferences } from './Finance'
 import './erp.css'
 
@@ -55,6 +56,7 @@ const sections = [
     'Supply',
     [
       ['inventory', 'Inventory', Boxes],
+      ['batches', 'Stock batches', Layers, 'I'],
       ['alerts', 'Stock alerts', TriangleAlert],
       ['movements', 'Stock movements', ArrowRightLeft, 'I'],
       ['purchases', 'Procurement', Truck, 'I'],
@@ -345,6 +347,8 @@ function MainView({ page, notices }) {
     case 'inventory':
     case 'alerts':
       return <Inventory low={page === 'alerts'} />
+    case 'batches':
+      return <Batches />
     case 'movements':
       return <Movements />
     case 'orders':

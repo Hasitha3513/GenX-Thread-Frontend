@@ -180,6 +180,7 @@ function Action({ d, type }) {
               ['shop', 'Showroom'],
             ]}
           />
+          <Field title="Batch code (blank for automatic)" name="code" maxLength="48" />
           {d.lines
             .filter((l) => l.received < l.qty)
             .map((l) => (

@@ -328,3 +328,30 @@ test('ERP tyres remain searchable by model, category and size even without optio
   assert.equal(filterMatches({ q: '235/70R16' }, [older]).length, 1)
   assert.equal(filterMatches({ code: 'E-3' }, [older]).length, 0)
 })
+test('batch receipts, specific transfers, FIFO allocation and restock preserve actual costs', () => {
+  const { db, perform, tyre, sku, line, doc } = setup()
+  const old = tyre()
+  const data = { id: sku, qty: 4, code: 'SL-42', place: 'depot', cost: 50000, note: 'Supplier' }
+  perform('stock', data)
+  assert.throws(() => perform('stock', data), /unique/)
+  const batchId = db().batches.at(-1).id
+  assert.throws(() => perform('move', { ...data, batchId, qty: 5 }), /selected batch/)
+  perform('move', { ...data, batchId })
+  const id = perform('Sale', { party: 'customer', method: 'Cash', lines: [line(old.shop + 2)] })
+  assert.equal(doc(id).lines[0].issueCost, old.shop * old.cost + 100000)
+  assert.equal(db().batches.at(-1).shop, 2)
+  for (const qty of [old.shop, 1]) {
+    const ref = perform('return', { id, sku, qty, reason: 'Wrong size' })
+    perform('resolve', { id: ref, approve: true, restock: true })
+  }
+  assert.equal(db().batches.at(-1).shop, 3)
+  for (const p of db().products)
+    for (const loc of ['shop', 'depot'])
+      assert.equal(
+        sum(
+          db().batches.filter((b) => b.sku === p.id),
+          (b) => b[loc],
+        ),
+        p[loc],
+      )
+})

@@ -1,5 +1,6 @@
 import { inventory, unknown, machines } from '../catalogue.js'
 
+import { upgrade, allocate, sliceParts, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
 export const dateKey = (offset = 0) =>
   new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
@@ -61,6 +62,7 @@ const locate = (arr, id) => {
 const prefix = { Purchase: 'PO', Quote: 'QT', Sale: 'INV' }
 // Mutate only a new seed or a transaction-local copy. Failed operations never publish partial changes.
 function post(db, u, a, day) {
+  upgrade(db)
   const type = a.type
   check(permit(u, type), 'Sign in with a permitted demo account.')
   const next = (code) => code + '-' + ++db.sequence
@@ -68,9 +70,10 @@ function post(db, u, a, day) {
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
     if (amount) db.cash.unshift({ id: next('TX'), date: day, amount, category, ref, method, note, user })
   }
-  function move(p, qty, reason, ref, place = 'shop') {
+  function move(p, qty, reason, ref, place = 'shop', options = {}) {
     check(['shop', 'depot'].includes(place), 'Choose a location.')
     check(p[place] + qty >= 0, 'Insufficient stock for ' + label(p) + '.')
+    const parts = allocate(db, p, qty, place, ref, day, next, options)
     p[place] += qty
     db.moves.unshift({
       id: next('MV'),
@@ -81,15 +84,20 @@ function post(db, u, a, day) {
       place,
       reason,
       ref,
+      parts,
       balance: stock(p),
       user,
     })
+    return parts
   }
-  function take(p, qty, reason, ref) {
+  function take(p, qty, reason, ref, line) {
     check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
     const counter = Math.min(p.shop, qty)
-    if (counter) move(p, -counter, reason, ref)
-    if (counter < qty) move(p, counter - qty, reason, ref, 'depot')
+    const parts = []
+    if (counter) parts.push(...move(p, -counter, reason, ref))
+    if (counter < qty) parts.push(...move(p, counter - qty, reason, ref, 'depot'))
+    line.parts = parts
+    line.issueCost = costOf(parts)
     return { shop: counter, depot: qty - counter }
   }
   function make(kind, src) {
@@ -171,7 +179,7 @@ function post(db, u, a, day) {
     if (kind === 'Quote') check(doc.expiry >= day, 'Set a valid quotation expiry date.')
     if (kind === 'Sale') {
       for (const l of lines)
-        l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id)
+        l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       cash(paid, 'Sales', id, method)
     }
     db.docs.unshift(doc)
@@ -233,8 +241,13 @@ function post(db, u, a, day) {
       const qty = number(a.qty, 1, 9999),
         why = required(a.note)
       const direction = type === 'move' || a.direction === 'Remove' ? -1 : 1
-      move(p, direction * qty, why, type === 'move' ? 'Transfer' : 'Adjustment', a.place)
-      if (type === 'move') move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot')
+      const parts = move(p, direction * qty, why, type === 'move' ? 'Transfer' : 'Adjustment', a.place, {
+        batchId: a.batchId,
+        code: a.code,
+        cost: a.cost ? number(a.cost) : p.cost,
+      })
+      if (type === 'move')
+        move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot', { restore: parts })
       ref = p.id
       event = type === 'move' ? 'Transferred stock' : 'Adjusted stock'
     }
@@ -280,9 +293,16 @@ function post(db, u, a, day) {
         swap = r.exchange && item(db, r.exchange)
       if (swap) {
         check(sellable(swap), 'Replacement no longer available.')
-        take(swap, r.qty, 'Exchange issued', r.id)
+        take(swap, r.qty, 'Exchange issued', r.id, r)
       }
-      if (a.restock) move(old, r.qty, 'Return restocked', r.id)
+      const line = locate(locate(db.docs, r.doc).lines, r.sku)
+      const skip = sum(
+        db.returns.filter((x) => x !== r && x.doc === r.doc && x.sku === r.sku && x.status === 'Approved'),
+        (x) => x.qty,
+      )
+      const restore = line.parts ? sliceParts(line.parts, skip, r.qty) : null
+      r.returnCost = restore ? costOf(restore) : line.cost * r.qty
+      if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
       r.delta = ((swap ? swap.price : 0) - r.price) * r.qty
       cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
@@ -318,7 +338,11 @@ function post(db, u, a, day) {
         )
         for (const l of d.lines) {
           for (const [place, qty] of Object.entries(l.issued || { shop: l.qty })) {
-            if (qty) move(item(db, l.id), qty, 'Order cancelled', d.id, place)
+            if (qty)
+              move(item(db, l.id), qty, 'Order cancelled', d.id, place, {
+                restore: l.parts?.filter((t) => t.place === place),
+                cost: l.cost,
+              })
           }
         }
         cash(-d.paid, 'Cancellation', d.id, d.method)
@@ -345,7 +369,7 @@ function post(db, u, a, day) {
         count += qty
         const p = item(db, l.id)
         p.cost = l.price
-        move(p, qty, 'Goods received', ref, a.place || 'depot')
+        move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
       }
       check(count, 'Enter at least one received unit.')
       d.status = d.lines.every((l) => l.qty === l.received) ? 'Received' : 'Partial'
@@ -530,7 +554,7 @@ export function summary(db, from = '', to = '9999') {
     booked: sum(sales, (d) => d.total),
     due: sum(sales, openBalance),
     units: sum(db.products, stock),
-    value: sum(db.products, (p) => stock(p) * p.cost),
+    value: batchValue(db),
   }
 }
 

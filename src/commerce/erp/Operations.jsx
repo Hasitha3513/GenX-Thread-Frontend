@@ -14,6 +14,7 @@ import {
   permit,
   dateKey,
 } from '../domain'
+import { batchValue } from '../batches.js'
 import { machines } from '../../catalogue'
 import { DocButton, CreateDoc, ContactForm, ReturnForm, showDoc } from '../Documents'
 
@@ -106,17 +107,18 @@ function ProductForm({ id }) {
     </Form>
   )
 }
-function StockForm({ id, transfer }) {
+function StockForm({ id, transfer, batchId }) {
   const { db, run } = useApp()
   const p = item(db, id)
   return (
     <Form
       button={transfer ? 'Transfer' : 'Apply adjustment'}
-      submit={(data) => run({ ...data, id, type: transfer ? 'move' : 'stock' }, 'Stock updated')}
+      submit={(data) => run({ ...data, id, batchId, type: transfer ? 'move' : 'stock' }, 'Stock updated')}
     >
       <Photo p={p} />
       <div className="hint">
-        Showroom {p.shop} · Warehouse {p.depot}
+        {batchId ? 'Batch ' + db.batches.find((b) => b.id === batchId).code + ' · ' : ''}Showroom {p.shop} ·
+        Warehouse {p.depot}
       </div>
       <Field
         title={transfer ? 'Transfer direction' : 'Location'}
@@ -166,7 +168,7 @@ function Inspect({ id }) {
           ['Alert at', p.min],
           ['Unit cost', money(p.cost)],
           ['Selling price', money(p.price)],
-          ['Stock value', money(p.cost * stock(p))],
+          ['Stock value', money(batchValue(db, id))],
         ].map(([title, val]) => (
           <div className="tile" key={title}>
             <small>{title}</small>
@@ -212,6 +214,147 @@ function Inspect({ id }) {
         rows={db.moves.filter((m) => m.sku === id)}
         cols={['Date', 'Reason', 'Location', 'Change', 'Balance']}
         draw={(m) => [m.date, m.reason, m.place, m.qty, m.balance]}
+      />
+    </div>
+  )
+}
+function AddBatch() {
+  const { db, run } = useApp()
+  const [id, set] = useState('')
+  const p = item(db, id)
+  return (
+    <Form
+      button="Receive batch"
+      submit={(data) => run({ ...data, type: 'stock', direction: 'Add' }, 'Batch received')}
+    >
+      <Field
+        title="Tyre"
+        name="id"
+        options={[
+          ['', 'Choose a tyre'],
+          ...db.products.filter((x) => !x.verify).map((x) => [x.id, label(x)]),
+        ]}
+        required
+        value={id}
+        onChange={(e) => set(e.target.value)}
+      />
+      <Field
+        title="Batch code"
+        name="code"
+        maxLength="48"
+        required
+        placeholder="Supplier lot or internal code"
+      />
+      <div className="two">
+        <Field title="Units" name="qty" type="number" min="1" max="9999" required />
+        <Field
+          title="Cost per tyre (LKR)"
+          name="cost"
+          type="number"
+          key={id}
+          min="1"
+          defaultValue={p?.cost}
+          required
+        />
+      </div>
+      <Field
+        title="Location"
+        name="place"
+        options={[
+          ['shop', 'Showroom'],
+          ['depot', 'Warehouse'],
+        ]}
+      />
+      <Field title="Supplier / receipt reference" name="note" required />
+      <small>For deliveries against a purchase order use Procurement → Receive goods instead.</small>
+    </Form>
+  )
+}
+export function Batches() {
+  const { db, show } = useApp()
+  const [filter, set] = useState('All batches')
+  const rows = db.batches
+    .slice()
+    .reverse()
+    .filter(
+      (b) =>
+        filter === 'All batches' ||
+        (filter === 'Depleted' ? !stock(b) : filter === 'Showroom' ? b.shop : b.depot),
+    )
+    .map((b) => ({ ...b, tyre: label(item(db, b.sku)) }))
+  const csv = (b) => [b.code, b.tyre, b.date || 'Opening', b.ref, b.shop, b.depot, b.cost, b.cost * stock(b)]
+  return (
+    <Page
+      title="Stock batches"
+      note="Oldest stock goes first within each location. Select a batch to trace its movements."
+      actions={
+        <button className="btn gold" onClick={() => show('Receive batch', <AddBatch />)}>
+          <Plus />
+          Receive batch
+        </button>
+      }
+    >
+      <Grid
+        cols={['Batch', 'Tyre', 'Received', 'Reference', 'Showroom', 'Warehouse', 'Unit cost', 'Value']}
+        rows={rows}
+        filename="Stock batches"
+        csv={csv}
+        tools={
+          <select aria-label="Filter batches" value={filter} onChange={(e) => set(e.target.value)}>
+            {['All batches', 'Showroom', 'Warehouse', 'Depleted'].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        }
+        draw={(b) => [
+          <button
+            className="link"
+            onClick={() => show('Batch · ' + b.code, <BatchDetails batchId={b.id} />, true)}
+          >
+            {b.code}
+          </button>,
+          ...csv(b).slice(1, 6),
+          money(b.cost),
+          money(b.cost * stock(b)),
+        ]}
+      />
+    </Page>
+  )
+}
+function BatchDetails({ batchId }) {
+  const { db, show } = useApp()
+  const b = db.batches.find((x) => x.id === batchId)
+  return (
+    <div className="stack">
+      <Photo p={item(db, b.sku)} />
+      <div className="between wrap">
+        <strong>
+          Showroom {b.shop} · Warehouse {b.depot}
+        </strong>
+        {!!stock(b) && (
+          <button
+            className="btn"
+            onClick={() => show('Transfer batch', <StockForm transfer batchId={b.id} id={b.sku} />)}
+          >
+            Transfer batch
+          </button>
+        )}
+      </div>
+      <Grid
+        compact
+        rows={db.moves.filter((m) => m.parts?.some((x) => x.batch === batchId))}
+        cols={['Date', 'Reference', 'Reason', 'Location', 'Units']}
+        draw={(m) => [
+          m.date,
+          m.ref,
+          m.reason,
+          m.place,
+          Math.sign(m.qty) *
+            sum(
+              m.parts.filter((t) => t.batch === batchId),
+              (x) => x.qty,
+            ),
+        ]}
       />
     </div>
   )

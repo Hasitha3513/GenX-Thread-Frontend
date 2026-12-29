@@ -11,6 +11,7 @@ import {
   Disc3,
 } from 'lucide-react'
 import { transact, seed, staff, profile, label } from './domain'
+import { upgrade } from './batches.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
 const key = 'hmtp:commerce:1',
@@ -58,7 +59,7 @@ export function useLocal(key, initial) {
 }
 function load() {
   const data = localStorage.getItem(key)
-  if (data) return JSON.parse(data)
+  if (data) return upgrade(JSON.parse(data))
   const db = seed()
   localStorage.setItem(key, JSON.stringify(db))
   return db
