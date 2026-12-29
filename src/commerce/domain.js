@@ -1,3 +1,4 @@
+import { issueUnits, releaseUnits, validateUnits } from './suite/stock.js'
 import { operation } from './suite/actions.js'
 import { drawer } from './suite/counter.js'
 import { inventory, unknown, machines } from '../catalogue.js'
@@ -292,6 +293,7 @@ function post(db, u, a, day) {
           doc.dueDate = addDays(day, policy.days)
         }
       }
+      issueUnits(db, doc)
       if (method === 'Cheque') addCheque(doc, amount, src)
       if (delivery) {
         doc.area = src.area || 'Other'
@@ -656,6 +658,7 @@ function post(db, u, a, day) {
       const restore = line.parts ? sliceParts(line.parts, skip, r.qty) : null
       r.returnCost = restore ? costOf(restore) : line.cost * r.qty
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
+      releaseUnits(db, r.doc, r.sku, r.qty, a.restock)
       r.restock = !!a.restock
       Object.assign(r, adjustment(db, r, swap))
       cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
@@ -749,6 +752,7 @@ function post(db, u, a, day) {
           'Only outstanding orders can be cancelled.',
         )
         for (const l of d.lines) {
+          releaseUnits(db, d.id, l.id, l.qty, true)
           for (const [place, qty] of Object.entries(l.issued || { shop: l.qty })) {
             if (qty)
               move(item(db, l.id), qty, 'Order cancelled', d.id, place, {
@@ -856,6 +860,7 @@ function post(db, u, a, day) {
     } else throw Error('Unknown action.')
     if (sale) track(d, day)
   }
+  validateUnits(db)
   syncRewards(db, day)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref

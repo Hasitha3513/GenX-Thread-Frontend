@@ -438,6 +438,7 @@ export function Document({ id }) {
         draw={(l) => [
           <span className="wraptext">
             {l.label}
+            {l.serials?.length > 0 && <small>Serial · {l.serials.join(', ')}</small>}
             {purchase && <small>{money(l.price)} each</small>}
           </span>,
           l.qty,

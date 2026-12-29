@@ -97,6 +97,7 @@ export function ledger(db, from = '', to = '9999') {
       Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
       Cancellation: advance,
       Procurement: ap,
+      Import: inventory,
       Expense: 'Operating expenses',
       'Other income': 'Other income',
     }[c.category]

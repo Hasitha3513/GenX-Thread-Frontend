@@ -65,6 +65,8 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'claims',
+    'serials',
     'pos',
     'tills',
     'ledgers',
@@ -82,6 +84,9 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'claims',
+    'warehouse',
+    'serials',
     'dashboard',
     'notifications',
     'inventory',

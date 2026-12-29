@@ -78,3 +78,62 @@ test('Partial COD handovers cannot double count income', () => {
   assert.equal(handed(s.db, id), d.total)
   assert.equal(s.db.cash.length, n)
 })
+import { dotDate, landed } from '../src/commerce/suite/stock.js'
+function tagged(s, p = s.db.products[0], serial = 'TYRE-1') {
+  return s.op('Register serial', { batch: 'OPEN-' + p.id, serial, dot: '1225', warranty: 365 }, 'stock')
+}
+function issued(s) {
+  const p = s.db.products[0],
+    unit = tagged(s)
+  s.post({ type: 'Sale', party: 'customer', method: 'Cash', lines: [{ id: p.id, qty: 1 }] })
+  return unit
+}
+test('DOT and issuance follow FIFO. Claims require inspection and a matching replacement', () => {
+  const s = scenario(),
+    unit = issued(s)
+  assert.equal(records(s.db, 'unit')[0].invoice, s.db.docs[0].id)
+  assert.throws(() => tagged(s), /distinct/)
+  assert.throws(() => dotDate('5425'))
+  const id = s.op('Open claim', { unit, note: 'Sidewall' }, 'customer')
+  assert.throws(() => s.op('Claim decision', { id, approve: true }))
+  s.op('Inspect claim', { id, note: 'verified' }, 'stock')
+  const replacement = tagged(s, s.db.products[0], 'TYRE-2')
+  s.op('Claim decision', { id, approve: true, replacement, note: 'reviewed' })
+  s.op('Close supplier claim', { id, amount: 200, note: 'ABC' })
+  assert.equal(s.db.cash[0].amount, 200)
+  assert.equal(records(s.db, 'unit')[1].status, 'Replaced')
+})
+test('Counts apply once after review and reject stale stock', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    data = { sku: p.id, place: 'shop', count: p.shop + 1, note: 'A' }
+  const id = s.op('Submit count', data, 'stock')
+  assert.throws(() => s.op('Review count', { id, approve: true }, 'stock'))
+  s.op('Review count', { id, approve: true })
+  assert.equal(s.db.products[0].shop, p.shop + 1)
+  assert.throws(() => s.op('Review count', { id, approve: true }))
+  const newer = s.op('Submit count', { ...data, count: 0 })
+  s.post({ type: 'Sale', party: 'customer', method: 'Cash', lines: [{ id: p.id, qty: 1 }] })
+  assert.throws(() => s.op('Review count', { id: newer, approve: true }), /changed/)
+})
+test('Standalone import updates lot value and bank once', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    data = {
+      qty: 8,
+      foreign: 100,
+      fx: 300,
+      freight: 600,
+      duty: 100,
+      clearing: 100,
+      currency: 'USD',
+      code: 'SEA01',
+      sku: p.id,
+      supplier: s.db.suppliers[0].id,
+    }
+  s.op('Receive import', data)
+  assert.equal(landed(data).cost, 30100)
+  assert.equal(s.db.batches.at(-1).cost, 30100)
+  assert.equal(s.db.cash[0].amount, -240800)
+  assert.throws(() => s.op('Receive import', data))
+})
