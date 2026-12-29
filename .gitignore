@@ -1,0 +1,11 @@
+.openai/*
+node_modules/
+.env
+.env.*
+.DS_Store
+*.log
+*.tar.gz
+*.zip
+
+/dist/
+.vite/
