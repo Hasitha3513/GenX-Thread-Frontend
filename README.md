@@ -226,3 +226,5 @@ To review artwork, open `/?previewSeason=christmas`, replacing the last value wi
 G21–G25 • Sales fulfilment links variants, verified fitments, quote revisions and customer sign-off. Area deliveries supports split handovers. The local demo records typed signatures or codes and takes COD once, at final handover.
 
 G26–G30 • Collections & close includes promise tracking, bank groups with fee postings, deposit allocations, supplier comparisons and dated tax reviews. Demo rates require approval and are not tax advice.
+
+G31–G35 • Customer programmes covers expiring campaign awards, company CSV requests, communication consent, simulated sends, ticket escalation and reviewed seasonal drafts. Select the branch before drafting. The storefront sees that browser’s published design. Use separate sales and manager logins for review.

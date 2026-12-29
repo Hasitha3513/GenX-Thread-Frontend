@@ -1,4 +1,5 @@
 import { effectiveTaxes } from './billing.js'
+import { CustomerOptions } from './advanced/Engagement'
 import { Lookup } from './advanced/Trade'
 import { Act as TradeAct } from './advanced/Board'
 import { t } from './suite/locale.js'
@@ -349,7 +350,7 @@ function Browse({ add, wishes, toggle, saved }) {
     </>
   )
 }
-function Cart({ cart: standard, setCart, checkout, dealId }) {
+function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
   const { db, user, run } = useApp()
   const [delivery, change] = useState('Pickup')
   const customer = db.customers.find((c) => c.id === user?.id)
@@ -358,10 +359,17 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
     db.deals.find(
       (x) => x.id === dealId && x.party === user?.id && x.status === 'Accepted' && x.expiry >= dateKey(),
     )
-  const cart = deal ? [{ id: deal.sku, qty: deal.qty }] : standard
-  const lines = deal
-    ? [{ ...cart[0], price: Math.min(item(db, deal.sku).price, deal.price) }]
-    : cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
+  const bulk =
+    bulkId &&
+    db.ops.find(
+      (r) => r.kind === 'bulk' && r.party === user?.id && r.id === bulkId && r.status === 'Approved',
+    )
+  const cart = bulk ? bulk.lines : deal ? [{ id: deal.sku, qty: deal.qty }] : standard
+  const lines = bulk
+    ? bulk.lines
+    : deal
+      ? [{ ...cart[0], price: Math.min(item(db, deal.sku).price, deal.price) }]
+      : cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
   const invalid = cart.some((l) => {
     const p = item(db, l.id)
     return !sellable(p) || stock(p) < l.qty
@@ -387,6 +395,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
       {
         type: 'checkout',
         deal: dealId,
+        bulk: bulkId,
         redeem: Number(redeem),
         expectedTotal: invoice.grand + fee,
         lines,
@@ -396,16 +405,16 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
       },
       null,
       (id) => {
-        if (!deal) setCart([])
+        if (!deal && !bulk) setCart([])
         location.assign('/account/#order-' + id)
       },
       () => {
-        if (!deal) setCart([])
+        if (!deal && !bulk) setCart([])
         location.assign('/account/#review')
       },
     )
   }
-  if (dealId && !deal)
+  if ((dealId && !deal) || (bulkId && !bulk))
     return (
       <Empty>
         Agreement unavailable or expired.{' '}
@@ -745,6 +754,7 @@ function Account({ current, cart, setCart }) {
           </div>
         ))}
       <MemberCard />
+      <CustomerOptions />
       <Requests current={current} />
       <Tracking {...{ orders, current, cart, setCart }} />
       {quotes.length > 0 && (
@@ -888,6 +898,8 @@ export default function Store({ account }) {
           ) : (
             <Account {...{ current, cart, setCart }} />
           )
+        ) : current.startsWith('bulk-') ? (
+          <Cart cart={cart} setCart={setCart} checkout bulkId={current.slice(5)} />
         ) : current.startsWith('deal-') ? (
           <Cart cart={cart} setCart={setCart} checkout dealId={current.slice(5)} />
         ) : ['cart', 'checkout'].includes(current) ? (

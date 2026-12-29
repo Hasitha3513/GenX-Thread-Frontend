@@ -71,6 +71,7 @@ import { Sourcing } from '../advanced/Sourcing'
 import { Service } from '../advanced/Service'
 import { Trade } from '../advanced/Trade'
 import { Treasury } from '../advanced/Treasury'
+import { Engagement } from '../advanced/Engagement'
 const sections = [
   [
     'Workspace',
@@ -151,6 +152,7 @@ const sections = [
       ['service', 'Tyre lifecycle', Layers],
       ['trade', 'Sales fulfilment', Layers],
       ['treasury', 'Collections & close', Layers],
+      ['engagement', 'Customer programmes', Layers],
       ['settings', 'Settings', Settings],
     ],
   ],
@@ -549,6 +551,8 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
       return <Trade key={page} />
     case 'treasury':
       return <Treasury key={page} />
+    case 'engagement':
+      return <Engagement key={page} />
     case 'settings':
       return <Preferences seasonal={seasonal} />
     case 'notifications':

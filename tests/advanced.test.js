@@ -308,3 +308,99 @@ test('G29-G30 statement discrepancies, dual approval, overlap protection and pro
   assert.equal(s.doc(d).bill.tax, (s.p.price * 0.07) | 0)
   assert.ok(taxReview(s.db, dateKey(1), dateKey(1)).every((x) => x.ok))
 })
+import { wallet } from '../src/commerce/rewards.js'
+import { ticketStage } from '../src/commerce/advanced/engagement.js'
+import { calendarRows } from '../src/seasons/calendar.js'
+test('G31 only budgeted grants expire, with an advance reminder', () => {
+  const s = setup(),
+    party = s.party,
+    before = wallet(s.db, party).balance
+  const id = s.op('Create offer', {
+    name: 'December',
+    from: dateKey(),
+    to: dateKey(10),
+    days: 4,
+    remind: 2,
+    budget: 100,
+  })
+  s.op('Award points', { id, party, points: 100 })
+  assert.throws(() => s.op('Award points', { id, party: s.db.customers[1].id, points: 1 }))
+  assert.equal(wallet(s.db, party, dateKey(2)).expiring.length, 1)
+  assert.equal(wallet(s.db, party, dateKey(4)).balance, before + 100)
+  assert.equal(wallet(s.db, party, dateKey(5)).balance, before)
+})
+test('G32 retain good lines, require owner, recheck contract and prevent duplicate checkout', () => {
+  const s = setup(),
+    owner = { id: s.db.customers[1].id, role: 'Customer' },
+    sku = s.p.id
+  const co = s.op('Register company', { party: owner.id, name: 'Works' })
+  s.op('Add buyer', { id: co, buyer: s.party })
+  s.op('Set contract', { party: owner.id, sku, price: s.p.price - 500, until: dateKey(3) })
+  const lines = sku + ',1'
+  const id = s.op('Import bulk order', { lines: lines + '\nmissing,1' }, 'customer')
+  assert.equal(s.rows('bulk')[0].lines.length, 2)
+  const review = (who) => s.op('Review bulk order', { id, status: 'Approved' }, who)
+  assert.throws(() => review(owner))
+  s.op('Import bulk order', { id, lines }, 'customer')
+  assert.throws(() => review('customer'))
+  review(owner)
+  const checkout = () =>
+    s.post(
+      {
+        ...s.db.customers[0],
+        type: 'checkout',
+        delivery: 'Pickup',
+        method: 'Pay on pickup',
+        lines: s.rows('bulk')[0].lines,
+        bulk: id,
+      },
+      'customer',
+    )
+  assert.equal(s.doc(checkout()).lines[0].price, s.p.price - 500)
+  assert.throws(checkout)
+})
+test('G33-G34 consent, failed retry deduplication, escalation and reopening', () => {
+  const s = setup(),
+    party = s.party
+  s.op(
+    'Save communication preferences',
+    { language: 'සිංහල', channel: 'SMS', Marketing: 'No', Service: 'Yes', Orders: 'Yes' },
+    'customer',
+  )
+  const send = (topic) => s.op('Queue message', { topic, party, reference: 'one', note: 'demo' })
+  assert.throws(() => send('Marketing'))
+  const id = send('Orders')
+  const result = (status) => s.op('Simulate delivery', { id, status })
+  result('Failed')
+  result('Delivered')
+  assert.throws(() => result('Delivered'))
+  assert.throws(() => send('Orders'))
+  const t = s.op('New ticket', { note: 'Original', category: 'Delivery' }, 'customer')
+  s.op('Set deadlines', {
+    id: t,
+    ref: s.sale(),
+    replyBy: dateKey(),
+    resolveBy: dateKey(3),
+    priority: 'High',
+    supervisor: 'Lee',
+  })
+  assert.equal(ticketStage(s.rows('ticket')[0], dateKey(1)), 'Reply overdue')
+  s.op('Escalate ticket', { id: t, note: 'Missed reply' }, 'admin', 1)
+  for (const status of ['Resolved', 'Reopened'])
+    s.op('Update ticket', { id: t, owner: 'Lee', status, note: 'Checked' }, 'admin', 1)
+  assert.equal(s.rows('ticket')[0].note, 'Original')
+  assert.equal(s.rows('ticket')[0].trail.length, 3)
+})
+test('G35 Christmas draft is isolated until approved publication and rolls back exactly once', () => {
+  const s = setup(),
+    current = () => calendarRows(s.db.seasonCalendar).find((x) => x.id === 'christmas').design
+  const id = s.op('Save design draft', { event: 'christmas', design: 'tree' }, 'sales')
+  assert.equal(current(), 'classic')
+  assert.throws(() => s.op('Publish design', { id }))
+  s.op('Approve design', { id })
+  s.op('Publish design', { id })
+  assert.equal(current(), 'tree')
+  s.op('Roll back design', { id })
+  assert.equal(current(), 'classic')
+  assert.throws(() => s.op('Roll back design', { id }))
+})

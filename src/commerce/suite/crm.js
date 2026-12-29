@@ -326,6 +326,8 @@ export const crmActions = {
       const x = find('ticket')
       x.owner = required(a.owner)
       x.status = choice(a.status, ['Assigned', 'Resolved', 'Reopened'])
+      if (x.status === 'Reopened') x.escalated = false
+      else x.firstReply ??= day
       x.trail.push({ date: day, user: u.id, note: required(a.note), status: x.status })
       return x
     },

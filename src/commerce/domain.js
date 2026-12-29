@@ -1,3 +1,4 @@
+import { bulkCheckout } from './advanced/engagement.js'
 import { remaining, trip } from './advanced/trade.js'
 import { checkOperator, trace } from './advanced/shared.js'
 import { priceFor, syncCRM, companyFor } from './suite/crm.js'
@@ -219,6 +220,7 @@ function post(db, u, a, day, approved = false) {
   function make(kind, src) {
     const online = type === 'checkout',
       buy = kind === 'Purchase'
+    const bulk = online && src.bulk ? bulkCheckout(db, src, user, day) : null
     const deal = online && src.deal ? locate(db.deals, src.deal) : null
     if (deal) {
       if (deal.company) check(companyFor(db, user)?.id === deal.company, 'Company membership changed.')
@@ -240,7 +242,7 @@ function post(db, u, a, day, approved = false) {
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
       if (online)
         check(
-          l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day)),
+          l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day, !!bulk)),
           'A price changed. Review your basket.',
         )
       return {
@@ -255,7 +257,7 @@ function post(db, u, a, day, approved = false) {
     const id = next(prefix[kind]),
       date = day
     const delivery = online && src.delivery === 'Delivery'
-    const member = wallet(db, online ? user : src.party)
+    const member = wallet(db, online ? user : src.party, day)
     const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
     check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
     const fee = delivery && !member.free ? db.settings.fee : 0
@@ -360,6 +362,11 @@ function post(db, u, a, day, approved = false) {
       deal.status = 'Ordered'
       deal.order = id
       doc.source = deal.id
+    }
+    if (bulk) {
+      bulk.status = 'Ordered'
+      bulk.order = doc.id
+      doc.source = bulk.id
     }
     db.docs.unshift(doc)
     return doc
