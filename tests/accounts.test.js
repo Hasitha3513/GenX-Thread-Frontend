@@ -215,3 +215,24 @@ test('benefit changes preserve existing point balances and award rates', () => {
   assert.equal(doc(id).earned, Math.floor(p.price / 50))
   assert.throws(() => checkout({ redeem: 100 }))
 })
+
+import { upgrade } from '../src/commerce/schema.js'
+test('an older browser profile retains records on repeated upgrades without inventing awards', () => {
+  const { db } = setup()
+  const older = db()
+  const saved = structuredClone(older.docs)
+  for (const key of ['taxes', 'points', 'rewardPlan', 'credit', 'closedThrough', 'journals'])
+    delete older[key]
+  upgrade(older)
+  const first = structuredClone(older)
+  assert.deepEqual(upgrade(older), first)
+  assert.deepEqual(older.docs, saved)
+  assert.equal(wallet(older, 'customer').balance, 0)
+  assert.ok(older.taxes.every((x) => !x.enabled))
+})
+test('a transfer memo cannot be mistaken for a stock posting in the ledger', () => {
+  const { db, post, p } = setup()
+  const before = ledger(db())
+  post('move', { id: p.id, qty: 1, place: p.shop ? 'shop' : 'depot', note: 'Opening stock' })
+  assert.deepEqual(ledger(db()), before)
+})

@@ -112,7 +112,7 @@ export function ledger(db, from = '', to = '9999') {
     pair(date, r.id, 'Cost of sales', inventory, (r.issueCost || 0) - restored, 'Return cost')
   }
   for (const m of db.moves)
-    if (m.ref === 'Adjustment' || m.reason === 'Opening stock') {
+    if (m.ref === 'Adjustment' || (m.ref === m.sku && m.reason === 'Opening stock')) {
       const cost = costOf(m.parts || [])
       if (m.qty < 0) pair(m.date, m.id, 'Stock write-offs', inventory, cost, m.reason)
       else pair(m.date, m.id, inventory, 'Stock clearing', cost, m.reason)
