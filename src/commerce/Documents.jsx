@@ -15,6 +15,7 @@ import {
   dateKey,
   sellable,
   methods,
+  payable,
 } from './domain'
 export function ContactForm({ supplier = false, row }) {
   const { user, run } = useApp()
@@ -67,6 +68,28 @@ export function Pick({ products, onPick }) {
     </div>
   )
 }
+function Payment({ account = false, purchase = false }) {
+  const [method, set] = useState('Cash')
+  return (
+    <>
+      <Field
+        title="Payment method"
+        name="method"
+        value={method}
+        onChange={(e) => set(e.target.value)}
+        options={[...methods, ...(purchase ? [] : ['Cheque']), ...(account ? ['On account'] : [])]}
+      />
+      {method === 'Cheque' && (
+        <>
+          <Field title="Bank" name="bank" required />
+          <Field title="Cheque number" name="chequeNo" required />
+          <Field title="Cheque date" type="date" name="due" defaultValue={dateKey()} required />
+          <small>Recorded as outstanding until cleared.</small>
+        </>
+      )}
+    </>
+  )
+}
 export function CreateDoc({ kind, initial }) {
   const { db, run, show } = useApp()
   const purchase = kind === 'Purchase',
@@ -89,7 +112,7 @@ export function CreateDoc({ kind, initial }) {
           required
         />
         {sale ? (
-          <Field title="Payment" name="method" options={[...methods, 'On account']} />
+          <Payment account />
         ) : purchase ? (
           <Field
             title="Expected delivery"
@@ -155,7 +178,7 @@ export function showDoc(show, id) {
   show('Document ' + id, <Document id={id} />, true)
 }
 function Action({ d, type }) {
-  const { run, show } = useApp()
+  const { run, show, db } = useApp()
   const [qty, set] = useState({})
   const receive = type === 'receive',
     conversion = type === 'convert'
@@ -199,20 +222,16 @@ function Action({ d, type }) {
         </>
       ) : (
         <>
-          <Field
-            title="Payment method"
-            name="method"
-            options={conversion ? [...methods, 'On account'] : methods}
-          />
+          <Payment account={conversion} purchase={type === 'payPO'} />
           {!conversion && (
             <Field
               title="Amount (LKR)"
               name="amount"
               min="1"
-              max={openBalance(d)}
+              max={payable(db, d)}
               required
               type="number"
-              defaultValue={openBalance(d)}
+              defaultValue={payable(db, d)}
             />
           )}
         </>
@@ -380,6 +399,13 @@ export function Document({ id }) {
           <strong>Balance {money(openBalance(d))}</strong>
         </div>
       )}
+      {db.cheques
+        .filter((c) => c.doc === d.id)
+        .map((c) => (
+          <div className="hint" key={c.id}>
+            Cheque {c.code} · {c.bank} · {money(c.amount)} · {c.due} · {c.status}
+          </div>
+        ))}
       {returns.map((r) => (
         <div className="row wrap" key={r.id}>
           {r.id} · {r.qty} × {r.label}
@@ -413,7 +439,7 @@ export function Document({ id }) {
           </>
         )}
         {(sale || d.status === 'Received') &&
-          openBalance(d) > 0 &&
+          payable(db, d) > 0 &&
           action(purchase ? 'payPO' : 'paySale', 'Record payment', true)}
         {canReturn && (permit(user, 'return') || permit(user, 'request')) && (
           <button className="btn" onClick={() => show('Return or exchange', <ReturnForm d={d} />)}>

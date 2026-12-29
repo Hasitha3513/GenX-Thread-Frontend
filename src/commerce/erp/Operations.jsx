@@ -469,7 +469,8 @@ const docStatus = (d) => (d.status === 'Open' && d.expiry < dateKey() ? 'Expired
 export function Docs({ page }) {
   const { db, show } = useApp()
   const [status, set] = useState(''),
-    [balance, filter] = useState(false)
+    [balance, filter] = useState(false),
+    [method, pick] = useState('')
   const [kind, title, note] = {
     orders: ['Sale', 'Online orders', 'Confirm, prepare and complete web orders.'],
     sales: ['Sale', 'Sales & invoices', 'Counter sales, web orders and outstanding customer balances.'],
@@ -479,7 +480,12 @@ export function Docs({ page }) {
   const quote = kind === 'Quote',
     buy = kind === 'Purchase'
   const list = db.docs.filter((d) => d.type === kind && (page !== 'orders' || d.online))
-  const rows = list.filter((d) => (!status || docStatus(d) === status) && (!balance || openBalance(d) > 0))
+  const rows = list.filter(
+    (d) =>
+      (!status || docStatus(d) === status) &&
+      (!balance || openBalance(d) > 0) &&
+      (!method || d.method === method),
+  )
   return (
     <Page title={title} note={note} actions={page !== 'orders' && <NewDoc kind={kind} />}>
       <Grid
@@ -497,6 +503,14 @@ export function Docs({ page }) {
         filename={page}
         tools={
           <>
+            {kind === 'Sale' && (
+              <select aria-label="Payment method" value={method} onChange={(e) => pick(e.target.value)}>
+                <option value="">All methods</option>
+                {[...new Set(list.map((d) => d.method))].map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            )}
             {!quote && (
               <label className="row">
                 <input type="checkbox" checked={balance} onChange={(e) => filter(e.target.checked)} />{' '}
@@ -515,7 +529,7 @@ export function Docs({ page }) {
           <DocButton d={d} />,
           d.name,
           d.date,
-          quote || buy ? d.expiry : d.online ? 'Online' : 'Counter',
+          quote || buy ? d.expiry : (d.online ? 'Online' : 'Counter') + ' · ' + d.method,
           <strong>{money(d.total)}</strong>,
           ...(quote ? [] : [money(openBalance(d))]),
           <Badge>{docStatus(d)}</Badge>,
@@ -527,7 +541,7 @@ export function Docs({ page }) {
           d.id,
           d.name,
           d.date,
-          quote || buy ? d.expiry : d.online ? 'Online' : 'Counter',
+          quote || buy ? d.expiry : (d.online ? 'Online' : 'Counter') + ' · ' + d.method,
           d.total,
           ...(quote ? [] : [openBalance(d)]),
           docStatus(d),

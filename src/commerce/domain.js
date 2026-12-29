@@ -15,6 +15,13 @@ export const sellable = (p) => !!p && p.active && !p.verify && p.price > 0
 export const alerts = (db) =>
   db.products.filter((p) => sellable(p) && stock(p) <= p.min).sort((a, b) => stock(a) - stock(b))
 export const methods = ['Cash', 'Bank transfer', 'Card demo']
+export const held = (c) => ['Pending', 'Deposited'].includes(c.status)
+export const payable = (db, d) =>
+  openBalance(d) -
+  sum(
+    db.cheques.filter((c) => c.doc === d.id && held(c)),
+    (c) => c.amount,
+  )
 export const openBalance = (d) => (d.status === 'Cancelled' || d.type === 'Quote' ? 0 : d.total - d.paid)
 export const stages = ['Placed', 'Confirmed', 'Ready', 'Completed']
 export const unitsLeft = (db, d, l) =>
@@ -33,7 +40,7 @@ export const matchesDemo = (id, pwd) => Object.hasOwn(profile, id) && profile[id
 export const staff = (u) => u && u.role !== 'Customer'
 const allowed = {
   Manager: 'all',
-  Sales: ['Sale', 'Quote', 'fulfil', 'convert', 'void', 'paySale', 'return', 'resolve', 'customer'],
+  Sales: ['Sale', 'Quote', 'fulfil', 'convert', 'void', 'paySale', 'cheque', 'return', 'resolve', 'customer'],
   Inventory: ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO'],
   Customer: ['checkout', 'cancelOrder', 'request', 'customer'],
 }
@@ -69,6 +76,33 @@ function post(db, u, a, day) {
   const user = u.id
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
     if (amount) db.cash.unshift({ id: next('TX'), date: day, amount, category, ref, method, note, user })
+  }
+  function addCheque(d, amount, data) {
+    const bank = required(data.bank),
+      code = required(data.chequeNo)
+    check(
+      !db.cheques.some(
+        (c) => c.bank.toLowerCase() === bank.toLowerCase() && c.code.toLowerCase() === code.toLowerCase(),
+      ),
+      'Cheque already registered at this bank.',
+    )
+    check(
+      /^\d{4}-\d{2}-\d{2}$/.test(data.due) &&
+        Number.isFinite(Date.parse(data.due)) &&
+        new Date(data.due).toISOString().startsWith(data.due),
+      'Enter the cheque date.',
+    )
+    db.cheques.unshift({
+      id: next('CHQ'),
+      doc: d.id,
+      name: d.name,
+      code,
+      bank,
+      amount,
+      due: data.due,
+      date: day,
+      status: 'Pending',
+    })
   }
   function move(p, qty, reason, ref, place = 'shop', options = {}) {
     check(['shop', 'depot'].includes(place), 'Choose a location.')
@@ -180,6 +214,8 @@ function post(db, u, a, day) {
     if (kind === 'Sale') {
       for (const l of lines)
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
+      if (!online) check([...methods, 'On account', 'Cheque'].includes(method), 'Invalid sale method.')
+      if (method === 'Cheque') addCheque(doc, amount, src)
       cash(paid, 'Sales', id, method)
     }
     db.docs.unshift(doc)
@@ -263,6 +299,24 @@ function post(db, u, a, day) {
       address: a.address || '',
     })
     event = type === 'supplier' ? 'Supplier saved' : 'Customer saved'
+  } else if (type === 'cheque') {
+    const c = locate(db.cheques, a.id),
+      d = locate(db.docs, c.doc)
+    check(held(c) && d.status !== 'Cancelled', 'Cheque closed.')
+    if (a.status === 'Deposited')
+      check(c.status === 'Pending' && day >= c.due, 'Deposit on or after the cheque date.')
+    else if (a.status === 'Cleared') {
+      check(c.status === 'Deposited' && c.amount <= openBalance(d), 'Deposit before clearing.')
+      cash(c.amount, 'Sales', d.id, 'Cheque', c.id)
+      d.paid += c.amount
+    } else if (a.status === 'Bounced' || a.status === 'Withdrawn') {
+      check(a.status === (c.status === 'Pending' ? 'Withdrawn' : 'Bounced'), 'Invalid cheque transition.')
+      c.reason = required(a.reason)
+    } else throw Error('Choose a cheque action.')
+    c.status = a.status
+    c.updated = day
+    ref = c.id
+    event = 'Cheque ' + c.status.toLowerCase() + ' · ' + d.id
   } else if (type === 'entry') {
     ref = required(a.note)
     const sign = a.direction === 'Income' ? 1 : -1
@@ -320,7 +374,14 @@ function post(db, u, a, day) {
         d.type === 'Quote' && d.status === 'Open' && d.expiry >= day,
         'Only valid open quotations can be converted.',
       )
-      const inv = make('Sale', { ...d, source: d.id, method: a.method })
+      const inv = make('Sale', {
+        ...d,
+        source: d.id,
+        method: a.method,
+        bank: a.bank,
+        chequeNo: a.chequeNo,
+        due: a.due,
+      })
       d.status = 'Converted'
       d.invoice = inv.id
       ref = inv.id
@@ -344,6 +405,12 @@ function post(db, u, a, day) {
                 cost: l.cost,
               })
           }
+        }
+        for (const c of db.cheques.filter((c) => c.doc === d.id && held(c))) {
+          check(c.status === 'Pending', 'Resolve the deposited cheque before cancelling.')
+          c.status = 'Withdrawn'
+          c.reason = 'Order cancelled'
+          c.updated = day
         }
         cash(-d.paid, 'Cancellation', d.id, d.method)
         d.paid = 0
@@ -379,12 +446,17 @@ function post(db, u, a, day) {
         (sale && type === 'paySale') || (purchase && d.status === 'Received' && type === 'payPO'),
         'Payment unavailable.',
       )
-      check(methods.includes(a.method), 'Select a valid payment method.')
-      const amt = number(a.amount, 1, openBalance(d))
-      d.paid += amt
+      check(methods.includes(a.method) || (sale && a.method === 'Cheque'), 'Select a valid payment method.')
+      const amt = number(a.amount, 1, payable(db, d))
       d.method = a.method
-      cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
-      event = 'Payment recorded'
+      if (a.method === 'Cheque') {
+        addCheque(d, amt, a)
+        event = 'Cheque received'
+      } else {
+        d.paid += amt
+        cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
+        event = 'Payment recorded'
+      }
     } else if (type === 'request' || type === 'return') {
       check(
         sale && d.status === 'Completed' && d.paid === d.total,

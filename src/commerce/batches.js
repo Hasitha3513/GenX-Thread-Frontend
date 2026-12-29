@@ -1,5 +1,6 @@
 // Opening balances also migrate old browser databases without inventing receipt dates.
 export function upgrade(db) {
+  db.cheques ??= []
   db.batches ??= db.products.map((p) => ({
     id: 'OPEN-' + p.id,
     sku: p.id,

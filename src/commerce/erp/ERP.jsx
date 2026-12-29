@@ -8,6 +8,7 @@ import {
   ShoppingCart,
   ShoppingBag,
   Wallet,
+  Landmark,
   ChartNoAxesCombined,
   Users,
   Contact,
@@ -28,10 +29,11 @@ import {
   CheckCheck,
 } from 'lucide-react'
 import { useApp, Logo, useHash, signOut, useLocal, Badge, Grid, Photo, SearchBox, Empty } from '../context'
-import { sum, stock, summary, money, dateKey, alerts, label } from '../domain'
+import { sum, openBalance, stock, summary, money, dateKey, alerts, label } from '../domain'
 import { DocButton, showDoc } from '../Documents'
 import { Page, Batches, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
 import { Finance, Reports, Settings as Preferences } from './Finance'
+import { Cheques } from './Cheques'
 import './erp.css'
 
 const sections = [
@@ -47,6 +49,7 @@ const sections = [
     [
       ['orders', 'Online orders', ShoppingBag, 'S'],
       ['sales', 'Sales & invoices', ShoppingCart, 'S'],
+      ['cheques', 'Cheque register', Landmark, 'S'],
       ['quotes', 'Quotations', FileText, 'S'],
       ['returns', 'Returns & exchanges', RotateCcw, 'S'],
       ['customers', 'Customers', Users, 'S'],
@@ -361,6 +364,8 @@ function MainView({ page, notices }) {
       return <People supplier={page === 'suppliers'} />
     case 'returns':
       return <Returns />
+    case 'cheques':
+      return <Cheques />
     case 'finance':
       return <Finance />
     case 'reports':
@@ -415,6 +420,19 @@ export default function ERP() {
     ...(user.role === 'Inventory'
       ? []
       : [
+          ...db.cheques
+            .filter(
+              (c) =>
+                (c.status === 'Pending' && c.due <= dateKey()) ||
+                (c.status === 'Bounced' && openBalance(db.docs.find((x) => x.id === c.doc)) > 0),
+            )
+            .map((c) => ({
+              id: c.id + c.status,
+              icon: Landmark,
+              title: c.bank + ' · ' + c.code,
+              detail: (c.status === 'Pending' ? 'Deposit due' : 'Bounced') + ' · ' + money(c.amount),
+              doc: c.doc,
+            })),
           ...orders.map((d) => ({
             id: d.id + d.status,
             icon: ShoppingBag,

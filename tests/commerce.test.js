@@ -355,3 +355,38 @@ test('batch receipts, specific transfers, FIFO allocation and restock preserve a
         p[loc],
       )
 })
+test('cheques reserve outstanding balances without moving cash and settle exactly once', () => {
+  const { perform, cash, doc, db, line } = setup(),
+    before = cash()
+  const sale = {
+    party: 'customer',
+    lines: [line()],
+    method: 'Cheque',
+    chequeNo: '0091',
+    bank: 'ABC',
+    due: dateKey(),
+  }
+  const id = perform('Sale', sale)
+  assert.throws(() => perform('Sale', sale), /already/)
+  const ch = db().cheques[0].id
+  assert.equal(cash(), before)
+  assert.throws(() => perform('paySale', { id, amount: 1, method: 'Cash' }))
+  assert.throws(() => perform('cheque', { id: ch, status: 'Cleared' }))
+  perform('cheque', { id: ch, status: 'Deposited' })
+  perform('cheque', { id: ch, status: 'Cleared' })
+  assert.equal(cash() - before, doc(id).total)
+  assert.equal(openBalance(doc(id)), 0)
+  assert.throws(() => perform('cheque', { id: ch, status: 'Cleared' }))
+})
+test('bounced partial cheques reopen the receivable for cash collection', () => {
+  const { perform, db, doc, line, cash } = setup()
+  const id = perform('Sale', { party: 'customer', method: 'On account', lines: [line()] })
+  const before = cash()
+  perform('paySale', { id, method: 'Cheque', amount: 2000, bank: 'Test', due: dateKey(), chequeNo: '0001' })
+  const ch = db().cheques[0].id
+  perform('cheque', { id: ch, status: 'Deposited' })
+  perform('cheque', { id: ch, status: 'Bounced', reason: 'Returned' })
+  assert.equal(cash(), before)
+  perform('paySale', { id, method: 'Cash', amount: doc(id).total })
+  assert.equal(cash() - before, doc(id).total)
+})
