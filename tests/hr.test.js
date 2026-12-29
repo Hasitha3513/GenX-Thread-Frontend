@@ -287,3 +287,16 @@ test('Calendar-day policy prorates monthly pay and fixed allowance inclusive of 
   assert.equal(s.calc().allowance, 1400)
   assert.equal(s.calc().etfBase, 43400)
 })
+
+test('Sample workforce adds real HR records once, with shifts but no payments or logins', () => {
+  const s = setup()
+  s.op('Create sample team', {})
+  assert.equal(records(s.db, 'employee').length, 9)
+  assert.equal(records(s.db, 'attendance').length, 8)
+  assert.equal(records(s.db, 'roster').length, 8)
+  assert.equal(records(s.db, 'payItem').length, 2)
+  assert.equal(records(s.db, 'staff').length, 0)
+  assert.equal(records(s.db, 'payroll').length, 0)
+  assert.equal(records(s.db, 'employee').find((x) => x.id === s.employee).name, hire.name)
+  assert.throws(() => s.op('Create sample team', {}))
+})

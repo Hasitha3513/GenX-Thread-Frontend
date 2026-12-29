@@ -16,6 +16,7 @@ import {
   Disc3,
 } from 'lucide-react'
 import { transact, seed, staff, profile, label } from './domain'
+import { needsInitialTeam } from './hr/samples.js'
 import { upgrade } from './schema.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
@@ -134,9 +135,19 @@ export function useLocal(key, initial) {
 }
 function load() {
   const data = localStorage.getItem(key)
-  if (data) return upgrade(JSON.parse(data))
-  const db = seed()
-  localStorage.setItem(key, JSON.stringify(db))
+  const db = data ? upgrade(JSON.parse(data)) : seed()
+  const day = dateKey()
+  if (localStorage.setItem && needsInitialTeam(db, day)) {
+    const sample = transact(
+      db,
+      { id: 'admin', role: 'Manager' },
+      { type: 'operation', op: 'Create sample team' },
+      day,
+    ).db
+    localStorage.setItem(key, JSON.stringify(sample))
+    return sample
+  }
+  if (!data) localStorage.setItem(key, JSON.stringify(db))
   return db
 }
 export function Provider({ children }) {

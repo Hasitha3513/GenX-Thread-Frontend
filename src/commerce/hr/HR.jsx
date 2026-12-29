@@ -8,6 +8,7 @@ import { workers, periodOf, terms, estimate, employeeName, dues, dueRows } from 
 import { personOptions, StaffForm, Attendance, Leave, Directory, Roster } from './team'
 import { Policy, Payroll, Slip, Advances, Contributions, PayItems } from './Comp'
 import { Records, Recruitment } from './Talent'
+import { sampleAdded } from './samples'
 import './hr.css'
 function Month({ m, set }) {
   return (
@@ -93,6 +94,22 @@ function Overview({ m, choose }) {
           </button>
         ))}
       </div>
+      {user.role === 'Manager' && !!workers(db).length && !sampleAdded(db) && (
+        <div className="panel between wrap">
+          <span>Try HR with fictional staff alongside your existing team.</span>
+          <Act
+            op="Create sample team"
+            info={
+              <p>
+                Add sample staff, shifts and pay items to this branch once. Existing staff and payments will
+                stay unchanged.
+              </p>
+            }
+          >
+            Add sample staff
+          </Act>
+        </div>
+      )}
       {!workers(db).length && (
         <section className="panel stack">
           <h2>Set up your workforce</h2>
@@ -110,7 +127,7 @@ function Overview({ m, choose }) {
                 op="Create sample team"
                 info={
                   <p>
-                    Add three fictional workers and today’s shifts to this branch for a payroll walkthrough.
+                    Add eight fictional workers and today’s shifts to this branch for a payroll walkthrough.
                   </p>
                 }
               />

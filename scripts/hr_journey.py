@@ -41,8 +41,7 @@ def exercise(browser, width):
 
     try:
         login('admin')
-        click('Create sample team')
-        submit('Create sample team')
+        expect(button(p,'Create sample team')).to_have_count(0)
         click('HR files')
         click('Enable self service')
         fill(login='worker')
@@ -50,6 +49,7 @@ def exercise(browser, width):
         login('hr')
         check_width()
         click('Employees')
+        expect(p.get_by_text('Kavi · Demo',exact=False).first).to_be_visible()
         check_width()
         click('Attendance')
         click('Mark attendance')

@@ -1,5 +1,6 @@
 import { ensure, required, choice, date, amount, records } from '../suite/core.js'
-import { people, workers, debtBalance, periodOf } from './pay.js'
+import { people, debtBalance, periodOf } from './pay.js'
+import { addSampleTeam } from './samples.js'
 export const stages = ['Applied', 'Shortlisted', 'Interview', 'Offered', 'Declined']
 export const files = [
   'Onboarding',
@@ -179,44 +180,5 @@ export const talentActions = {
       return Object.assign(p, { exit, reason: required(a.note) })
     },
   ],
-  'Create sample team': [
-    [],
-    ({ a, day, execute, db, add }) => {
-      const period = periodOf(day)
-      ensure(!workers(db).length, 'Only available in an empty HR directory.')
-      const ids = ['Monthly', 'Daily', 'Hourly'].map((basis, i) => {
-        const employee = execute({
-          type: 'operation',
-          op: 'Save employment',
-          name: ['Sam · Demo', 'Nila · Demo', 'Kavi · Demo'][i],
-          code: 'DEMO-' + (i + 1),
-          department: ['Sales', 'Workshop', 'Warehouse'][i],
-          title: ['Coordinator', 'Tyre fitter', 'Store assistant'][i],
-          salary: [80000, 3200, 400][i],
-          basis,
-          site: 'HQ',
-          joined: period + '-01',
-          from: period,
-          contract: i ? 'Casual labour' : 'Permanent',
-          rate: 600,
-          standard: 8,
-          roster: 'Day',
-          allowance: i ? 0 : 5000,
-          note: 'Demo profile',
-        })
-        execute({
-          type: 'operation',
-          op: 'Mark shift',
-          employee,
-          shift: day,
-          start: '08:00',
-          end: '18:00',
-          pause: 60,
-          status: 'Present',
-        })
-        return employee
-      })
-      return add('hrSample', { employees: ids }, 'DEMO')
-    },
-  ],
+  'Create sample team': [[], addSampleTeam],
 }
