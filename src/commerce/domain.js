@@ -4,6 +4,7 @@ import { authorize } from './access.js'
 export { permit } from './access.js'
 import { bill, adjustment, configureTax } from './billing.js'
 import { track, paymentChoices, terms, addDays, collectAtDoor } from './orders.js'
+import { configureStatements } from './statements.js'
 import { journalAction } from './books.js'
 import { wallet, redeemLimit, configurePlan, syncRewards } from './rewards.js'
 import { earnings } from './performance.js'
@@ -576,6 +577,10 @@ function post(db, u, a, day) {
   } else if (type === 'taxRule') {
     ref = configureTax(db, a, next)
     event = 'Tax settings updated'
+  } else if (type === 'statementSettings') {
+    db.statements = configureStatements(a)
+    ref = 'Customer ledgers'
+    event = 'Statement preferences updated'
   } else if (type === 'settings') {
     db.settings = {
       name: required(a.name),
@@ -727,6 +732,7 @@ function post(db, u, a, day) {
           'Cannot cancel this document.',
         )
       d.status = 'Cancelled'
+      d.cancelledOn = day
       event = d.type + ' cancelled'
     } else if (type === 'order') {
       check(purchase && d.status === 'Draft', 'Purchase already submitted.')

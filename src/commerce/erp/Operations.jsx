@@ -1,3 +1,4 @@
+import { LedgerLink } from '../Statements.jsx'
 import { adjustment as returnAmounts } from '../billing.js'
 import React, { useState } from 'react'
 import { ArrowRightLeft, Plus, SlidersHorizontal, PackagePlus, Pencil } from 'lucide-react'
@@ -649,9 +650,12 @@ export function People({ supplier }) {
               openBalance,
             ),
           ),
-          <button className="btn sm" onClick={() => details(c)}>
-            History
-          </button>,
+          <div className="row">
+            <button className="btn sm" onClick={() => details(c)}>
+              History
+            </button>
+            {!supplier && <LedgerLink id={c.id} />}
+          </div>,
         ]}
       />
     </Page>

@@ -1,3 +1,4 @@
+import { Statements } from '../Statements.jsx'
 import { canReadDoc, canOpen } from '../access'
 import React, { useState, useEffect } from 'react'
 import {
@@ -9,6 +10,7 @@ import {
   Gift,
   CreditCard,
   BookOpen,
+  BookUser,
   MessagesSquare,
   Target,
   MapPinned,
@@ -91,6 +93,7 @@ const sections = [
       ['performance', 'Agent incentives', Target],
       ['profit', 'Profit & ROI', TrendingUp],
       ['loyalty', 'Customer loyalty', Gift],
+      ['ledgers', 'Customer ledgers', BookUser],
       ['credit', 'Customer credit', CreditCard],
       ['books', 'Accounting', BookOpen],
       ['taxes', 'Tax register', Calculator],
@@ -387,7 +390,7 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, notices, period, setPeriod }) {
+function MainView({ page, selected, notices, period, setPeriod }) {
   const { db } = useApp()
   switch (page) {
     case 'inventory':
@@ -426,6 +429,8 @@ function MainView({ page, notices, period, setPeriod }) {
       return <Profit period={period} />
     case 'loyalty':
       return <Rewards />
+    case 'ledgers':
+      return <Statements selected={selected} />
     case 'credit':
       return <Credit />
     case 'books':
@@ -464,10 +469,18 @@ function BackOffice() {
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
+  const route = hash.startsWith('ledgers/') ? 'ledgers' : hash
+  const selected =
+    route === 'ledgers'
+      ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''
+      : ''
   const nav = sections
-    .map(([section, arr]) => [section, arr.filter(([key]) => canOpen(user.role, key))])
+    .map(([section, arr]) => [section, arr.filter(([key]) => canOpen(user.role, key, db))])
     .filter(([, arr]) => arr.length)
-  const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === hash) || ['dashboard', 'Dashboard']
+  const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === route) || [
+    'dashboard',
+    'Dashboard',
+  ]
   useEffect(() => {
     set(false)
     close()
@@ -651,6 +664,7 @@ function BackOffice() {
           <MainView
             key={page}
             page={page}
+            selected={selected}
             period={period}
             setPeriod={setPeriod}
             notices={{ list, read, setRead }}

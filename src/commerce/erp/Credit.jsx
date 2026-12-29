@@ -1,3 +1,4 @@
+import { LedgerLink } from '../Statements.jsx'
 import React from 'react'
 import { useApp, Grid, Badge, Form, Field } from '../context'
 import { terms } from '../orders.js'
@@ -59,12 +60,15 @@ export function Credit() {
           money(r.available),
           r.days,
           <Badge>{r.overdue ? 'Overdue' : r.enabled ? 'Active' : 'Off'}</Badge>,
-          <button
-            className="btn sm"
-            onClick={() => show(r.name + ' · Credit terms', <CreditForm id={r.id} />)}
-          >
-            Edit
-          </button>,
+          <div className="row">
+            <LedgerLink id={r.id} />
+            <button
+              className="btn sm"
+              onClick={() => show(r.name + ' · Credit terms', <CreditForm id={r.id} />)}
+            >
+              Edit
+            </button>
+          </div>,
         ]}
       />
       <h2>Credit ageing</h2>

@@ -31,6 +31,7 @@ export const grants = {
       'taxRule',
       'rewardPlan',
       'period',
+      'statementSettings',
     ]),
   ],
   Accounts: finance,
@@ -41,6 +42,7 @@ export const grants = {
 }
 const pages = {
   Accounts: [
+    'ledgers',
     'dashboard',
     'notifications',
     'sales',
@@ -54,6 +56,7 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'ledgers',
     'dashboard',
     'notifications',
     'orders',
@@ -78,8 +81,12 @@ const pages = {
     'suppliers',
   ],
 }
-export const canOpen = (role, page) =>
-  role === 'Manager' || (Object.hasOwn(pages, role) && pages[role].includes(page))
+export function canOpen(role, page, db) {
+  if (role === 'Manager') return true
+  if (!Object.hasOwn(pages, role) || !pages[role].includes(page)) return false
+  if (page === 'ledgers') return db?.statements?.[role.toLowerCase()] === true
+  return true
+}
 export function canReadDoc(user, d) {
   if (!user || !d) return false
   if (user.role === 'Customer') return d.type !== 'Purchase' && user.id === d.party

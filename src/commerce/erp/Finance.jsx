@@ -1,3 +1,4 @@
+import { StatementSettings } from '../Statements.jsx'
 import { grants, permit } from '../access.js'
 import { TaxSettings } from './Taxes'
 import { BenefitsButton } from './Rewards'
@@ -316,6 +317,7 @@ export function Settings() {
           <button className="btn gold">Save settings</button>
         </form>
       </div>
+      <StatementSettings />
       <TaxSettings />
       <section className="panel between wrap">
         <h2>Customer loyalty</h2>

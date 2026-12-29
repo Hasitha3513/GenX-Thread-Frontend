@@ -1,3 +1,4 @@
+import { Statements } from './Statements.jsx'
 import { PriceButton, Ask, Requests } from './Negotiation'
 import { areas, dateKey } from './domain'
 import { paymentChoices, terms, addDays } from './orders.js'
@@ -623,6 +624,12 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
 
 function Account({ current, cart, setCart }) {
   const { user, db, show } = useApp()
+  if (current === 'statement' && db.statements.customer)
+    return (
+      <main className="shop-width section">
+        <Statements />
+      </main>
+    )
   const person = db.customers.find((c) => c.id === user.id)
   const orders = db.docs.filter((d) => d.party === user.id && d.type === 'Sale')
   const quotes = db.docs.filter((d) => d.party === user.id && d.type === 'Quote')
@@ -636,9 +643,16 @@ function Account({ current, cart, setCart }) {
       )}
       <div className="between wrap">
         <h1>Hi, {person?.name || user.name}</h1>
-        <button className="btn" onClick={() => show('My profile', <ContactForm row={person || user} />)}>
-          Edit profile
-        </button>
+        <div className="row wrap">
+          {db.statements.customer && (
+            <a href="#statement" className="btn dark">
+              My statement
+            </a>
+          )}
+          <button className="btn" onClick={() => show('My profile', <ContactForm row={person || user} />)}>
+            Edit profile
+          </button>
+        </div>
       </div>
       <p>
         Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
