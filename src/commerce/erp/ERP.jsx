@@ -2,11 +2,17 @@ import React, { useState, useEffect } from 'react'
 import {
   LayoutDashboard,
   Boxes,
+  Layers,
   Truck,
+  MessagesSquare,
+  Target,
+  MapPinned,
   FileText,
   ShoppingCart,
   ShoppingBag,
   Wallet,
+  TrendingUp,
+  Landmark,
   ChartNoAxesCombined,
   Users,
   Contact,
@@ -27,10 +33,14 @@ import {
   CheckCheck,
 } from 'lucide-react'
 import { useApp, Logo, useHash, signOut, useLocal, Badge, Grid, Photo, SearchBox, Empty } from '../context'
-import { sum, stock, summary, money, dateKey, alerts, label } from '../domain'
+import { sum, openBalance, stock, summary, money, dateKey, alerts, label } from '../domain'
 import { DocButton, showDoc } from '../Documents'
-import { Page, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
-import { Finance, Reports, Settings as Preferences } from './Finance'
+import { Page, Batches, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
+import { EarningsBand, Profit, Finance, Reports, Settings as Preferences } from './Finance'
+import { Cheques } from './Cheques'
+import { Dispatch, AgentPortal } from './Dispatch'
+import { Performance } from './Performance'
+import { Requests } from '../Negotiation'
 import './erp.css'
 
 const sections = [
@@ -45,7 +55,10 @@ const sections = [
     'Sales',
     [
       ['orders', 'Online orders', ShoppingBag, 'S'],
+      ['offers', 'Price requests', MessagesSquare, 'S'],
+      ['dispatch', 'Area deliveries', MapPinned, 'S'],
       ['sales', 'Sales & invoices', ShoppingCart, 'S'],
+      ['cheques', 'Cheque register', Landmark, 'S'],
       ['quotes', 'Quotations', FileText, 'S'],
       ['returns', 'Returns & exchanges', RotateCcw, 'S'],
       ['customers', 'Customers', Users, 'S'],
@@ -55,6 +68,7 @@ const sections = [
     'Supply',
     [
       ['inventory', 'Inventory', Boxes],
+      ['batches', 'Stock batches', Layers, 'I'],
       ['alerts', 'Stock alerts', TriangleAlert],
       ['movements', 'Stock movements', ArrowRightLeft, 'I'],
       ['purchases', 'Procurement', Truck, 'I'],
@@ -64,6 +78,8 @@ const sections = [
   [
     'Management',
     [
+      ['performance', 'Agent incentives', Target, 'M'],
+      ['profit', 'Profit & ROI', TrendingUp, 'M'],
       ['finance', 'Income & expenses', Wallet, 'M'],
       ['reports', 'Reports', ChartNoAxesCombined, 'M'],
       ['history', 'Activity log', History, 'M'],
@@ -134,9 +150,8 @@ function CashChart({ cash, period }) {
     </div>
   )
 }
-function Dashboard() {
+function Dashboard({ period, set }) {
   const { db, show, user } = useApp()
-  const [period, set] = useState(7)
   const current = summary(db, dateKey(1 - period), dateKey())
   const { receipts, spending, net, sales, units, value } = current
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
@@ -198,6 +213,7 @@ function Dashboard() {
         </>
       }
     >
+      {manager && <EarningsBand from={dateKey(1 - period)} to={dateKey()} />}
       <div className="stats">
         {stats.map(([name, val, Icon, to, caption]) => (
           <a className="panel stat" key={name} href={'#' + to}>
@@ -321,7 +337,7 @@ function Notifications({ list, read, setRead }) {
               if (!read.includes(n.id)) setRead([...read, n.id])
               if (n.product) openProduct(show, n.product)
               else if (n.doc) showDoc(show, n.doc)
-              else location.hash = 'returns'
+              else location.hash = n.page || 'returns'
             }}
           >
             <span className="row">
@@ -339,12 +355,14 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, notices }) {
+function MainView({ page, notices, period, setPeriod }) {
   const { db } = useApp()
   switch (page) {
     case 'inventory':
     case 'alerts':
       return <Inventory low={page === 'alerts'} />
+    case 'batches':
+      return <Batches />
     case 'movements':
       return <Movements />
     case 'orders':
@@ -357,6 +375,23 @@ function MainView({ page, notices }) {
       return <People supplier={page === 'suppliers'} />
     case 'returns':
       return <Returns />
+    case 'cheques':
+      return <Cheques />
+    case 'offers':
+      return (
+        <Page
+          title="Price requests"
+          note="Review customer messages, record a phone agreement or send a counteroffer. Prices are per tyre."
+        >
+          <Requests />
+        </Page>
+      )
+    case 'dispatch':
+      return <Dispatch />
+    case 'performance':
+      return <Performance />
+    case 'profit':
+      return <Profit period={period} />
     case 'finance':
       return <Finance />
     case 'reports':
@@ -376,11 +411,16 @@ function MainView({ page, notices }) {
         </Page>
       )
     default:
-      return <Dashboard />
+      return <Dashboard period={period} set={setPeriod} />
   }
 }
 export default function ERP() {
+  const { user } = useApp()
+  return user.role === 'Agent' ? <AgentPortal /> : <BackOffice />
+}
+function BackOffice() {
   const { user, db, show, close } = useApp()
+  const [period, setPeriod] = useState(7)
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
@@ -411,6 +451,30 @@ export default function ERP() {
     ...(user.role === 'Inventory'
       ? []
       : [
+          ...db.cheques
+            .filter(
+              (c) =>
+                (c.status === 'Pending' && c.due <= dateKey()) ||
+                (c.status === 'Bounced' && openBalance(db.docs.find((x) => x.id === c.doc)) > 0),
+            )
+            .map((c) => ({
+              id: c.id + c.status,
+              icon: Landmark,
+              title: c.bank + ' · ' + c.code,
+              detail: (c.status === 'Pending' ? 'Deposit due' : 'Bounced') + ' · ' + money(c.amount),
+              doc: c.doc,
+            })),
+          ...db.deals
+            .filter(
+              (x) => ['Requested', 'Offered'].includes(x.status) && x.messages.at(-1).side === 'Customer',
+            )
+            .map((x) => ({
+              id: x.id + '-' + x.messages.length,
+              icon: MessagesSquare,
+              title: x.id + ' · ' + x.name,
+              detail: 'Price request · ' + x.channel,
+              page: 'offers',
+            })),
           ...orders.map((d) => ({
             id: d.id + d.status,
             icon: ShoppingBag,
@@ -434,7 +498,13 @@ export default function ERP() {
     })),
   ]
   const unread = list.filter((x) => !read.includes(x.id)).length
-  const counts = { notifications: unread, alerts: low.length, returns: returns.length, orders: orders.length }
+  const counts = {
+    offers: list.filter((n) => n.page === 'offers').length,
+    notifications: unread,
+    alerts: low.length,
+    returns: returns.length,
+    orders: orders.length,
+  }
   return (
     <div className={'erp ' + (mobile ? 'mobile-open' : '')}>
       {mobile && <button className="scrim" aria-label="Close menu" onClick={() => set(false)} />}
@@ -516,7 +586,13 @@ export default function ERP() {
           </div>
         </header>
         <main>
-          <MainView key={page} page={page} notices={{ list, read, setRead }} />
+          <MainView
+            key={page}
+            page={page}
+            period={period}
+            setPeriod={setPeriod}
+            notices={{ list, read, setRead }}
+          />
         </main>
       </div>
     </div>

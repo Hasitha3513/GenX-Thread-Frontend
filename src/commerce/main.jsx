@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Eye, EyeOff, ShoppingCart, UserRound, Warehouse } from 'lucide-react'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
-import { Logo, Provider, signIn, signOut, readSession } from './context'
+import { Logo, agentProfiles, Provider, signIn, signOut, readSession } from './context'
 import { profile, staff, matchesDemo } from './domain'
 import './base.css'
 const Store = lazy(() => import('./Store'))
@@ -80,6 +80,7 @@ function Google({ error }) {
   )
 }
 function Login() {
+  const agents = agentProfiles()
   const [name, set] = useState(''),
     [pwd, pass] = useState(''),
     [error, warn] = useState(''),
@@ -87,7 +88,7 @@ function Login() {
   function submit(e) {
     e.preventDefault()
     const id = name.trim().toLowerCase()
-    if (matchesDemo(id, pwd)) signIn(id)
+    if (matchesDemo(id, pwd) || (Object.hasOwn(agents, id) && pwd === 'Demo123')) signIn(id)
     else warn('Use one of the demo usernames and its matching password.')
   }
   return (
@@ -153,10 +154,10 @@ function Login() {
             <strong>Try a demo account</strong>
             <p>Open a sample workspace below. Use demo details only.</p>
             <div className="row wrap">
-              {Object.entries(profile).map(([id, d]) => (
+              {Object.entries({ ...profile, ...agents }).map(([id, d]) => (
                 <button key={id} type="button" className="btn sm" onClick={() => signIn(id)}>
                   {id === 'customer' ? <UserRound /> : <Warehouse />}
-                  {d.role}
+                  {d.role === 'Agent' ? 'Agent · ' + d.name : d.role}
                 </button>
               ))}
             </div>

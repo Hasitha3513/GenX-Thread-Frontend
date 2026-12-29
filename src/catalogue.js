@@ -91,6 +91,7 @@ export function filterMatches(filters, list = inventory) {
       if (k === 'code') return (p.code || '').split(' / ').includes(v)
       if (k === 'q') {
         const words = [
+          p.id,
           p.brand,
           p.name,
           p.size,

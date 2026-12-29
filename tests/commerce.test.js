@@ -328,3 +328,264 @@ test('ERP tyres remain searchable by model, category and size even without optio
   assert.equal(filterMatches({ q: '235/70R16' }, [older]).length, 1)
   assert.equal(filterMatches({ code: 'E-3' }, [older]).length, 0)
 })
+test('batch receipts, specific transfers, FIFO allocation and restock preserve actual costs', () => {
+  const { db, perform, tyre, sku, line, doc } = setup()
+  const old = tyre()
+  const data = { id: sku, qty: 4, code: 'SL-42', place: 'depot', cost: 50000, note: 'Supplier' }
+  perform('stock', data)
+  assert.throws(() => perform('stock', data), /unique/)
+  const batchId = db().batches.at(-1).id
+  assert.throws(() => perform('move', { ...data, batchId, qty: 5 }), /selected batch/)
+  perform('move', { ...data, batchId })
+  const id = perform('Sale', { party: 'customer', method: 'Cash', lines: [line(old.shop + 2)] })
+  assert.equal(doc(id).lines[0].issueCost, old.shop * old.cost + 100000)
+  assert.equal(db().batches.at(-1).shop, 2)
+  for (const qty of [old.shop, 1]) {
+    const ref = perform('return', { id, sku, qty, reason: 'Wrong size' })
+    perform('resolve', { id: ref, approve: true, restock: true })
+  }
+  assert.equal(db().batches.at(-1).shop, 3)
+  for (const p of db().products)
+    for (const loc of ['shop', 'depot'])
+      assert.equal(
+        sum(
+          db().batches.filter((b) => b.sku === p.id),
+          (b) => b[loc],
+        ),
+        p[loc],
+      )
+})
+test('cheques reserve outstanding balances without moving cash and settle exactly once', () => {
+  const { perform, cash, doc, db, line } = setup(),
+    before = cash()
+  const sale = {
+    party: 'customer',
+    lines: [line()],
+    method: 'Cheque',
+    chequeNo: '0091',
+    bank: 'ABC',
+    due: dateKey(),
+  }
+  const id = perform('Sale', sale)
+  assert.throws(() => perform('Sale', sale), /already/)
+  const ch = db().cheques[0].id
+  assert.equal(cash(), before)
+  assert.throws(() => perform('paySale', { id, amount: 1, method: 'Cash' }))
+  assert.throws(() => perform('cheque', { id: ch, status: 'Cleared' }))
+  perform('cheque', { id: ch, status: 'Deposited' })
+  perform('cheque', { id: ch, status: 'Cleared' })
+  assert.equal(cash() - before, doc(id).total)
+  assert.equal(openBalance(doc(id)), 0)
+  assert.throws(() => perform('cheque', { id: ch, status: 'Cleared' }))
+})
+test('bounced partial cheques reopen the receivable for cash collection', () => {
+  const { perform, db, doc, line, cash } = setup()
+  const id = perform('Sale', { party: 'customer', method: 'On account', lines: [line()] })
+  const before = cash()
+  perform('paySale', { id, method: 'Cheque', amount: 2000, bank: 'Test', due: dateKey(), chequeNo: '0001' })
+  const ch = db().cheques[0].id
+  perform('cheque', { id: ch, status: 'Deposited' })
+  perform('cheque', { id: ch, status: 'Bounced', reason: 'Returned' })
+  assert.equal(cash(), before)
+  perform('paySale', { id, method: 'Cash', amount: doc(id).total })
+  assert.equal(cash() - before, doc(id).total)
+})
+test('area order ownership, failed attempt, retry and one exact COD receipt', () => {
+  let db = seed()
+  const order = db.docs.find((d) => d.delivery === 'Delivery')
+  const route = (id, step, extra = {}) => {
+    db = transact(db, { role: 'Agent', id }, { type: 'route', id: order.id, step, ...extra }).db
+  }
+  assert.equal(order.agent, 'agent')
+  assert.throws(() => route('agent2', 'Accept'), /your delivery/)
+  assert.throws(() =>
+    transact(db, role('sales'), { type: 'assign', id: order.id, agent: 'agent2', area: 'Colombo' }),
+  )
+  const before = summary(db).net
+  for (const step of ['Accept', 'Prepare', 'Dispatch']) route('agent', step)
+  assert.throws(() => transact(db, role('sales'), { type: 'void', id: order.id }))
+  route('agent', 'Fail', { note: 'Gate closed' })
+  route('agent', 'Dispatch')
+  assert.throws(() => route('agent', 'Deliver', { note: 'Test', collected: 1 }))
+  route('agent', 'Deliver', { note: 'Test', collected: order.total })
+  assert.equal(summary(db).net - before, order.total)
+  assert.throws(() => route('agent', 'Deliver', { note: 'Test', collected: order.total }))
+})
+test('new territories route future orders and prevent disabling an assigned agent', () => {
+  const { perform, checkout, doc } = setup()
+  const details = { name: 'Agent test', phone: '044', areas: 'Negombo, Chilaw', active: true }
+  const id = perform('agent', details)
+  const order = checkout({ area: 'Negombo' })
+  assert.equal(doc(order).agent, id)
+  assert.throws(() => perform('agent', { ...details, id, active: false }))
+  perform('assign', { id: order, area: 'Other', agent: 'agent2' })
+  perform('agent', { ...details, id, active: false })
+  assert.throws(() => checkout({ area: 'Negombo' }))
+})
+import { earnings } from '../src/commerce/performance.js'
+test('agent pay excludes delivery, prevents duplicate payout and flags returns after pay', () => {
+  const { db, perform, doc, cash } = setup()
+  const agent = 'agent',
+    month = dateKey().slice(0, 7),
+    target = 1
+  const score = () => earnings(db(), agent, month)
+  const plan = { agent, month, target, rate: '2.5', bonus: 1000, benefit: 'Fuel' }
+  perform('plan', plan)
+  const before = score().sales,
+    d = db().docs.find((x) => x.delivery === 'Delivery')
+  for (const step of ['Accept', 'Prepare', 'Dispatch', 'Deliver'])
+    perform('route', { id: d.id, step, collected: d.total, note: 'Signed' })
+  assert.equal(score().sales - before, d.total - d.fee)
+  const payment = { agent, month, amount: score().balance },
+    current = cash()
+  assert.equal(payment.amount, Math.round(score().sales * 0.025) + 1000)
+  assert.throws(() => perform('payout', payment, 'sales'))
+  perform('payout', payment)
+  assert.equal(current - cash(), payment.amount)
+  assert.throws(() => perform('payout', payment))
+  assert.throws(() => perform('plan', plan))
+  const ref = perform('return', { id: d.id, qty: 1, sku: doc(d.id).lines[0].id, reason: 'Wrong size' })
+  perform('resolve', { id: ref, approve: true, restock: true })
+  assert.equal(score().sales, before)
+  assert.ok(score().balance < 0)
+})
+import { profit } from '../src/commerce/profit.js'
+test('period profit follows completed sales and actual cost, including refunds and losses', () => {
+  const { db, perform, tyre, sku, line, checkout } = setup()
+  const read = () => profit(db(), dateKey(), dateKey())
+  const base = read(),
+    p = tyre()
+  checkout()
+  assert.equal(read().net, base.net)
+  const id = perform('Sale', { party: 'customer', method: 'On account', lines: [line()] })
+  assert.equal(read().net - base.net, p.price - p.cost)
+  perform('paySale', { id, amount: p.price, method: 'Cash' })
+  assert.equal(read().net - base.net, p.price - p.cost)
+  const req = perform('return', { id, qty: 1, sku, reason: 'Size' })
+  perform('resolve', { id: req, approve: true, restock: true })
+  assert.equal(read().net, base.net)
+  perform('settings', { ...db().settings, capital: 500000 })
+  perform('entry', { amount: 2000000, category: 'Rent', direction: 'Expense', method: 'Cash', note: 'Test' })
+  assert.equal(read().roi, ((base.net - 2000000) / 500000) * 100)
+  assert.ok(read().net < 0)
+  perform('settings', { ...db().settings, capital: 0 })
+  assert.equal(read().roi, null)
+})
+test('enquiry listing requires confirmation then flows into exact SKU checkout after inventory edits', () => {
+  const { perform, db, tyre, doc, checkout, line } = setup()
+  const p = db().products.find((x) => x.verify)
+  const details = { ...p, price: 42000, cost: 28000, size: '8.25-16', construction: 'Bias', qty: 4 }
+  assert.throws(() => perform('product', details))
+  perform('product', { ...details, confirmed: true })
+  assert.equal(tyre(p.id).verify, false)
+  perform('product', { ...tyre(p.id), price: 39999 })
+  assert.ok(filterMatches({ q: p.id }, db().products).some((x) => x.id === p.id))
+  const order = checkout({ lines: [line(4, p.id)], delivery: 'Pickup' })
+  assert.equal(doc(order).total, 4 * 39999)
+  assert.throws(() => checkout({ lines: [line(1, p.id)] }))
+})
+test('customer chat and staff offer lead to one owner-bound exact checkout', () => {
+  const { perform, sku, tyre, checkout, doc, db } = setup()
+  const price = tyre().price - 1500
+  const id = perform(
+    'ask',
+    { sku, qty: 2, channel: 'Chat', phone: '077 123 4567', wanted: price - 250 },
+    'customer',
+  )
+  perform('chat', { id, body: 'Can you collect tomorrow?' }, 'sales')
+  perform('chat', { id, body: 'Yes' }, 'customer')
+  assert.throws(() =>
+    transact(db(), { id: 'google-preview', role: 'Customer' }, { type: 'chat', id, body: 'no' }),
+  )
+  assert.throws(() => perform('accept', { id, price }, 'customer'))
+  perform('offer', { id, price, expiry: dateKey(1) }, 'sales')
+  assert.throws(() => perform('accept', { id, price: price - 1 }, 'customer'))
+  perform('accept', { id, price }, 'customer')
+  const request = { deal: id, lines: [{ id: sku, qty: 2, price }] }
+  assert.throws(
+    () => transact(db(), role('customer'), { ...request, type: 'checkout' }, dateKey(2)),
+    /expired/,
+  )
+  assert.throws(
+    () => transact(db(), { id: 'google-preview', role: 'Customer' }, { ...request, type: 'checkout' }),
+    /Agreement/,
+  )
+  for (const change of [{ qty: 1 }, { price: 1 }, { id: db().products[1].id }]) {
+    assert.throws(() => checkout({ ...request, lines: [{ ...request.lines[0], ...change }] }))
+  }
+  const order = checkout({ ...request, area: 'Colombo' })
+  assert.equal(doc(order).total, 2 * price + db().settings.fee)
+  assert.equal(doc(order).source, id)
+  assert.equal(db().deals[0].order, order)
+  assert.throws(() => checkout(request))
+})
+test('phone agreements cannot bypass stock controls or apply a higher price', () => {
+  const { perform, sku, tyre, checkout, db } = setup()
+  const price = tyre().price - 500
+  const id = perform(
+    'ask',
+    { sku, qty: 2, channel: 'Call', phone: '077 123 4567', wanted: price },
+    'customer',
+  )
+  perform('offer', { id, price, expiry: dateKey() }, 'sales')
+  perform('accept', { id, price }, 'customer')
+  perform('product', { ...tyre(), price: price - 1 })
+  assert.throws(() => checkout({ deal: id, lines: [{ id: sku, qty: 2, price }] }), /price changed/)
+  perform('Sale', { party: 'customer', lines: [{ id: sku, qty: stock(tyre()) }], method: 'Cash' })
+  assert.throws(() => checkout({ deal: id, lines: [{ id: sku, qty: 2, price: price - 1 }] }), /available/)
+  assert.equal(db().deals[0].status, 'Accepted')
+})
+import { upgrade } from '../src/commerce/schema.js'
+test('old browser data upgrades idempotently, including outstanding legacy cancellations', () => {
+  const { db, checkout } = setup()
+  const id = checkout()
+  const legacy = structuredClone(db())
+  for (const field of ['batches', 'plans', 'agents', 'cheques', 'payouts', 'deals']) delete legacy[field]
+  delete legacy.settings.capital
+  const order = legacy.docs.find((d) => d.id === id)
+  for (const l of order.lines) delete l.parts
+  const old = structuredClone(legacy)
+  const upgraded = upgrade(legacy)
+  assert.deepEqual(upgraded.docs, old.docs)
+  assert.deepEqual(upgraded.cash, old.cash)
+  assert.deepEqual(upgraded.products, old.products)
+  assert.deepEqual(upgrade(structuredClone(upgraded)), upgraded)
+  const result = transact(upgraded, role('customer'), { id, type: 'cancelOrder' }).db
+  assert.equal(summary(result).units, summary(upgraded).units + 2)
+  assert.equal(summary(result).value, summary(upgraded).value + order.lines[0].cost * 2)
+})
+test('future cheques, cancellation and withdrawals retain one balanced ledger', () => {
+  const { perform, db, doc, checkout, cash } = setup()
+  const id = checkout({ method: 'Pay on delivery' }),
+    net = cash()
+  perform('paySale', {
+    id,
+    method: 'Cheque',
+    bank: 'Sample',
+    chequeNo: '011',
+    due: dateKey(4),
+    amount: doc(id).total,
+  })
+  const ch = db().cheques[0].id
+  assert.throws(() => perform('cheque', { id: ch, status: 'Deposited' }))
+  perform('cancelOrder', { id }, 'customer')
+  assert.equal(db().cheques[0].status, 'Withdrawn')
+  assert.equal(cash(), net)
+  assert.throws(() => perform('cheque', { id: ch, status: 'Cleared' }))
+})
+test('declines, withdrawals and inactive agents cannot complete restricted operations', () => {
+  const { perform, db, sku, tyre } = setup()
+  for (const action of ['decline', 'withdraw']) {
+    const price = tyre().price - 100
+    const id = perform(
+      'ask',
+      { sku, qty: 1, channel: 'Chat', phone: '077 123 4567', wanted: price },
+      'customer',
+    )
+    perform(action, { id }, action === 'withdraw' ? 'customer' : 'sales')
+    assert.throws(() => perform('offer', { id, price, expiry: dateKey() }, 'sales'))
+  }
+  const order = db().docs.find((x) => x.delivery === 'Delivery')
+  for (const type of ['entry', 'payout', 'assign', 'agent', 'offer', 'stock', 'Sale', 'paySale'])
+    assert.throws(() => transact(db(), { id: 'agent', role: 'Agent' }, { type, id: order.id }), /permitted/)
+})

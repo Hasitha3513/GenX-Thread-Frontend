@@ -1,5 +1,8 @@
 import { inventory, unknown, machines } from '../catalogue.js'
 
+import { earnings } from './performance.js'
+import { upgrade } from './schema.js'
+import { allocate, sliceParts, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
 export const dateKey = (offset = 0) =>
   new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
@@ -14,6 +17,13 @@ export const sellable = (p) => !!p && p.active && !p.verify && p.price > 0
 export const alerts = (db) =>
   db.products.filter((p) => sellable(p) && stock(p) <= p.min).sort((a, b) => stock(a) - stock(b))
 export const methods = ['Cash', 'Bank transfer', 'Card demo']
+export const held = (c) => ['Pending', 'Deposited'].includes(c.status)
+export const payable = (db, d) =>
+  openBalance(d) -
+  sum(
+    db.cheques.filter((c) => c.doc === d.id && held(c)),
+    (c) => c.amount,
+  )
 export const openBalance = (d) => (d.status === 'Cancelled' || d.type === 'Quote' ? 0 : d.total - d.paid)
 export const stages = ['Placed', 'Confirmed', 'Ready', 'Completed']
 export const unitsLeft = (db, d, l) =>
@@ -32,10 +42,30 @@ export const matchesDemo = (id, pwd) => Object.hasOwn(profile, id) && profile[id
 export const staff = (u) => u && u.role !== 'Customer'
 const allowed = {
   Manager: 'all',
-  Sales: ['Sale', 'Quote', 'fulfil', 'convert', 'void', 'paySale', 'return', 'resolve', 'customer'],
+  Agent: ['route'],
+  Sales: [
+    'chat',
+    'offer',
+    'decline',
+    'route',
+    'assign',
+    'Sale',
+    'Quote',
+    'fulfil',
+    'convert',
+    'void',
+    'paySale',
+    'cheque',
+    'return',
+    'resolve',
+    'customer',
+  ],
   Inventory: ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO'],
-  Customer: ['checkout', 'cancelOrder', 'request', 'customer'],
+  Customer: ['ask', 'chat', 'accept', 'withdraw', 'checkout', 'cancelOrder', 'request', 'customer'],
 }
+export const areas = (db) => [...new Set(db.agents.filter((x) => x.active).flatMap((x) => x.areas))].sort()
+export const assigned = (db) =>
+  db.docs.filter((d) => d.type === 'Sale' && d.delivery === 'Delivery' && d.status !== 'Cancelled')
 export const permit = (user, action) =>
   !!user && (allowed[user.role] === 'all' || allowed[user.role]?.includes(action))
 const check = (ok, error) => {
@@ -61,6 +91,7 @@ const locate = (arr, id) => {
 const prefix = { Purchase: 'PO', Quote: 'QT', Sale: 'INV' }
 // Mutate only a new seed or a transaction-local copy. Failed operations never publish partial changes.
 function post(db, u, a, day) {
+  upgrade(db)
   const type = a.type
   check(permit(u, type), 'Sign in with a permitted demo account.')
   const next = (code) => code + '-' + ++db.sequence
@@ -68,9 +99,37 @@ function post(db, u, a, day) {
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
     if (amount) db.cash.unshift({ id: next('TX'), date: day, amount, category, ref, method, note, user })
   }
-  function move(p, qty, reason, ref, place = 'shop') {
+  function addCheque(d, amount, data) {
+    const bank = required(data.bank),
+      code = required(data.chequeNo)
+    check(
+      !db.cheques.some(
+        (c) => c.bank.toLowerCase() === bank.toLowerCase() && c.code.toLowerCase() === code.toLowerCase(),
+      ),
+      'Cheque already registered at this bank.',
+    )
+    check(
+      /^\d{4}-\d{2}-\d{2}$/.test(data.due) &&
+        Number.isFinite(Date.parse(data.due)) &&
+        new Date(data.due).toISOString().startsWith(data.due),
+      'Enter the cheque date.',
+    )
+    db.cheques.unshift({
+      id: next('CHQ'),
+      doc: d.id,
+      name: d.name,
+      code,
+      bank,
+      amount,
+      due: data.due,
+      date: day,
+      status: 'Pending',
+    })
+  }
+  function move(p, qty, reason, ref, place = 'shop', options = {}) {
     check(['shop', 'depot'].includes(place), 'Choose a location.')
     check(p[place] + qty >= 0, 'Insufficient stock for ' + label(p) + '.')
+    const parts = allocate(db, p, qty, place, ref, day, next, options)
     p[place] += qty
     db.moves.unshift({
       id: next('MV'),
@@ -81,20 +140,36 @@ function post(db, u, a, day) {
       place,
       reason,
       ref,
+      parts,
       balance: stock(p),
       user,
     })
+    return parts
   }
-  function take(p, qty, reason, ref) {
+  function take(p, qty, reason, ref, line) {
     check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
     const counter = Math.min(p.shop, qty)
-    if (counter) move(p, -counter, reason, ref)
-    if (counter < qty) move(p, counter - qty, reason, ref, 'depot')
+    const parts = []
+    if (counter) parts.push(...move(p, -counter, reason, ref))
+    if (counter < qty) parts.push(...move(p, counter - qty, reason, ref, 'depot'))
+    line.parts = parts
+    line.issueCost = costOf(parts)
     return { shop: counter, depot: qty - counter }
   }
   function make(kind, src) {
     const online = type === 'checkout',
       buy = kind === 'Purchase'
+    const deal = online && src.deal ? locate(db.deals, src.deal) : null
+    if (deal) {
+      check(
+        deal.party === user && deal.status === 'Accepted' && deal.expiry >= day,
+        'Agreement is unavailable or expired.',
+      )
+      check(
+        src.lines?.length === 1 && src.lines[0].id === deal.sku && src.lines[0].qty === deal.qty,
+        'Use the agreed tyre and quantity.',
+      )
+    }
     const seen = new Set()
     check(src.lines?.length, 'Add at least one tyre.')
     const lines = src.lines.map((l) => {
@@ -102,13 +177,17 @@ function post(db, u, a, day) {
       check(!seen.has(l.id), 'Combine duplicate tyre lines.')
       seen.add(l.id)
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
-      if (online) check(l.price === p.price, 'A price changed. Review your basket.')
+      if (online)
+        check(
+          l.price === (deal ? Math.min(deal.price, p.price) : p.price),
+          'A price changed. Review your basket.',
+        )
       return {
         id: l.id,
         qty: number(l.qty, 1, 999),
         label: label(p),
         cost: p.cost,
-        price: online ? p.price : number(l.price ?? (buy ? p.cost : p.price)),
+        price: online ? l.price : number(l.price ?? (buy ? p.cost : p.price)),
         received: 0,
       }
     })
@@ -171,8 +250,26 @@ function post(db, u, a, day) {
     if (kind === 'Quote') check(doc.expiry >= day, 'Set a valid quotation expiry date.')
     if (kind === 'Sale') {
       for (const l of lines)
-        l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id)
+        l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
+      if (!online) check([...methods, 'On account', 'Cheque'].includes(method), 'Invalid sale method.')
+      if (method === 'Cheque') addCheque(doc, amount, src)
+      if (delivery) {
+        doc.area = src.area || 'Other'
+        check(doc.area === 'Other' || areas(db).includes(doc.area), 'Select a current service area.')
+        doc.agent = db.agents.find((x) => x.active && x.areas.includes(doc.area))?.id || ''
+        doc.route = doc.agent ? 'Assigned' : 'Unassigned'
+      } else if (!online && src.agent) {
+        const rep = locate(db.agents, src.agent)
+        check(rep.active, 'Inactive agent.')
+        doc.agent = rep.id
+      }
+      if (status === 'Completed') doc.completed = day
       cash(paid, 'Sales', id, method)
+    }
+    if (deal) {
+      deal.status = 'Ordered'
+      deal.order = id
+      doc.source = deal.id
     }
     db.docs.unshift(doc)
     return doc
@@ -225,16 +322,47 @@ function post(db, u, a, day) {
         if (qty) move(x, qty, 'Opening stock', ref)
         event = 'Tyre added'
       } else {
+        if (p.verify) {
+          const size = required(a.size)
+          check(
+            size !== unknown && ['Radial', 'Bias', 'Solid'].includes(a.construction) && a.confirmed === true,
+            'Confirm size and construction before listing this tyre.',
+          )
+          const rating = a.rating?.trim() || unknown
+          const spec = {
+            size,
+            rating,
+            construction: a.construction,
+            verify: false,
+            option: [size, rating === unknown ? '' : rating].filter(Boolean).join(' · '),
+          }
+          check(
+            !db.products.some(
+              (x) => x.id !== p.id && label(x).toLowerCase() === label({ ...p, ...spec }).toLowerCase(),
+            ),
+            'This tyre is already listed.',
+          )
+          Object.assign(p, spec, data)
+          const qty = number(a.qty ?? 0, 0, 9999)
+          if (qty) move(p, qty, 'Opening stock', p.id)
+        }
         Object.assign(p, data)
         ref = p.id
         event = 'Tyre updated'
       }
     } else {
+      check(p && !p.verify, 'Confirm tyre details first.')
       const qty = number(a.qty, 1, 9999),
         why = required(a.note)
       const direction = type === 'move' || a.direction === 'Remove' ? -1 : 1
-      move(p, direction * qty, why, type === 'move' ? 'Transfer' : 'Adjustment', a.place)
-      if (type === 'move') move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot')
+      const parts = move(p, direction * qty, why, type === 'move' ? 'Transfer' : 'Adjustment', a.place, {
+        batchId: a.batchId,
+        code: a.code,
+        cost: a.cost ? number(a.cost) : p.cost,
+      })
+      if (direction > 0 && a.cost) p.cost = number(a.cost)
+      if (type === 'move')
+        move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot', { restore: parts })
       ref = p.id
       event = type === 'move' ? 'Transferred stock' : 'Adjusted stock'
     }
@@ -250,6 +378,166 @@ function post(db, u, a, day) {
       address: a.address || '',
     })
     event = type === 'supplier' ? 'Supplier saved' : 'Customer saved'
+  } else if (type === 'ask') {
+    check(u.role === 'Customer', 'Sign in as a customer.')
+    const p = locate(db.products, a.sku)
+    check(sellable(p) && stock(p) > 0, 'This tyre is unavailable.')
+    const qty = number(a.qty, 1, Math.min(stock(p), 999))
+    const wanted = number(a.wanted, 1, p.price - 1)
+    const phone = required(a.phone)
+    check(
+      /^\+?[0-9 ()-]{7,19}$/.test(phone) && phone.replace(/\D/g, '').length >= 7,
+      'Enter a valid phone number.',
+    )
+    check(['Chat', 'Call'].includes(a.channel), 'Select a contact method.')
+    ref = next('REQ')
+    db.deals.unshift({
+      id: ref,
+      sku: p.id,
+      label: label(p),
+      qty,
+      wanted,
+      list: p.price,
+      channel: a.channel,
+      phone,
+      party: user,
+      name: db.customers.find((x) => x.id === user)?.name || u.name || 'Customer',
+      date: day,
+      status: 'Requested',
+      messages: [
+        {
+          date: day,
+          side: 'Customer',
+          body: a.body?.trim() || 'Can you offer a lower price?',
+          amount: wanted,
+        },
+      ],
+    })
+    event = 'Price requested'
+  } else if (['chat', 'offer', 'accept', 'decline', 'withdraw'].includes(type)) {
+    const x = locate(db.deals, a.id)
+    ref = x.id
+    const desk = staff(u)
+    check(desk || x.party === user, 'This request belongs to another customer.')
+    check(
+      ['Requested', 'Offered'].includes(x.status) || (type === 'withdraw' && x.status === 'Accepted'),
+      'Request closed.',
+    )
+    const note = { date: day, side: desk ? 'Sales' : 'Customer' }
+    if (type === 'chat') {
+      note.body = required(a.body)
+      event = 'Message sent'
+    } else if (type === 'offer') {
+      const p = locate(db.products, x.sku)
+      check(sellable(p) && stock(p) >= x.qty, 'Check available stock before quoting.')
+      x.price = number(a.price, 1, Math.min(p.price, x.list))
+      check(
+        /^\d{4}-\d{2}-\d{2}$/.test(a.expiry) &&
+          Number.isFinite(Date.parse(a.expiry)) &&
+          new Date(a.expiry).toISOString().startsWith(a.expiry) &&
+          a.expiry >= day,
+        'Choose a valid expiry date.',
+      )
+      x.expiry = a.expiry
+      x.status = 'Offered'
+      note.amount = x.price
+      note.body = 'Offer valid through ' + x.expiry
+      event = 'Price offered'
+    } else if (type === 'accept') {
+      check(
+        !desk && x.status === 'Offered' && x.expiry >= day && x.price === a.price,
+        'Review the latest valid offer.',
+      )
+      x.status = 'Accepted'
+      note.body = 'Price accepted'
+      event = note.body
+    } else {
+      x.status = type === 'decline' ? 'Declined' : 'Withdrawn'
+      note.body = 'Request ' + x.status.toLowerCase()
+      event = note.body
+    }
+    x.messages.push(note)
+  } else if (type === 'plan' || type === 'payout') {
+    const agent = locate(db.agents, a.agent).id,
+      month = required(a.month)
+    check(/^\d{4}-(0[1-9]|1[0-2])$/.test(month), 'Choose a valid month.')
+    const performance = earnings(db, agent, month)
+    if (type === 'plan') {
+      check(!performance.paid, 'This plan already has payouts.')
+      const rate = Number(a.rate)
+      check(
+        a.rate !== '' &&
+          Number.isFinite(rate) &&
+          rate >= 0 &&
+          rate <= 100 &&
+          Math.abs(rate * 100 - Math.round(rate * 100)) < 1e-8,
+        'Use a rate from 0 to 100 with up to two decimals.',
+      )
+      ref = agent + '-' + month
+      upsert(db.plans, {
+        id: ref,
+        agent,
+        month,
+        target: number(a.target),
+        rate,
+        bonus: number(a.bonus, 0),
+        benefit: required(a.benefit),
+      })
+      event = 'Agent plan updated'
+    } else {
+      const amount = performance.balance
+      check(
+        amount > 0 && amount === Number(a.amount) && month <= day.slice(0, 7),
+        'Review the current payout balance.',
+      )
+      ref = next('PAY')
+      db.payouts.unshift({ id: ref, date: day, agent, month, amount, plan: performance.plan, user })
+      cash(-amount, 'Expense', ref, 'Cash', 'Agent incentive · ' + agent + ' · ' + month)
+      event = 'Agent incentive paid'
+    }
+  } else if (type === 'agent') {
+    const agent = a.id ? locate(db.agents, a.id) : { id: next('agent') }
+    const zones = [
+      ...new Set(
+        required(a.areas)
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
+    ]
+    check(zones.length && zones.every((z) => z.toLowerCase() !== 'other'), 'Enter one or more named areas.')
+    check(
+      a.active || !assigned(db).some((x) => x.agent === agent.id && x.status !== 'Completed'),
+      'Reassign open deliveries first.',
+    )
+    Object.assign(agent, {
+      name: required(a.name),
+      phone: required(a.phone),
+      areas: zones,
+      active: !!a.active,
+    })
+    if (!a.id) db.agents.push(agent)
+    ref = agent.id
+    event = 'Agent saved'
+  } else if (type === 'cheque') {
+    const c = locate(db.cheques, a.id),
+      d = locate(db.docs, c.doc)
+    check(held(c) && d.status !== 'Cancelled', 'Cheque closed.')
+    if (a.status === 'Deposited')
+      check(c.status === 'Pending' && day >= c.due, 'Deposit on or after the cheque date.')
+    else if (a.status === 'Cleared') {
+      check(c.status === 'Deposited' && c.amount <= openBalance(d), 'Deposit before clearing.')
+      cash(c.amount, 'Sales', d.id, 'Cheque', c.id)
+      d.paid += c.amount
+      if (!openBalance(d)) d.settled = day
+    } else if (a.status === 'Bounced' || a.status === 'Withdrawn') {
+      check(a.status === (c.status === 'Pending' ? 'Withdrawn' : 'Bounced'), 'Invalid cheque transition.')
+      c.reason = required(a.reason)
+    } else throw Error('Choose a cheque action.')
+    c.status = a.status
+    c.updated = day
+    ref = c.id
+    event = 'Cheque ' + c.status.toLowerCase() + ' · ' + d.id
   } else if (type === 'entry') {
     ref = required(a.note)
     const sign = a.direction === 'Income' ? 1 : -1
@@ -268,6 +556,7 @@ function post(db, u, a, day) {
       address: required(a.address),
       fee: number(a.fee, 0),
       valid: number(a.valid, 1, 365),
+      capital: number(a.capital ?? db.settings.capital, 0, 1000000000000),
     }
     event = 'Settings updated'
   } else if (type === 'resolve') {
@@ -280,9 +569,16 @@ function post(db, u, a, day) {
         swap = r.exchange && item(db, r.exchange)
       if (swap) {
         check(sellable(swap), 'Replacement no longer available.')
-        take(swap, r.qty, 'Exchange issued', r.id)
+        take(swap, r.qty, 'Exchange issued', r.id, r)
       }
-      if (a.restock) move(old, r.qty, 'Return restocked', r.id)
+      const line = locate(locate(db.docs, r.doc).lines, r.sku)
+      const skip = sum(
+        db.returns.filter((x) => x !== r && x.doc === r.doc && x.sku === r.sku && x.status === 'Approved'),
+        (x) => x.qty,
+      )
+      const restore = line.parts ? sliceParts(line.parts, skip, r.qty) : null
+      r.returnCost = restore ? costOf(restore) : line.cost * r.qty
+      if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
       r.delta = ((swap ? swap.price : 0) - r.price) * r.qty
       cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
@@ -295,31 +591,97 @@ function post(db, u, a, day) {
     const sale = d.type === 'Sale',
       purchase = d.type === 'Purchase'
     if (!staff(u)) check(sale && d.party === user, 'This order belongs to another customer.')
-    if (type === 'convert') {
+    if (type === 'assign' || type === 'route') {
+      check(
+        sale && d.delivery === 'Delivery' && ['Placed', 'Confirmed', 'Ready'].includes(d.status),
+        'Choose an open delivery.',
+      )
+      if (type === 'assign') {
+        check(d.route !== 'On road', 'Record a failed delivery before reassigning.')
+        const rep = locate(db.agents, a.agent)
+        check(rep.active, 'Agent inactive.')
+        d.agent = rep.id
+        d.area = required(a.area)
+        check(d.area === 'Other' || rep.areas.includes(d.area), 'Choose an agent who covers this area.')
+        d.route = 'Assigned'
+      } else {
+        check(
+          d.agent && locate(db.agents, d.agent).active && (u.role !== 'Agent' || d.agent === user),
+          'Not your delivery.',
+        )
+        if (a.step === 'Accept' && d.status === 'Placed') d.status = 'Confirmed'
+        else if (a.step === 'Prepare' && d.status === 'Confirmed') d.status = 'Ready'
+        else if (a.step === 'Dispatch' && d.status === 'Ready' && ['Assigned', 'Failed'].includes(d.route))
+          d.route = 'On road'
+        else if (d.route === 'On road' && a.step === 'Fail') {
+          d.route = 'Failed'
+          d.failure = required(a.note)
+        } else if (d.route === 'On road' && a.step === 'Deliver') {
+          const due = openBalance(d)
+          check(payable(db, d) === due, 'Resolve the cheque first.')
+          check(number(a.collected, 0, d.total) === due, 'Collect the exact outstanding balance.')
+          d.proof = required(a.note)
+          if (due) {
+            cash(due, 'Sales', d.id, 'Cash', 'Collected on delivery · ' + d.agent)
+            d.paid += due
+            d.method = 'Cash'
+          }
+          d.status = 'Completed'
+          d.completed = day
+          d.route = 'Delivered'
+        } else throw Error('Delivery stage already changed.')
+      }
+      event = (type === 'assign' ? 'Assigned' : a.step) + ' · ' + d.agent
+      d.trail ??= []
+      d.trail.push({ day, event, by: user, note: a.note || '' })
+    } else if (type === 'convert') {
       check(
         d.type === 'Quote' && d.status === 'Open' && d.expiry >= day,
         'Only valid open quotations can be converted.',
       )
-      const inv = make('Sale', { ...d, source: d.id, method: a.method })
+      const inv = make('Sale', {
+        ...d,
+        source: d.id,
+        method: a.method,
+        bank: a.bank,
+        chequeNo: a.chequeNo,
+        due: a.due,
+      })
       d.status = 'Converted'
       d.invoice = inv.id
       ref = inv.id
       event = 'Quotation invoiced'
     } else if (type === 'fulfil') {
       check(sale && stages.includes(d.status) && d.status !== 'Completed', 'Order cannot advance.')
+      check(
+        d.delivery !== 'Delivery' || d.status !== 'Ready',
+        'Use Area deliveries for dispatch and handover.',
+      )
       d.status = stages[stages.indexOf(d.status) + 1]
+      if (d.status === 'Completed') d.completed = day
       event = 'Order ' + d.status.toLowerCase()
     } else if (['cancelOrder', 'void', 'cancelPO'].includes(type)) {
       if (sale) {
         check(
           type !== 'cancelPO' &&
+            d.route !== 'On road' &&
             (d.status === 'Placed' || (staff(u) && ['Confirmed', 'Ready'].includes(d.status))),
           'Only outstanding orders can be cancelled.',
         )
         for (const l of d.lines) {
           for (const [place, qty] of Object.entries(l.issued || { shop: l.qty })) {
-            if (qty) move(item(db, l.id), qty, 'Order cancelled', d.id, place)
+            if (qty)
+              move(item(db, l.id), qty, 'Order cancelled', d.id, place, {
+                restore: l.parts?.filter((t) => t.place === place),
+                cost: l.cost,
+              })
           }
+        }
+        for (const c of db.cheques.filter((c) => c.doc === d.id && held(c))) {
+          check(c.status === 'Pending', 'Resolve the deposited cheque before cancelling.')
+          c.status = 'Withdrawn'
+          c.reason = 'Order cancelled'
+          c.updated = day
         }
         cash(-d.paid, 'Cancellation', d.id, d.method)
         d.paid = 0
@@ -345,7 +707,7 @@ function post(db, u, a, day) {
         count += qty
         const p = item(db, l.id)
         p.cost = l.price
-        move(p, qty, 'Goods received', ref, a.place || 'depot')
+        move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
       }
       check(count, 'Enter at least one received unit.')
       d.status = d.lines.every((l) => l.qty === l.received) ? 'Received' : 'Partial'
@@ -355,12 +717,18 @@ function post(db, u, a, day) {
         (sale && type === 'paySale') || (purchase && d.status === 'Received' && type === 'payPO'),
         'Payment unavailable.',
       )
-      check(methods.includes(a.method), 'Select a valid payment method.')
-      const amt = number(a.amount, 1, openBalance(d))
-      d.paid += amt
+      check(methods.includes(a.method) || (sale && a.method === 'Cheque'), 'Select a valid payment method.')
+      const amt = number(a.amount, 1, payable(db, d))
       d.method = a.method
-      cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
-      event = 'Payment recorded'
+      if (a.method === 'Cheque') {
+        addCheque(d, amt, a)
+        event = 'Cheque received'
+      } else {
+        d.paid += amt
+        if (!openBalance(d)) d.settled = day
+        cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
+        event = 'Payment recorded'
+      }
     } else if (type === 'request' || type === 'return') {
       check(
         sale && d.status === 'Completed' && d.paid === d.total,
@@ -467,6 +835,7 @@ export function seed() {
           type: 'Sale',
           party,
           lines: lines(((i * 5 + 4) % 25) + Math.floor(i / 5), 1 + (i % 3)),
+          agent: db.agents?.[i % 3]?.id,
           method: i === 26 ? 'On account' : methods[i % 2],
         },
         t,
@@ -507,6 +876,19 @@ export function seed() {
     },
     dateKey(),
   )
+  post(
+    db,
+    { id: 'customer', role: 'Customer' },
+    {
+      ...db.customers[0],
+      type: 'checkout',
+      delivery: 'Delivery',
+      area: 'Colombo',
+      method: 'Pay on delivery',
+      lines: [{ id: db.products[10].id, qty: 1, price: db.products[10].price }],
+    },
+    dateKey(),
+  )
   return db
 }
 export function summary(db, from = '', to = '9999') {
@@ -530,7 +912,7 @@ export function summary(db, from = '', to = '9999') {
     booked: sum(sales, (d) => d.total),
     due: sum(sales, openBalance),
     units: sum(db.products, stock),
-    value: sum(db.products, (p) => stock(p) * p.cost),
+    value: batchValue(db),
   }
 }
 

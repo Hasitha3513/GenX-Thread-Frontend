@@ -3,6 +3,7 @@ import { Plus, Download } from 'lucide-react'
 import { sum, money, summary, dateKey, methods } from '../domain'
 import { useApp, Grid, Field, Form, exportCSV, Print } from '../context'
 import { Page } from './Operations'
+import { profit } from '../profit.js'
 import { reports } from './reports.js'
 
 function Entry() {
@@ -48,10 +49,100 @@ function Range({ from, to, start, end }) {
     </div>
   )
 }
-function useRange() {
-  const [from, start] = useState(dateKey(-29)),
+function useRange(period = 30) {
+  const [from, start] = useState(dateKey(1 - period)),
     [to, end] = useState(dateKey())
   return { from, start, to, end }
+}
+export function EarningsBand({ from, to, detail = false }) {
+  const { db } = useApp()
+  const { gross, net, capital, roi } = profit(db, from, to)
+  return (
+    <section className="earnings-band">
+      <div>
+        <small>Gross profit</small>
+        <strong>{money(gross)}</strong>
+      </div>
+      <div>
+        <small>{net < 0 ? 'Net loss' : 'Net profit'}</small>
+        <strong className={net < 0 ? 'down' : 'up'}>{money(Math.abs(net))}</strong>
+      </div>
+      <div>
+        <small>Return on investment</small>
+        <strong>{roi == null ? '—' : roi.toFixed(2) + '%'}</strong>
+      </div>
+      <div>
+        <small>Invested capital · demo</small>
+        <b>{money(capital)}</b>
+        <a href={detail ? '#settings' : '#profit'}>{detail ? 'Edit capital' : 'View P&L'} →</a>
+      </div>
+    </section>
+  )
+}
+export function Profit({ period }) {
+  const { db } = useApp(),
+    range = useRange(period)
+  const { from, to } = range,
+    data = profit(db, from, to)
+  const valid = from && to && from <= to
+  const download = () =>
+    exportCSV('Profit ' + from + ' to ' + to, [
+      ['Period', from, to],
+      ['Description', 'LKR'],
+      ...data.rows,
+      ['Invested capital', data.capital],
+      ['ROI %', data.roi?.toFixed(2) ?? 'Unavailable'],
+    ])
+  return (
+    <Page
+      title="Profit & ROI"
+      note="Management estimate · LKR"
+      actions={
+        <>
+          <Print />
+          <button className="btn" disabled={!valid} onClick={download}>
+            <Download /> CSV
+          </button>
+        </>
+      }
+    >
+      <Range {...range} />
+      {valid ? (
+        <>
+          <EarningsBand from={from} to={to} detail />
+          <Grid
+            compact
+            rows={data.rows}
+            cols={['Profit and loss · ' + from + ' to ' + to, 'LKR']}
+            draw={([k, v]) => [k, <b className={v < 0 ? 'error' : ''}>{money(v)}</b>]}
+          />
+          <div className="panel stack">
+            <h3>How these figures work</h3>
+            <p>
+              ROI = net profit for this period ÷ invested capital × 100. Set your capital in Settings. Zero
+              capital leaves ROI unavailable.
+            </p>
+            <p>
+              Sales count at completion, including unpaid invoices. Cheque clearance changes cash receipts.
+              Procurement is costed as tyres leave stock. Returns count on approval. Expenses include
+              incentive payouts when paid.
+            </p>
+            <small>
+              Older records use invoice dates and saved unit costs where completion dates or batch costs are
+              missing.
+            </small>
+            {data.incomplete && (
+              <p className="error">
+                Some historical replacements or write-offs lack cost data. Their costs are excluded.
+              </p>
+            )}
+          </div>
+        </>
+      ) : (
+        <p>Choose a valid date range.</p>
+      )}
+    </Page>
+  )
 }
 export function Finance() {
   const { db, show } = useApp()
@@ -189,6 +280,15 @@ export function Settings() {
           <Field title="Business name" name="name" required defaultValue={cfg.name} />
           <Field title="Showroom address" name="address" required defaultValue={cfg.address} />
           <Field title="Phone" name="phone" required defaultValue={cfg.phone} />
+          <Field
+            title="Invested capital for ROI (LKR)"
+            name="capital"
+            required
+            type="number"
+            min="0"
+            defaultValue={cfg.capital}
+          />
+          <small>Demo value. Applies to all reporting periods.</small>
           <div className="two">
             <Field
               name="fee"
@@ -218,6 +318,9 @@ export function Settings() {
         </p>
         <p>
           <b>Sales</b> · Customer orders, invoices, quotations, receipts and returns.
+        </p>
+        <p>
+          <b>Agent</b> · Assigned deliveries and personal targets.
         </p>
         <p>
           <b>Inventory</b> · Stock, adjustments, transfers, procurement and suppliers.

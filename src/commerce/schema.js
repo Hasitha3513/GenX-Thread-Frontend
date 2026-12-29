@@ -1,0 +1,24 @@
+// Opening balances also migrate old browser databases without inventing receipt dates.
+export function upgrade(db) {
+  db.agents ??= [
+    { id: 'agent', name: 'Kasun Silva', phone: '077 000 0021', areas: ['Colombo', 'Gampaha'], active: true },
+    { id: 'agent2', name: 'Anu Fernando', phone: '077 000 0022', areas: ['Kandy', 'Matale'], active: true },
+    { id: 'agent3', name: 'Dilan Perera', phone: '077 000 0023', areas: ['Galle', 'Matara'], active: true },
+  ]
+  db.settings.capital ??= 10000000
+  db.deals ??= []
+  db.payouts ??= []
+  db.plans ??= []
+  db.cheques ??= []
+  db.batches ??= db.products.map((p) => ({
+    id: 'OPEN-' + p.id,
+    sku: p.id,
+    code: 'Opening',
+    date: '',
+    shop: p.shop,
+    depot: p.depot,
+    cost: p.cost,
+    ref: 'Opening balance',
+  }))
+  return db
+}

@@ -11,13 +11,25 @@ import {
   Disc3,
 } from 'lucide-react'
 import { transact, seed, staff, profile, label } from './domain'
+import { upgrade } from './schema.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
 const key = 'hmtp:commerce:1',
   session = 'hmtp:session'
+export function agentProfiles() {
+  return Object.fromEntries(
+    load()
+      .agents.filter((x) => x.active)
+      .map((x) => [x.id, { role: 'Agent', name: x.name }]),
+  )
+}
 export function readSession() {
   const id = sessionStorage.getItem(session)
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
+  if (id?.startsWith('agent')) {
+    const a = agentProfiles()[id]
+    return a ? { id, ...a } : null
+  }
   if (id?.startsWith('google-')) return { id, role: 'Customer', name: 'Google customer' }
   return null
 }
@@ -27,6 +39,11 @@ export function signOut() {
 }
 export function signIn(id) {
   sessionStorage.setItem(session, id)
+  const requested = new URLSearchParams(location.search).get('request')
+  if (requested && !staff(readSession())) {
+    location.replace('/store/?request=' + encodeURIComponent(requested))
+    return
+  }
   location.replace(
     staff(readSession())
       ? '/erp/'
@@ -58,7 +75,7 @@ export function useLocal(key, initial) {
 }
 function load() {
   const data = localStorage.getItem(key)
-  if (data) return JSON.parse(data)
+  if (data) return upgrade(JSON.parse(data))
   const db = seed()
   localStorage.setItem(key, JSON.stringify(db))
   return db
@@ -183,6 +200,10 @@ export function Logo() {
 }
 export function Badge({ children }) {
   const good = [
+    'Cleared',
+    'Delivered',
+    'Accepted',
+    'Ordered',
     'Approved',
     'Active',
     'Paid',
@@ -193,7 +214,19 @@ export function Badge({ children }) {
     'Income',
     'Ready',
   ]
-  const bad = ['Rejected', 'Cancelled', 'Out of stock', 'Expired', 'Inactive', 'Expense', 'Unpaid']
+  const bad = [
+    'Bounced',
+    'Failed',
+    'Declined',
+    'Withdrawn',
+    'Rejected',
+    'Cancelled',
+    'Out of stock',
+    'Expired',
+    'Inactive',
+    'Expense',
+    'Unpaid',
+  ]
   const cls = good.includes(children)
     ? 'green'
     : bad.includes(children)
