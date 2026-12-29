@@ -92,8 +92,8 @@ export function mark(ctx, old) {
   }
   return add('attendance', data, 'ATT')
 }
-export function leaveBalance(db, id, year, type) {
-  const allowance = policy(db, year + '-12')[type.toLowerCase()]
+export function leaveBalance(db, id, year, type, m = year + '-12') {
+  const allowance = policy(db, m)[type.toLowerCase()]
   const used = total(
     records(db, 'absence').filter(
       (a) => a.employee === id && a.leaveType === type && a.start.startsWith(year) && a.status === 'Approved',
@@ -229,7 +229,7 @@ export const peopleActions = {
   ],
   'Request staff leave': [
     ['Employee', 'HR'],
-    ({ a, find, add, rows, u }) => {
+    ({ a, find, add, rows, u, db }) => {
       if (u.role === 'Employee')
         ensure(
           rows('staff').some(
@@ -257,6 +257,14 @@ export const peopleActions = {
         ),
         'Leave overlaps another request.',
       )
+      for (let n = 0; n <= days(start, end); n++) {
+        const shift = addDays(start, n)
+        unlocked(db, emp.id, periodOf(shift))
+        ensure(
+          !rows('attendance').some((x) => x.employee === emp.id && x.shift === shift),
+          'Attendance already marked. Check the request dates.',
+        )
+      }
       return add(
         'absence',
         {
@@ -282,7 +290,7 @@ export const peopleActions = {
       if (status === 'Approved') {
         const emp = find('employee', r.employee)
         ensure(onStaff(emp, r.end), 'Employee has exited.')
-        const balance = leaveBalance(db, r.employee, r.start.slice(0, 4), r.leaveType)
+        const balance = leaveBalance(db, r.employee, r.start.slice(0, 4), r.leaveType, periodOf(r.start))
         ensure(balance === null || balance >= r.days, 'Insufficient leave balance.')
         for (let i = 0; i < r.days; i++) {
           const shift = addDays(r.start, i)
@@ -325,4 +333,44 @@ export const peopleActions = {
       })
     },
   ],
+}
+
+// Shift dates refer to the start of the shift. Resolve early/late clock-ins across midnight.
+export function attendanceIssues(db, m, today) {
+  const logs = new Map(records(db, 'attendance').map((x) => [x.employee + '|' + x.shift, x]))
+  const issues = []
+  for (const plan of records(db, 'roster')) {
+    if (plan.cancelled || periodOf(plan.start) > m || periodOf(plan.end) < m) continue
+    for (let i = 0; i <= days(plan.start, plan.end); i++) {
+      const shift = addDays(plan.start, i)
+      if (periodOf(shift) !== m || shift > today) continue
+      const row = logs.get(plan.employee + '|' + shift)
+      const item = {
+        shift,
+        employee: plan.employee,
+        site: plan.site,
+        expected: plan.clockIn + '–' + plan.clockOut,
+      }
+      if (!row) {
+        if (shift < today) issues.push({ ...item, status: 'Not marked' })
+      } else if (row.status === 'Absent') issues.push({ ...item, status: 'Absent' })
+      else if (row.start && row.end) {
+        const deviation = ((clock(row.start) - clock(plan.clockIn) + 2160) % 1440) - 720
+        const duration = (a, b) => (clock(b) - clock(a) + 1440) % 1440
+        const early = Math.max(
+          0,
+          duration(plan.clockIn, plan.clockOut) - duration(row.start, row.end) - deviation,
+        )
+        if (deviation > 0 || early > 0)
+          issues.push({
+            ...item,
+            status: row.status,
+            actual: row.start + '–' + row.end,
+            late: Math.max(0, deviation),
+            early,
+          })
+      }
+    }
+  }
+  return issues.sort((a, b) => b.shift.localeCompare(a.shift))
 }

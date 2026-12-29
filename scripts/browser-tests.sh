@@ -13,3 +13,4 @@ kill -0 "$pid"
 python3 scripts/journeys.py
 python3 scripts/tyre_journey.py
 python3 scripts/care_journey.py
+python3 scripts/hr_journey.py

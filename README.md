@@ -11,13 +11,27 @@ This is a frontend demonstration. Sample stock, people, LKR prices, order histor
 | Demo username | Password | Workspace |
 | --- | --- | --- |
 | `admin` | `Demo123` | Manager, all modules |
-| `accounts` | `Demo123` | Accounts, journals, collections, credit terms, supplier payments and reports |
+| `hr` | `Demo123` | HR, attendance, recruitment, leave requests and compensation review |
+| `accounts` | `Demo123` | Payroll preparation, accounts, journals, collections, credit terms, supplier payments and reports |
 | `sales` | `Demo123` | Sales, customers, returns, stock lookup |
 | `stock` | `Demo123` | Inventory, suppliers, transfers and procurement |
 | `customer` | `Demo123` | Store, price requests, order history, profile and returns |
 | `agent`, `agent2`, `agent3` | `Demo123` | Assigned deliveries and monthly performance |
 
 The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. Each branch has its own cart in the current browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
+
+### HR & payroll demo
+
+Use fictitious staff data only. Payroll, HR files, exported tables and browser backups may include compensation and contact details. Demo roles operate within one browser profile. Anyone with access to the browser data or manager demo can read it. No server enforces these roles, transfers money, files returns or synchronises separate devices.
+
+1. Sign in as `admin` and open HR & payroll at `/erp/#payroll`. In an empty team use Create sample team for monthly, daily and hourly staff. Otherwise use Employees to enter profiles and effective terms. Bank details accept only a label and the last four digits.
+2. As `hr`, plan a roster, mark attendance once per person per day and check Roster exceptions. A shift ending earlier on the clock rolls into the next day. Approved leave posts to attendance. Only a different manager can approve a request. Initiate staff leave as HR or the employee. Leave limits count calendar days, including the first and last date.
+3. Check Pay items for bonuses, arrears and deductions. Check whether each additional earning belongs in each contribution base. The sample bases include basic earnings, fixed allowance and commission. Overtime is separate. APIT requires a reviewed manual amount. Check the current Department of Labour, ETF Board and IRD guidance linked in Settings before assessing any sample figures.
+4. Review partial months in Settings. Manual mode assumes full monthly pay and allowance before adjustments. Calendar days mode prorates monthly basic and fixed allowance by employment days in the month. Unpaid time uses the configured divisor. Missing shifts generate review flags and do not directly reduce pay.
+5. In `accounts` select Payroll and prepare an unpaid run. Use `admin` to review it, then record either individual payments or the approved batch. Reprepare after editing inputs. Paid periods lock payroll inputs. A payment records a local sample cash or bank movement, staff advance recovery and liabilities. In Contributions record simulated settlement separately. Use Reports to reconcile payroll and the payment register.
+6. In HR files, the manager can enable self service. Sign in with the assigned `staff-` username and `Demo123` in another tab of the same browser profile. Verify the employee's own paid slips, shifts, attendance and leave. Close assigned asset and offboarding tasks, settle advances and resolve outstanding leave before recording an exit. Exit deactivates the linked portal.
+
+Run `npm run check` and `npm run test:browser` for calculation, permission, integration and desktop/mobile journeys. Production use requires authenticated backend access, validated labour and tax policies, secure personal data handling, reconciled payments and audit controls.
 
 ### Local sync
 
@@ -43,7 +57,7 @@ Open `/login/` and choose **Manager** to explore all six phases. Use **Customer*
 | 5 | 40 | Homepage, store and customer account | Choose English, Sinhala or Tamil for the main shopping journey. Product specifications, some detailed forms, messages and staff screens remain in English. |
 | 6 | 41, 48 | Owner dashboard | Add a branch from Colombo, switch to it and compare results across branches. New branches copy the catalogue, contacts and initial settings with zero stock and no transactions. |
 | 6 | 42–45 | Business insights | Review demand estimates, slow stock, supplier performance and sales by territory. |
-| 6 | 46 | Team & payroll | Record attendance, leave, overtime and commission. Review and post the monthly payout once. |
+| 6 | 46 | HR & payroll | Check terms, attendance and earnings. Prepare, approve and record monthly payments. |
 | 6 | 47 | Route planning | Select an agent, suggest a stop order, reorder it and save the run for that agent. |
 | 6 | 49 | Report builder | Save a selection of columns, filters and grouping, inspect the chart and download a CSV. |
 | 6 | 50 | Approval centre | Review pending spending, purchases, discounts, returns, stock counts, shifts, journals and petty cash requests. |
@@ -54,7 +68,7 @@ For a quick workshop demo, open **Fleet & workshop → Vehicles** on the origina
 
 - QR codes carry a serial. A keyboard-style scanner or manual input works in the search field. Card, bank and payroll actions record sample entries locally. Bank import expects plain three-column rows without embedded commas.
 - Reminders are shown in the app. Route suggestions use approximate area locations and a simple nearest-stop calculation. No road network, traffic, live GPS or external messaging service is connected.
-- Review opening balances and policy settings before assessing the sample accounts. Year end records a snapshot and carries cumulative balances. Payroll illustrates staff payouts without statutory calculations. Use fictional data throughout.
+- Review opening balances and policy settings before assessing the sample accounts. Year end records a snapshot and carries cumulative balances. HR & payroll includes illustrative contribution calculations. Legacy employee records retain the original calculation until upgraded. Use fictional data throughout.
 - Run `npm test` for business rules and route rendering. Run `npm run build` to build the application, generate the catalogue and validate the static HTML.
 
 ### Working across roles
@@ -229,7 +243,7 @@ G26–G30 • Collections & close includes promise tracking, bank groups with fe
 
 G31–G35 • Customer programmes covers expiring campaign awards, company CSV requests, communication consent, simulated sends, ticket escalation and reviewed seasonal drafts. Select the branch before drafting. The storefront sees that browser’s published design. Use separate sales and manager logins for review.
 
-G36–G40 • Management planning consolidates branch results using closing capital. A signed-in branch manager processes due schedules in the open app. Under Payroll review, Accounts prepares the payslip and a separate manager approves before posting. Agent outbox receipts are queued on the device and replayed while the agent desk is open. All records remain prototype data in this browser.
+G36–G40 • Management planning consolidates branch results using closing capital. A signed-in branch manager processes due schedules in the open app. Under HR & payroll, Accounts prepares the payslip and a separate manager approves before posting. Financial planning retains the legacy payslip view. Agent outbox receipts are queued on the device and replayed while the agent desk is open. All records remain prototype data in this browser.
 
 ## Frontend review release
 

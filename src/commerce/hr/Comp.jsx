@@ -77,6 +77,11 @@ export function Slip({ r }) {
       <p>
         {r.id} · {r.status} · {b.days} worked days · {b.leave} paid leave days
       </p>
+      {b.coveredDays < b.calendarDays && (
+        <small>
+          Employment · {b.coveredDays} of {b.calendarDays} days · {b.proration} proration
+        </small>
+      )}
       <Lines pay={b} />
       {!b.hr && (
         <small>
@@ -239,7 +244,9 @@ function Prepare({ m, list }) {
                 pick(e.target.checked ? [...selected, p.id] : selected.filter((x) => x !== p.id))
               }
             />
-            {p.name} · {money(b.net)}
+            {p.name} · {money(b.net)}{' '}
+            {b.coveredDays < b.calendarDays &&
+              ' · ' + b.coveredDays + '/' + b.calendarDays + ' days · ' + b.proration}
           </label>
         ))}
       </div>
@@ -253,8 +260,8 @@ function Prepare({ m, list }) {
         )}
       </b>
       <small>
-        Re-preparing replaces earlier unpaid slips. Monthly staff receive full basic pay less recorded unpaid
-        days. Verify joining and exit adjustments.
+        Re-preparing replaces earlier unpaid slips. Review unpaid time and partial months. Calendar days mode
+        prorates monthly basic and fixed allowances. Manual mode keeps them in full before adjustments.
       </small>
       <label className="hr-confirm">
         <input name="confirm" required type="checkbox" /> I checked attendance, EPF/ETF bases, APIT and
@@ -330,6 +337,11 @@ export function Payroll({ m }) {
                   show(
                     p.name,
                     <div className="stack">
+                      {b.coveredDays < b.calendarDays && (
+                        <small>
+                          Employment · {b.coveredDays} of {b.calendarDays} days · {b.proration} proration
+                        </small>
+                      )}
                       <Lines pay={b} />
                       <h3>Net {money(b.net)}</h3>
                       {b.hr && (
@@ -510,8 +522,10 @@ export function Policy({ m }) {
         ]}
       />
       <p>
-        Local leave limits and the divisor are example policies. Accounts enters checked APIT amounts in Pay
-        items. For regular and lump sum payments, refer to the applicable IRD tables.
+        Partial months · {p.proration || 'Manual'}. Calendar days prorates monthly wages and fixed allowances
+        for joining or leaving. Manual mode requires a separate adjustment. Local leave limits and the divisor
+        are example policies. Accounts enters checked APIT amounts in Pay items. For regular and lump sum
+        payments, refer to the applicable IRD tables.
       </p>
       <div className="row wrap">
         {[
@@ -531,6 +545,7 @@ export function Policy({ m }) {
             op="Save payroll policy"
             fields={[
               monthField('from', 'Effective month', m),
+              ['proration', 'Joining and exit months', ['Manual', 'Calendar days'], p.proration || 'Manual'],
               ...['employeeEPF', 'companyEPF', 'etf', 'divisor', 'annual', 'casual', 'medical'].map((k, i) =>
                 num(
                   k,
@@ -555,12 +570,13 @@ export function Policy({ m }) {
         </div>
       )}
       <Table
-        headers="From|Employee EPF|Employer EPF|ETF|Annual|Casual|Medical|Reference"
+        headers="From|Employee EPF|Employer EPF|ETF|Partial months|Annual|Casual|Medical|Reference"
         rows={records(db, 'payPolicy').map((x) => [
           x.from,
           x.employeeEPF,
           x.companyEPF,
           x.etf,
+          x.proration || 'Manual',
           x.annual,
           x.casual,
           x.medical,

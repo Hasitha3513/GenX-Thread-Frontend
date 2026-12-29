@@ -19,7 +19,9 @@ export const rate = (x, min) => {
 export function reference(db, value) {
   const ref = required(value).toUpperCase()
   ensure(
-    !db.ops.some((x) => ['payroll', 'remittance', 'staffLoan'].includes(x.kind) && x.reference === ref),
+    !db.ops.some(
+      (x) => ['payroll', 'remittance', 'staffLoan', 'salaryRun'].includes(x.kind) && x.reference === ref,
+    ),
     'Payment reference already used.',
   )
   return ref
@@ -61,6 +63,7 @@ export const payrollActions = {
           employeeEPF: rate(a.employeeEPF, 8),
           companyEPF: rate(a.companyEPF, 12),
           etf: rate(a.etf, 3),
+          proration: choice(a.proration || 'Manual', ['Manual', 'Calendar days']),
           divisor: amount(a.divisor, 1, 31),
           annual: amount(a.annual, 0, 366),
           casual: amount(a.casual, 0, 366),
@@ -184,7 +187,7 @@ export const payrollActions = {
       const run = find('payRun'),
         method = choice(a.method, methods),
         ref = reference(db, a.reference)
-      ensure(!records(db, 'salaryRun').some((x) => x.reference === ref), 'Batch reference already used.')
+
       const payments = run.slips.map((id) => {
         const slip = find('slip', id)
         ensure(slip.status === 'Approved', 'Only a fully approved, unpaid run can be paid together.')

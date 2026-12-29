@@ -27,7 +27,7 @@ import {
   inPeriod,
   estimate,
 } from './pay'
-import { contractTypes, bases, statuses, shifts, leaveBalance } from './people'
+import { contractTypes, bases, statuses, shifts, leaveBalance, attendanceIssues } from './people'
 import { total } from '../suite/core'
 export const text = (key, title, value = '', optional = false) => [
   key,
@@ -111,7 +111,7 @@ export function StaffForm({ m, p, candidate }) {
       </div>
       <Inputs fields={[note('Contract / change reference')]} />
       <small>
-        Monthly pay uses recorded absences and unpaid leave. Check partial joining and exit months manually
+        Monthly pay uses recorded absences and unpaid leave. Review the partial month policy in Settings
         before approval.
       </small>
     </Form>
@@ -324,6 +324,7 @@ export function Attendance({ m }) {
   const { db, show } = useApp(),
     people = personOptions(db, m)
   const rows = records(db, 'attendance').filter((x) => periodOf(x.shift) === m)
+  const issues = attendanceIssues(db, m, dateKey())
   return (
     <>
       <Metrics
@@ -351,6 +352,27 @@ export function Attendance({ m }) {
         </button>
         {!people.length && <small>Add an employee for this month first.</small>}
       </div>
+      <details className="panel" open={issues.length > 0}>
+        <summary>Roster exceptions · {issues.length}</summary>
+        <p>
+          Check late arrivals, early departures and unmarked past shifts against the planned times. These
+          flags do not deduct pay.
+        </p>
+        <Table
+          name={'Roster-check-' + m}
+          headers="Date|Employee|Site|Planned|Actual|Status|Late (min)|Early out (min)"
+          rows={issues.map((x) => [
+            x.shift,
+            employeeName(db, x.employee),
+            x.site,
+            x.expected,
+            x.actual || '—',
+            x.status,
+            x.late ?? '—',
+            x.early ?? '—',
+          ])}
+        />
+      </details>
       <Table
         name="Attendance"
         headers="ID|Date|Employee|Shift|Site|Status|In|Out|Break|Regular h|OT h|Commission"
@@ -403,7 +425,9 @@ export function Leave({ m, self }) {
     manager = user.role === 'Manager'
   const people = personOptions(db, m).filter((x) => !self || x.id === self)
   const rows = records(db, 'absence').filter(
-    (x) => (!self || x.employee === self) && m >= periodOf(x.start) && m <= periodOf(x.end),
+    (x) =>
+      (!self || x.employee === self) &&
+      (x.status === 'Pending' || (m >= periodOf(x.start) && m <= periodOf(x.end))),
   )
   return (
     <>
@@ -423,7 +447,8 @@ export function Leave({ m, self }) {
           />
         )}
         <small>
-          Requests count calendar days including both dates. Approved requests populate attendance.
+          Requests count calendar days including both dates. Approved requests populate attendance. Pending
+          requests appear in every month.
         </small>
       </div>
       <Table
@@ -462,7 +487,7 @@ export function Leave({ m, self }) {
         headers="Employee|Annual|Casual|Medical"
         rows={people.map((p) => [
           p.name,
-          ...leaveTypes.slice(0, 3).map((t) => leaveBalance(db, p.id, m.slice(0, 4), t)),
+          ...leaveTypes.slice(0, 3).map((t) => leaveBalance(db, p.id, m.slice(0, 4), t, m)),
         ])}
       />
     </>

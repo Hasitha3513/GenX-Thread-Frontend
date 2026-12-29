@@ -9,7 +9,7 @@ export const defaults = {
   annual: 14,
   casual: 7,
   medical: 7,
-  days: 30,
+  proration: 'Manual',
 }
 export const workers = (db) => records(db, 'employee')
 export const employeeName = (db, id) => workers(db).find((x) => x.id === id)?.name || id
@@ -66,9 +66,16 @@ export function estimate(db, id, period) {
   const half = logs.filter((x) => x.status === 'Half day').length
   const unpaid = logs.filter((x) => ['Unpaid', 'Absent'].includes(x.status)).length + half / 2
   const regular = total(logs, 'regular')
+  const calendarDays = Number(endOf(period).slice(-2))
+  const firstDay = periodOf(p.joined || '') === period ? Number(p.joined.slice(-2)) : 1
+  const lastDay = periodOf(p.exit || '') === period ? Number(p.exit.slice(-2)) : calendarDays
+  const coveredDays = Math.max(0, lastDay - firstDay + 1)
+  const proration = rates.proration || defaults.proration
+  const factor = proration === 'Calendar days' ? coveredDays / calendarDays : 1
+  const fixed = Math.round(factor * t.allowance)
   const base =
     t.basis === 'Monthly'
-      ? Math.max(0, t.salary - Math.round((t.salary * unpaid) / rates.divisor))
+      ? Math.max(0, Math.round(factor * t.salary) - Math.round((t.salary * unpaid) / rates.divisor))
       : t.basis === 'Daily'
         ? Math.round((days + leave) * t.salary)
         : Math.round((regular + leave * t.standard) * t.salary)
@@ -81,11 +88,11 @@ export function estimate(db, id, period) {
   const bonus = byType('Bonus'),
     incentive = byType('Incentive'),
     arrears = byType('Arrears'),
-    allowance = t.allowance + byType('Allowance')
+    allowance = fixed + byType('Allowance')
   const gross = base + overtime + commission + bonus + incentive + arrears + allowance
   const epfBase =
     base +
-    t.allowance +
+    fixed +
     commission +
     total(
       rows.filter((x) => x.epf),
@@ -93,7 +100,7 @@ export function estimate(db, id, period) {
     )
   const etfBase =
     base +
-    t.allowance +
+    fixed +
     commission +
     total(
       rows.filter((x) => x.etf),
@@ -114,6 +121,9 @@ export function estimate(db, id, period) {
   return {
     hr: true,
     termsId: t.id,
+    calendarDays,
+    coveredDays,
+    proration,
     policyId: rates.id || 'Default',
     name: p.name,
     code: p.code,

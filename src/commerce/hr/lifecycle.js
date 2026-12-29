@@ -161,9 +161,21 @@ export const talentActions = {
         !rows('staffLoan').some((x) => x.employee === p.id && debtBalance(db, x) > 0),
         'Recover outstanding advances first.',
       )
+      ensure(
+        !rows('absence').some((x) => x.employee === p.id && x.status === 'Pending'),
+        'Decide pending leave first.',
+      )
+      ensure(
+        !rows('payItem').some((x) => x.employee === p.id && !x.cancelled && x.period > periodOf(exit)),
+        'Cancel future pay items before exit.',
+      )
       for (const s of rows('staff').filter((x) => x.employee === p.id)) s.active = false
       for (const plan of rows('roster').filter((x) => x.employee === p.id && x.end > exit))
-        plan.cancelled = day
+        if (plan.start > exit) plan.cancelled = day
+        else {
+          plan.originalEnd = plan.end
+          plan.end = exit
+        }
       return Object.assign(p, { exit, reason: required(a.note) })
     },
   ],

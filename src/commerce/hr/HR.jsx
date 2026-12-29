@@ -272,6 +272,9 @@ function Self() {
   return (
     <Desk title="My employment" note={p.name + ' · ' + p.code} actions={<Month m={m} set={set} />}>
       <h3>My payslips</h3>
+      {!records(db, 'slip').some((x) => x.employee === id && x.period === m && x.status === 'Paid') && (
+        <small>No paid slip for this month.</small>
+      )}
       {records(db, 'slip')
         .filter((x) => x.employee === id && x.period === m && x.status === 'Paid')
         .map((x) => (
@@ -280,6 +283,9 @@ function Self() {
           </button>
         ))}
       <h3>My roster</h3>
+      {!records(db, 'roster').some(
+        (x) => x.employee === id && !x.cancelled && periodOf(x.start) <= m && periodOf(x.end) >= m,
+      ) && <small>No shifts scheduled for this month.</small>}
       {records(db, 'roster')
         .filter((x) => x.employee === id && !x.cancelled && periodOf(x.start) <= m && periodOf(x.end) >= m)
         .map((x) => (

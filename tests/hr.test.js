@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { seed, transact, profile } from '../src/commerce/domain.js'
 import { records } from '../src/commerce/suite/core.js'
 import { estimate, debtBalance, dues, dueRows } from '../src/commerce/hr/pay.js'
-import { leaveBalance, times } from '../src/commerce/hr/people.js'
+import { attendanceIssues, leaveBalance, times } from '../src/commerce/hr/people.js'
 import { profit } from '../src/commerce/profit.js'
 import { ledger } from '../src/commerce/books.js'
 const today = '2026-12-29',
@@ -163,4 +163,127 @@ test('Stale payroll is rejected when paid components change and new policy has e
   assert.equal(s.calc().staffEPF, 9450)
   assert.equal(estimate(s.db, s.employee, '2026-11').staffEPF, 8400)
   assert.throws(() => s.op('Review payroll run', { id: run, status: 'Approved', note: 'ok' }))
+})
+
+test('Employee portal binds leave to own account, rejects promotion, disables login on exit', () => {
+  const s = setup(),
+    employee = s.employee
+  const id = s.op('Enable self service', { id: employee, login: 'fitter' })
+  const other = s.op('Save employment', { ...hire, code: 'TWO' })
+  const post = (employee, op = 'Request staff leave') =>
+    transact(
+      s.db,
+      { id: 'staff-fitter', role: 'Employee' },
+      {
+        op,
+        type: 'operation',
+        employee,
+        start: '2027-01-07',
+        end: '2027-01-08',
+        leaveType: 'Unpaid',
+        note: 'demo',
+      },
+      today,
+    )
+  assert.throws(() => post(other))
+  assert.throws(() => post(employee, 'Mark shift'))
+  assert.equal(records(post(employee).db, 'absence')[0].days, 2)
+  assert.throws(() =>
+    s.op('Change employee access', { id, role: 'HR', mode: 'Read and write', state: 'Active' }),
+  )
+  const asset = s.op('Open HR task', {
+    employee,
+    record: 'Asset',
+    title: 'Toolbox',
+    owner: 'HR',
+    due: today,
+    note: 'Assigned',
+  })
+  const leave = () => s.op('Exit employee', { id: employee, exit: today, note: 'End of contract' })
+  assert.throws(leave)
+  s.op('Close HR task', { id: asset, note: 'Returned' })
+  leave()
+  assert.throws(() => post(employee))
+  assert.throws(() => s.op('Enable self service', { id: employee, login: 'fitter2' }))
+})
+test('Applicant stages and vacancy capacity, performance records and role limits', () => {
+  const s = setup()
+  const vacancy = { role: 'Fitter', department: 'Workshop', spots: 1, close: today }
+  assert.throws(() => s.op('Create vacancy', vacancy, 'accounts'))
+  const job = s.op('Create vacancy', vacancy, 'hr')
+  const profile = { job, name: 'Demo applicant', contact: 'Sample phone' }
+  const id = s.op('Add applicant', profile)
+  assert.throws(() => s.op('Add applicant', profile))
+  const step = (stage) => s.op('Update application', { id, stage, note: 'Interview notes' })
+  assert.throws(() => step('Offered'))
+  const payload = { ...hire, code: 'HIRED', candidate: id }
+  assert.throws(() => s.op('Save employment', payload))
+  for (const stage of ['Shortlisted', 'Interview', 'Offered']) step(stage)
+  const employee = s.op('Save employment', payload)
+  assert.equal(records(s.db, 'candidate')[0].employee, employee)
+  assert.throws(() => s.op('Add applicant', { ...profile, contact: 'Two' }))
+  const data = {
+    employee,
+    record: 'Performance',
+    title: 'New starter',
+    owner: 'HR',
+    due: today,
+    note: 'First month',
+  }
+  assert.throws(() => s.op('Open HR task', { ...data, score: 101 }))
+  s.op('Open HR task', { ...data, score: 92 })
+  assert.equal(records(s.db, 'staffFile')[0].score, 92)
+})
+test('Overnight roster resolves missing shifts, early clock-out, corrections and leave', () => {
+  const s = setup(),
+    employee = s.employee,
+    shift = '2026-12-10'
+  const data = {
+    employee,
+    start: shift,
+    end: '2026-12-12',
+    clockIn: '22:00',
+    clockOut: '06:00',
+    roster: 'Night',
+    site: 'Shop',
+  }
+  s.op('Plan shifts', data, 'hr')
+  assert.throws(() => s.op('Plan shifts', data, 'hr'))
+  const id = s.mark(shift, { start: '22:25', end: '05:50', pause: 30 })
+  s.mark('2026-12-11', { status: 'Leave' })
+  const check = () => attendanceIssues(s.db, period, today)
+  assert.deepEqual(
+    check().map((x) => [x.shift, x.status, x.late, x.early]),
+    [
+      ['2026-12-12', 'Not marked', undefined, undefined],
+      [shift, 'Present', 25, 10],
+    ],
+  )
+  s.op('Correct shift', { id, status: 'Present', start: '21:55', end: '06:15', pause: 30, note: 'Rechecked' })
+  assert.equal(check().length, 1)
+  assert.equal(records(s.db, 'attendanceEdit')[0].prior.start, '22:25')
+})
+test('Calendar-day policy prorates monthly pay and fixed allowance inclusive of first and last day', () => {
+  const s = setup({ from: period, joined: '2026-12-16', salary: 93000, allowance: 3100 })
+  assert.equal(s.calc().base, 93000)
+  const opts = {
+    from: period,
+    employeeEPF: 8,
+    companyEPF: 12,
+    etf: 3,
+    divisor: 26,
+    annual: 14,
+    casual: 7,
+    medical: 7,
+    note: 'Calendar',
+    proration: 'Calendar days',
+  }
+  s.op('Save payroll policy', opts)
+  assert.equal(s.calc().base, 48000)
+  assert.equal(s.calc().allowance, 1600)
+  assert.equal(s.calc().epfBase, 49600)
+  s.op('Exit employee', { id: s.employee, exit: today, note: 'Contract' })
+  assert.equal(s.calc().base, 42000)
+  assert.equal(s.calc().allowance, 1400)
+  assert.equal(s.calc().etfBase, 43400)
 })

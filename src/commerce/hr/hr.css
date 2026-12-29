@@ -216,3 +216,12 @@
     break-inside: avoid;
   }
 }
+
+.hr-portal header small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.hr-portal header .btn {
+  flex-shrink: 0;
+}
