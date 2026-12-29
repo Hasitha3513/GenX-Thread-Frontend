@@ -117,3 +117,45 @@ test('a held cheque leaves the balance open until clearance', () => {
   assert.equal(detail().closing, 0)
   assert.equal(detail().receipts[0].method, 'Cheque')
 })
+
+test('admin changes online methods, counter terms and invoice receipts independently', () => {
+  const { db, post, p, party, sale } = fixture()
+  const config = {
+    online: ['Pay on pickup', 'Pay on delivery'],
+    counter: ['On account', 'Cash'],
+    receipts: ['Bank transfer'],
+    checkCounterCredit: true,
+  }
+  assert.throws(() => post('tenderSettings', config, 0, accounts))
+  assert.throws(
+    () => post('tenderSettings', { ...config, online: ['Credit', 'Pay on pickup'] }),
+    /non-credit/,
+  )
+  assert.throws(() => post('tenderSettings', { ...config, receipts: ['Cheque'] }), /direct receipt/)
+  post('tenderSettings', config)
+  assert.throws(
+    () =>
+      post(
+        'checkout',
+        {
+          method: 'Card demo',
+          delivery: 'Pickup',
+          name: 'Demo',
+          phone: '0770001222',
+          lines: [{ id: p.id, qty: 1, price: p.price }],
+        },
+        0,
+        customer,
+      ),
+    /checkout method/,
+  )
+  assert.throws(() => sale('On account'), /Credit unavailable/)
+  assert.throws(() => sale('Bank transfer'), /Invalid sale method/)
+  post('credit', { id: party, limit: 8000, days: 7, enabled: true })
+  const id = sale('On account')
+  assert.equal(db().docs.find((d) => d.id === id).dueDate, dateKey(7))
+  assert.throws(() => sale('On account'), /limit/)
+  assert.throws(() => post('paySale', { id, amount: 1000, method: 'Cash' }), /payment method/)
+  post('paySale', { id, amount: 8000, method: 'Bank transfer' })
+  assert.equal(statement(db(), accounts, party).closing, 0)
+})

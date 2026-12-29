@@ -3,7 +3,7 @@ import { inventory, unknown, machines } from '../catalogue.js'
 import { authorize } from './access.js'
 export { permit } from './access.js'
 import { bill, adjustment, configureTax } from './billing.js'
-import { track, paymentChoices, terms, addDays, collectAtDoor } from './orders.js'
+import { configureTenders, track, paymentChoices, terms, addDays, collectAtDoor } from './orders.js'
 import { pettyAction } from './petty.js'
 import { configureStatements } from './statements.js'
 import { journalAction } from './books.js'
@@ -211,7 +211,7 @@ function post(db, u, a, day) {
     if (online) {
       check(['Delivery', 'Pickup'].includes(src.delivery), 'Choose delivery or pickup.')
       check(
-        paymentChoices(src.delivery).some(([key]) => key === method),
+        paymentChoices(src.delivery, db.tenders).some(([key]) => key === method),
         'Choose a checkout method.',
       )
     }
@@ -260,7 +260,14 @@ function post(db, u, a, day) {
       }
       for (const l of lines)
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
-      if (!online) check([...methods, 'On account', 'Cheque'].includes(method), 'Invalid sale method.')
+      if (!online) {
+        check(db.tenders.counter.includes(method), 'Invalid sale method.')
+        if (method === 'On account' && db.tenders.checkCounterCredit) {
+          const policy = terms(db, party.id, day)
+          check(amount <= policy.available, 'Credit unavailable or limit exceeded.')
+          doc.dueDate = addDays(day, policy.days)
+        }
+      }
       if (method === 'Cheque') addCheque(doc, amount, src)
       if (delivery) {
         doc.area = src.area || 'Other'
@@ -583,6 +590,10 @@ function post(db, u, a, day) {
   } else if (type === 'taxRule') {
     ref = configureTax(db, a, next)
     event = 'Tax settings updated'
+  } else if (type === 'tenderSettings') {
+    db.tenders = configureTenders(a)
+    ref = 'Payment methods'
+    event = 'Payment options updated'
   } else if (type === 'statementSettings') {
     db.statements = configureStatements(a)
     ref = 'Customer ledgers'
@@ -765,7 +776,10 @@ function post(db, u, a, day) {
         (sale && type === 'paySale') || (purchase && d.status === 'Received' && type === 'payPO'),
         'Payment unavailable.',
       )
-      check(methods.includes(a.method) || (sale && a.method === 'Cheque'), 'Select a valid payment method.')
+      check(
+        sale ? db.tenders.receipts.includes(a.method) : methods.includes(a.method),
+        'Select a valid payment method.',
+      )
       const amt = number(a.amount, 1, payable(db, d))
       d.method = a.method
       if (a.method === 'Cheque') {

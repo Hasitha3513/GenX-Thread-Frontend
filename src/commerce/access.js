@@ -32,6 +32,7 @@ export const grants = {
       'rewardPlan',
       'period',
       'statementSettings',
+      'tenderSettings',
       'pettySettings',
       'pettyReview',
       'pettyReverse',

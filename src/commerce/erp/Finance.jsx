@@ -1,3 +1,4 @@
+import { TenderSettings } from './TenderSettings'
 import { PettySettings } from './PettyCash'
 import { StatementSettings } from '../Statements.jsx'
 import { grants, permit } from '../access.js'
@@ -323,6 +324,7 @@ export function Settings() {
           <button className="btn gold">Save settings</button>
         </form>
       </div>
+      <TenderSettings />
       <StatementSettings />
       <PettySettings />
       <TaxSettings />

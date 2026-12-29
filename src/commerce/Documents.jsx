@@ -70,7 +70,10 @@ export function Pick({ products, onPick }) {
   )
 }
 function Payment({ account = false, purchase = false }) {
-  const [method, set] = useState('Cash')
+  const { db } = useApp()
+  const options = purchase ? methods : account ? db.tenders.counter : db.tenders.receipts
+  const [selected, set] = useState(options[0])
+  const method = options.includes(selected) ? selected : options[0]
   return (
     <>
       <Field
@@ -78,7 +81,7 @@ function Payment({ account = false, purchase = false }) {
         name="method"
         value={method}
         onChange={(e) => set(e.target.value)}
-        options={[...methods, ...(purchase ? [] : ['Cheque']), ...(account ? ['On account'] : [])]}
+        options={options}
       />
       {method === 'Cheque' && (
         <>

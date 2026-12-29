@@ -344,7 +344,9 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
     const p = item(db, l.id)
     return !sellable(p) || stock(p) < l.qty
   })
-  const [method, choose] = useState('Pay on pickup')
+  const choices = paymentChoices(delivery, db.tenders)
+  const [selection, choose] = useState(choices[0][0])
+  const method = choices.some(([k]) => k === selection) ? selection : choices[0][0]
   const credit = terms(db, user?.id, dateKey())
   const member = wallet(db, user?.id)
   const [redeem, usePoints] = useState('')
@@ -456,7 +458,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
                     className={'btn ' + (delivery === v ? 'dark' : '')}
                     onClick={() => {
                       change(v)
-                      choose(paymentChoices(v)[0][0])
+                      choose(paymentChoices(v, db.tenders)[0][0])
                     }}
                   >
                     {v === 'Pickup' ? <Shop /> : <Truck />}
@@ -483,7 +485,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
               )}
               <Field
                 title="Payment"
-                options={paymentChoices(delivery)}
+                options={choices}
                 value={method}
                 onChange={(e) => choose(e.target.value)}
               />
