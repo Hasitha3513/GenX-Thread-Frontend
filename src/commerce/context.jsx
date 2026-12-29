@@ -53,8 +53,16 @@ export function agentProfiles() {
       .map((x) => [x.id, { role: 'Agent', name: x.name }]),
   )
 }
+export function employeeProfiles() {
+  const db = activeDB()
+  return (db.ops || []).filter((x) => x.kind === 'staff' && x.active && x.branch === (db.branchId || 'HQ'))
+}
 export function readSession() {
   const id = sessionStorage.getItem(session)
+  if (id?.startsWith('staff-')) {
+    const x = employeeProfiles().find((o) => o.login === id)
+    return x ? { id, role: x.role, name: x.name, readOnly: x.readOnly } : null
+  }
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
   if (id?.startsWith('CUS-')) {
     const person = activeDB().customers.find((c) => c.id === id)
@@ -163,7 +171,13 @@ export function Provider({ children }) {
         throw Error('Data changed in another tab. Review and try again.')
       }
       const branch = a.type === 'seasonSettings' ? current : atBranch(current, currentBranch())
-      result = transact(branch, user, a)
+      const guarded =
+        ['Sale', 'checkout', 'convert', 'paySale', 'payPO'].includes(a.type) || a.op === 'POS sale'
+      result = transact(
+        branch,
+        user,
+        guarded ? { ...a, requestId: crypto.randomUUID(), expectedRevision: branch.revision } : a,
+      )
       request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
       result.db = updateBranch(current, branch, result.db)
       localStorage.setItem(key, JSON.stringify(result.db))

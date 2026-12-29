@@ -66,6 +66,7 @@ import { Rewards } from './Rewards'
 import { Insights } from './Insights'
 import './erp.css'
 
+import { Shared } from '../advanced/Shared'
 const sections = [
   [
     'Workspace',
@@ -141,6 +142,7 @@ const sections = [
       ['finance', 'Income & expenses', Wallet],
       ['reports', 'Reports', ChartNoAxesCombined],
       ['history', 'Activity log', History],
+      ['shared', 'Workspace controls', Layers],
       ['settings', 'Settings', Settings],
     ],
   ],
@@ -529,6 +531,8 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
       return <Finance />
     case 'reports':
       return <Reports />
+    case 'shared':
+      return <Shared key={page} />
     case 'settings':
       return <Preferences seasonal={seasonal} />
     case 'notifications':

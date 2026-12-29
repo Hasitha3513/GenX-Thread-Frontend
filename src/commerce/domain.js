@@ -1,3 +1,4 @@
+import { checkOperator, trace } from './advanced/shared.js'
 import { priceFor, syncCRM, companyFor } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
 import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
@@ -937,6 +938,16 @@ function post(db, u, a, day, approved = false) {
   return ref
 }
 export function transact(db, user, action, day = dateKey()) {
+  checkOperator(db, user, action)
+  const { requestId, expectedRevision, ...body } = action
+  if (requestId) {
+    const old = db.requests?.find((x) => x.id === requestId && x.user === user.id)
+    if (old) {
+      check(old.body === JSON.stringify(body), 'Conflicting request identifier.')
+      return { db, ref: old.ref }
+    }
+  }
+  check(expectedRevision == null || expectedRevision === db.revision, 'Stale revision. Reload and try again.')
   let next = structuredClone(db)
   let ref = post(next, user, action, day)
   const isSale =
@@ -948,9 +959,15 @@ export function transact(db, user, action, day = dateKey()) {
       // Discard all simulated mutations. Review never holds stock, funds or points.
       next = structuredClone(db)
       upgrade(next)
-      ref = submitApproval(next, user, action, day, 'Margin', margin)
+      ref = submitApproval(next, user, body, day, 'Margin', margin)
     }
   }
+  if (requestId)
+    next.requests = [
+      { id: requestId, user: user.id, body: JSON.stringify(body), ref },
+      ...(db.requests || []),
+    ].slice(0, 50)
+  trace(db, next, user, day, action, ref)
   next.revision++
   return { db: next, ref }
 }
