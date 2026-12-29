@@ -1,5 +1,5 @@
 import { Performance } from './Performance'
-import { collectAtDoor } from '../orders.js'
+import { awaitingTransfer, collectAtDoor } from '../orders.js'
 import React, { useState } from 'react'
 import { Truck, MapPin, Plus, Phone, LogOut } from 'lucide-react'
 import { useApp, Field, Form, Empty, Badge, Logo, signOut, SearchBox } from '../context'
@@ -122,7 +122,7 @@ function Handover({ order, step }) {
           <p>
             {order.dueDate
               ? 'Approved credit · Due ' + order.dueDate
-              : order.originalMethod === 'Transfer pending' && due
+              : awaitingTransfer(order)
                 ? 'Awaiting transfer verification'
                 : 'Collect ' + money(due) + ' in cash.'}
           </p>
@@ -189,11 +189,13 @@ function Stop({ d }) {
           ))}
           <strong>
             {money(d.total)} ·{' '}
-            {d.dueDate && openBalance(d)
-              ? 'Credit due ' + d.dueDate
-              : openBalance(d)
-                ? money(openBalance(d)) + ' due'
-                : 'Paid'}
+            {awaitingTransfer(d)
+              ? 'Waiting for bank verification'
+              : d.dueDate && openBalance(d)
+                ? 'Credit due ' + d.dueDate
+                : openBalance(d)
+                  ? money(openBalance(d)) + ' due'
+                  : 'Paid'}
           </strong>
         </div>
       </div>
@@ -228,6 +230,7 @@ function Stop({ d }) {
         {rep && !done && (
           <button
             className="btn gold"
+            disabled={road && awaitingTransfer(d)}
             onClick={() =>
               road
                 ? show('Handover', <Handover order={d} step={step} />)

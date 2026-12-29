@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dateKey, seed, transact, profile, permit, openBalance } from '../src/commerce/domain.js'
 import { canOpen, canReadDoc } from '../src/commerce/access.js'
-const actor = (id) => ({ id, role: profile[id]?.role || 'Customer' })
+const actor = (id) => ({ id, role: id === 'agent' ? 'Agent' : profile[id]?.role || 'Customer' })
 function setup() {
   let db = seed()
   const post = (type, data = {}, who = 'admin', day = dateKey()) => {
@@ -235,4 +235,44 @@ test('a transfer memo cannot be mistaken for a stock posting in the ledger', () 
   const before = ledger(db())
   post('move', { id: p.id, qty: 1, place: p.shop ? 'shop' : 'depot', note: 'Opening stock' })
   assert.deepEqual(ledger(db()), before)
+})
+
+test('delivery by bank transfer requires cleared bank receipts and never tells the agent to collect cash', () => {
+  const { post, db, checkout, doc } = setup()
+  const id = checkout({
+    method: 'Transfer pending',
+    bankReference: 'DEMO-TRF-9',
+    delivery: 'Delivery',
+    area: 'Colombo',
+    address: 'Example address',
+  })
+  const total = doc(id).total
+  for (const step of ['Accept', 'Prepare', 'Dispatch']) post('route', { id, step }, 'agent')
+  const deliver = () => post('route', { id, step: 'Deliver', note: 'Demo proof', collected: 0 }, 'agent')
+  assert.equal(collectAtDoor(doc(id)), 0)
+  assert.throws(deliver, /verify/)
+  assert.throws(() => post('paySale', { id, amount: total, method: 'Bank transfer' }, 'sales'), /Accounts/)
+  for (const method of ['Cash', 'Card demo', 'Cheque'])
+    assert.throws(() => post('paySale', { id, amount: total, method }, 'accounts'), /bank transfer/)
+  assert.throws(
+    () => post('tenderSettings', { ...db().tenders, receipts: ['Cash'] }),
+    /bank transfer receipts/,
+  )
+  post('paySale', { id, amount: 2000, method: 'Bank transfer' }, 'accounts')
+  assert.throws(deliver, /verify/)
+  post('tenderSettings', {
+    ...db().tenders,
+    receipts: ['Cash'],
+    online: ['Pay on delivery', 'Pay on pickup'],
+  })
+  post('paySale', { id, amount: total - 2000, method: 'Bank transfer' }, 'admin')
+  deliver()
+  assert.equal(doc(id).status, 'Completed')
+  assert.deepEqual(
+    db()
+      .cash.filter((c) => c.ref === id)
+      .map((c) => c.method),
+    ['Bank transfer', 'Bank transfer'],
+  )
+  assert.equal(doc(id).paid, total)
 })

@@ -1,9 +1,18 @@
 import { inventory, unknown, machines } from '../catalogue.js'
 
-import { authorize } from './access.js'
+import { authorize, canVerifyTransfer } from './access.js'
 export { permit } from './access.js'
 import { bill, adjustment, configureTax } from './billing.js'
-import { configureTenders, track, paymentChoices, terms, addDays, collectAtDoor } from './orders.js'
+import {
+  isTransferOrder,
+  awaitingTransfer,
+  configureTenders,
+  track,
+  paymentChoices,
+  terms,
+  addDays,
+  collectAtDoor,
+} from './orders.js'
 import { pettyAction } from './petty.js'
 import { configureStatements } from './statements.js'
 import { journalAction } from './books.js'
@@ -667,10 +676,7 @@ function post(db, u, a, day) {
           d.failure = required(a.note)
         } else if (d.route === 'On road' && a.step === 'Deliver') {
           const due = collectAtDoor(d)
-          check(
-            d.originalMethod !== 'Transfer pending' || !openBalance(d),
-            'The accounts desk must verify the transfer first.',
-          )
+          check(!awaitingTransfer(d), 'The accounts desk must verify the transfer first.')
           check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')
           check(number(a.collected, 0, d.total) === due, 'Collect the exact outstanding balance.')
           d.proof = required(a.note)
@@ -711,10 +717,7 @@ function post(db, u, a, day) {
         d.delivery !== 'Delivery' || d.status !== 'Ready',
         'Use Area deliveries for dispatch and handover.',
       )
-      check(
-        d.status !== 'Ready' || d.originalMethod !== 'Transfer pending' || !openBalance(d),
-        'Verify the transfer before pickup.',
-      )
+      check(d.status !== 'Ready' || !awaitingTransfer(d), 'Verify the transfer before pickup.')
       d.status = stages[stages.indexOf(d.status) + 1]
       if (d.status === 'Completed') d.completed = day
       event = 'Order ' + d.status.toLowerCase()
@@ -741,7 +744,16 @@ function post(db, u, a, day) {
           c.reason = 'Order cancelled'
           c.updated = day
         }
-        cash(-d.paid, 'Cancellation', d.id, d.method)
+        // Reverse actual receipts individually. A pending cheque never moved cash.
+        let remaining = d.paid
+        const receipts = db.cash.filter((c) => c.ref === d.id && c.category === 'Sales' && c.amount > 0)
+        for (const c of receipts.reverse()) {
+          const amount = Math.min(remaining, c.amount)
+          cash(-amount, 'Cancellation', d.id, c.method, c.id)
+          remaining -= amount
+        }
+        // Earlier demo databases may retain a paid total without individual receipts.
+        if (remaining) cash(-remaining, 'Cancellation', d.id, 'Earlier payment')
         d.paid = 0
       } else
         check(
@@ -777,10 +789,14 @@ function post(db, u, a, day) {
         (sale && type === 'paySale') || (purchase && d.status === 'Received' && type === 'payPO'),
         'Payment unavailable.',
       )
-      check(
-        sale ? db.tenders.receipts.includes(a.method) : methods.includes(a.method),
-        'Select a valid payment method.',
-      )
+      if (isTransferOrder(d)) {
+        check(canVerifyTransfer(u), 'Accounts or Manager must verify the transfer.')
+        check(a.method === 'Bank transfer', 'Match the bank transfer before recording a receipt.')
+      } else
+        check(
+          sale ? db.tenders.receipts.includes(a.method) : methods.includes(a.method),
+          'Select a valid payment method.',
+        )
       const amt = number(a.amount, 1, payable(db, d))
       d.originalMethod ??= d.method
       d.method = a.method
@@ -791,7 +807,7 @@ function post(db, u, a, day) {
         d.paid += amt
         if (!openBalance(d)) d.settled = day
         cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
-        event = 'Payment recorded'
+        event = isTransferOrder(d) ? 'Bank transfer verified' : 'Payment recorded'
       }
     } else if (type === 'request' || type === 'return') {
       check(

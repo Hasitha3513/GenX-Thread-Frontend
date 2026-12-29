@@ -101,6 +101,7 @@ export function canReadDoc(user, d) {
 export function permit(user, action) {
   return !!user?.id && Object.hasOwn(grants, user.role) && grants[user.role].includes(action)
 }
+export const canVerifyTransfer = (user) => !!user?.id && ['Manager', 'Accounts'].includes(user.role)
 export function authorize(db, user, a) {
   if (!permit(user, a.type)) throw Error('Sign in with a permitted demo account.')
   const d = db.docs.find((x) => x.id === a.id)

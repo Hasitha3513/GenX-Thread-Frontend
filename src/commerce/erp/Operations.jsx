@@ -1,3 +1,4 @@
+import { saleTerms } from '../statements.js'
 import { LedgerLink } from '../Statements.jsx'
 import { adjustment as returnAmounts } from '../billing.js'
 import React, { useState } from 'react'
@@ -525,7 +526,7 @@ export function Docs({ page }) {
     (d) =>
       (!status || docStatus(d) === status) &&
       (!balance || openBalance(d) > 0) &&
-      (!method || d.method === method),
+      (!method || saleTerms(d) === method),
   )
   return (
     <Page title={title} note={note} actions={page !== 'orders' && <NewDoc kind={kind} />}>
@@ -545,9 +546,9 @@ export function Docs({ page }) {
         tools={
           <>
             {kind === 'Sale' && (
-              <select aria-label="Payment method" value={method} onChange={(e) => pick(e.target.value)}>
-                <option value="">All methods</option>
-                {[...new Set(list.map((d) => d.method))].map((m) => (
+              <select aria-label="Sale terms" value={method} onChange={(e) => pick(e.target.value)}>
+                <option value="">All sale terms</option>
+                {[...new Set(list.map(saleTerms))].map((m) => (
                   <option key={m}>{m}</option>
                 ))}
               </select>
@@ -570,7 +571,7 @@ export function Docs({ page }) {
           <DocButton d={d} />,
           d.name,
           d.date,
-          quote || buy ? d.expiry : (d.online ? 'Online' : 'Counter') + ' · ' + d.method,
+          quote || buy ? d.expiry : (d.online ? 'Online' : 'Counter') + ' · ' + saleTerms(d),
           <strong>{money(d.total)}</strong>,
           ...(quote ? [] : [money(openBalance(d))]),
           <Badge>{docStatus(d)}</Badge>,
@@ -582,7 +583,7 @@ export function Docs({ page }) {
           d.id,
           d.name,
           d.date,
-          quote || buy ? d.expiry : (d.online ? 'Online' : 'Counter') + ' · ' + d.method,
+          quote || buy ? d.expiry : (d.online ? 'Online' : 'Counter') + ' · ' + saleTerms(d),
           d.total,
           ...(quote ? [] : [openBalance(d)]),
           docStatus(d),

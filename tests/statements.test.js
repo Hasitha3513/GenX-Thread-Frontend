@@ -168,3 +168,50 @@ test('admin changes online methods, counter terms and invoice receipts independe
   post('paySale', { id, amount: 8000, method: 'Bank transfer' })
   assert.equal(statement(db(), accounts, party).closing, 0)
 })
+
+test('cancellation mirrors mixed receipts and never refunds the uncollected cheque', () => {
+  const { post, db, p } = fixture()
+  const id = post(
+    'checkout',
+    {
+      method: 'Pay on delivery',
+      delivery: 'Delivery',
+      address: 'Sample',
+      area: 'Colombo',
+      name: 'Test',
+      phone: '0770001111',
+      lines: [{ id: p.id, qty: 1, price: p.price }],
+    },
+    0,
+    customer,
+  )
+  post('paySale', { id, method: 'Cash', amount: 2000 }, 0, accounts)
+  post('paySale', { id, method: 'Bank transfer', amount: 3000 }, 0, accounts)
+  post(
+    'paySale',
+    { id, method: 'Cheque', amount: 5000, bank: 'Test Bank', chequeNo: '123456', due: dateKey(3) },
+    0,
+    accounts,
+  )
+  const before = statement(db(), customer, 'customer').closing
+  post('cancelOrder', { id }, 1, customer)
+  const s = statement(db(), customer, 'customer', dateKey(1))
+  assert.equal(s.opening, before)
+  assert.deepEqual(
+    s.receipts.map((r) => [r.method, r.debit]),
+    [
+      ['Cash', 2000],
+      ['Bank transfer', 3000],
+    ],
+  )
+  assert.equal(s.activityTotals.refunded, 5000)
+  assert.equal(s.activity[0].kind, 'Cancellation')
+  assert.equal(db().cheques.find((c) => c.doc === id).status, 'Withdrawn')
+  assert.equal(
+    db()
+      .cash.filter((c) => c.ref === id)
+      .reduce((sum, c) => sum + c.amount, 0),
+    0,
+  )
+  assert.equal(s.closing, before - p.price - db().settings.fee + 5000)
+})

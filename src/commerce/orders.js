@@ -18,7 +18,11 @@ export function terms(db, party, day) {
   }
 }
 export const addDays = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
-export const collectAtDoor = (d) => (d.dueDate ? 0 : Math.max(0, d.total - d.paid))
+export const isTransferOrder = (d) =>
+  d.type === 'Sale' && (d.originalMethod === 'Transfer pending' || !!d.bankReference)
+export const awaitingTransfer = (d) => isTransferOrder(d) && d.status !== 'Cancelled' && d.total > d.paid
+export const collectAtDoor = (d) =>
+  d.dueDate || isTransferOrder(d) || d.status === 'Cancelled' ? 0 : Math.max(0, d.total - d.paid)
 export const tenderLabels = {
   online: [
     ['Pay on pickup', 'Cash at pickup'],
@@ -51,6 +55,8 @@ export function configureTenders(a) {
       throw Error('Keep a non-credit payment method for both pickup and delivery.')
   if (!policy.counter.some((k) => k !== 'On account') || !policy.receipts.some((k) => k !== 'Cheque'))
     throw Error('Keep a non-credit counter method and a direct receipt method.')
+  if (policy.online.includes('Transfer pending') && !policy.receipts.includes('Bank transfer'))
+    throw Error('Enable bank transfer receipts to offer bank transfers at checkout.')
   return policy
 }
 export const tenderDefaults = () =>

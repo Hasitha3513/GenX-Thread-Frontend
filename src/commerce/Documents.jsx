@@ -1,4 +1,6 @@
-import { canReadDoc, canOpen } from './access'
+import { isTransferOrder, awaitingTransfer } from './orders.js'
+import { saleTerms } from './statements.js'
+import { canReadDoc, canOpen, canVerifyTransfer } from './access'
 import { bill } from './billing.js'
 import React, { useState } from 'react'
 import { Plus, Trash2, FileText } from 'lucide-react'
@@ -223,11 +225,20 @@ export function showDoc(show, id) {
 function Action({ d, type }) {
   const { run, show, db } = useApp()
   const [qty, set] = useState({})
+  const transfer = type === 'paySale' && isTransferOrder(d)
   const receive = type === 'receive',
     conversion = type === 'convert'
   return (
     <Form
-      button={receive ? 'Receive stock' : conversion ? 'Create invoice' : 'Record payment'}
+      button={
+        receive
+          ? 'Receive stock'
+          : conversion
+            ? 'Create invoice'
+            : transfer
+              ? 'Confirm bank receipt'
+              : 'Record payment'
+      }
       submit={(data) => run({ id: d.id, type, ...data, receipt: qty }, null, (ref) => showDoc(show, ref))}
     >
       <div className="between">
@@ -265,7 +276,16 @@ function Action({ d, type }) {
         </>
       ) : (
         <>
-          <Payment account={conversion} purchase={type === 'payPO'} />
+          {transfer ? (
+            <>
+              <p className="hint">
+                Check the received amount against bank reference {d.bankReference}. Only record cleared funds.
+              </p>
+              <input type="hidden" name="method" value="Bank transfer" />
+            </>
+          ) : (
+            <Payment account={conversion} purchase={type === 'payPO'} />
+          )}
           {!conversion && (
             <Field
               title="Amount (LKR)"
@@ -398,7 +418,7 @@ export function Document({ id }) {
                 {cancelled ? 'Cancelled' : d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid'}
               </Badge>
               <small>
-                {d.delivery} · {d.method}
+                {d.delivery} · {saleTerms(d)}
               </small>
             </>
           )}
@@ -436,14 +456,15 @@ export function Document({ id }) {
           )}
         </div>
       )}
-      {d.dueDate && (
+      {d.dueDate && !cancelled && (
         <div className="hint">
           Credit due {d.dueDate} · Balance {money(openBalance(d))}
         </div>
       )}
       {d.bankReference && (
         <p>
-          Transfer reference · {d.bankReference} · {openBalance(d) ? 'Awaiting verification' : 'Settled'}
+          Transfer reference · {d.bankReference} ·{' '}
+          {cancelled ? 'Cancelled' : awaitingTransfer(d) ? 'Awaiting verification' : 'Settled'}
         </p>
       )}
       {d.note && <p>{d.note}</p>}
@@ -509,7 +530,9 @@ export function Document({ id }) {
         )}
         {(sale || d.status === 'Received') &&
           payable(db, d) > 0 &&
-          action(purchase ? 'payPO' : 'paySale', 'Record payment', true)}
+          (isTransferOrder(d)
+            ? canVerifyTransfer(user) && action('paySale', 'Verify bank transfer', true)
+            : action(purchase ? 'payPO' : 'paySale', 'Record payment', true))}
         {canReturn && (permit(user, 'return') || permit(user, 'request')) && (
           <button className="btn" onClick={() => show('Return or exchange', <ReturnForm d={d} />)}>
             Return or exchange

@@ -70,7 +70,7 @@ export function statement(db, user, party = '', from = '', to = '9999', group = 
       record(d, c.date, seq(c.id), 'Receipt', c.id, -c.amount, c.method, c.method === 'Cheque' ? c.note : '')
     if (d && c.category === 'Cancellation') {
       cancellations.set(d.id, c)
-      record(d, c.date, seq(c.id), 'Cancellation refund', c.id, -c.amount, c.method)
+      record(d, c.date, seq(c.id), 'Cancellation refund', c.id, -c.amount, c.method, c.note || '')
     }
     if (c.category === 'Refund' || c.category === 'Exchange') settlements.set(c.ref, c)
   }

@@ -52,7 +52,8 @@ export function TenderSettings() {
         </label>
         <small>
           Online credit always requires approval. Manage each limit and due period in Customer credit. Keep a
-          non-credit method for both delivery and pickup.
+          non-credit method for both delivery and pickup. Bank transfers at checkout require bank receipts.
+          Accounts and Manager can still verify transfers on existing orders.
         </small>
         <button className="btn gold">Save payment options</button>
       </form>

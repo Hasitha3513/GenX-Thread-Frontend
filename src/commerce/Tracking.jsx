@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Check, Truck, PackageCheck, RotateCcw, ScanLine } from 'lucide-react'
+import { saleTerms } from './statements.js'
 import { tracking, passport } from './orders.js'
 import { useApp, Photo, Badge, Empty } from './context'
 import { item, sellable, stock, money, openBalance, dateKey } from './domain'
@@ -23,7 +24,7 @@ function Passport({ id }) {
           {l.parts ? (
             passport(db, l).map((x, i) => (
               <div key={i}>
-                Batch {x.batch} · {x.qty} units
+                Batch {x.batch} · {x.qty} {x.qty === 1 ? 'unit' : 'units'}
               </div>
             ))
           ) : (
@@ -113,7 +114,7 @@ export function Tracking({ orders, current, cart, setCart }) {
                     : openBalance(d)
                       ? money(openBalance(d)) + ' due' + (d.dueDate ? ' ' + d.dueDate : '')
                       : 'Paid'}{' '}
-                  · {d.method}
+                  · {saleTerms(d)}
                 </small>
               </div>
             </div>
