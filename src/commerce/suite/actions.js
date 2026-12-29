@@ -17,7 +17,9 @@ import { fleetActions } from '../review/fleet.js'
 import { officeActions } from '../review/office.js'
 import { tyreActions } from '../tyres/actions.js'
 import { resourceActions } from '../care/resources.js'
+import { workshopChecks } from '../care/workshop.js'
 const operations = {
+  ...workshopChecks,
   ...resourceActions,
   ...tyreActions,
   ...officeActions,

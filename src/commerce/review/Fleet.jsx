@@ -23,14 +23,14 @@ import { areas } from '../domain.js'
 import { received } from '../suite/counter.js'
 import { remaining } from '../advanced/trade.js'
 import { layouts, wearTrend, packList, landedVariance, age } from './fleet.js'
-function Readings({ unit }) {
+export function Readings({ unit }) {
   const { run } = useApp(),
     [photo, set] = useState(''),
     [second, more] = useState('')
   return (
     <Form
       button="Save survey"
-      submit={(data) => run({ ...data, op: 'Site survey', type: 'operation', unit, photo, second })}
+      submit={(data) => run({ ...data, op: 'Site survey', type: 'operation', id: unit, photo, second })}
     >
       <Inputs
         fields={[

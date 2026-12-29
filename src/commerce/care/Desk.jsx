@@ -1,10 +1,16 @@
 import React, { useState } from 'react'
 import { Desk, useApp } from '../suite/kit'
+import { Wear, Sensors, Duals, Damage } from './Workshop'
 import { Library } from './Showcase'
 import './care.css'
 export function TyreCare() {
   const { user } = useApp()
-  const views = { 'Product library': Library }
+  const views = {
+    'Product library': Library,
+    ...(user.role === 'Inventory'
+      ? {}
+      : { 'Wear & hours': Wear, TPMS: Sensors, 'Dual wheels': Duals, 'Damage photos': Damage }),
+  }
   const [active, choose] = useState('Product library')
   const View = views[active] || Library
   return (
