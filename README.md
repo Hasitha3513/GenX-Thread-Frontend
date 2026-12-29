@@ -2,13 +2,43 @@
 
 This React and Vite site presents the Colombo shop's catalogue with a guided finder, product links, size comparisons and a local quote draft. Use Node.js 22.12 or later. Run `npm ci`, `npm run dev`, `npm test`, `npm run build` and `npm run preview` for setup, development, tests, static output and preview respectively.
 
+## React store and ERP preview
+
+Open `/` for the original film sequence and tyre guide, `/store/` for the shop and `/login/` for the shared login. Customers return to `/store/#checkout` when they sign in from their basket. Otherwise they open `/account/`. Staff open `/erp/`. The four new routes are client-rendered and excluded from the search sitemap. Deploy the entire built `dist/` folder on a host that serves directory indexes at the domain root.
+
+This is a frontend demonstration. Sample stock, people, LKR prices, order history and payments are fictional. No card numbers are collected and no order, payment, refund, notification or purchase order is sent to an external party. Use sample details only. Role checks exist to demonstrate navigation and workflows. All user-facing code and demo data are accessible to the browser. Do not rely on these checks for authentication or authorisation.
+
+| Demo username | Password | Workspace |
+| --- | --- | --- |
+| `admin` | `Demo123` | Manager, all modules |
+| `sales` | `Demo123` | Sales, customers, returns, stock lookup |
+| `stock` | `Demo123` | Inventory, suppliers, transfers and procurement |
+| `customer` | `Demo123` | Store, order history, profile and returns |
+
+The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. The cart is shared within the same browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
+
+### Optional Google customer sign-in
+
+Without configuration, the Google button displays a clearly labelled local customer preview. For a live Google account chooser in development, register a web OAuth client, allow the exact JavaScript origin and provide the public client ID as `VITE_GOOGLE_CLIENT_ID` in an ignored `.env.local`. Restart Vite or rebuild the static site. Never put a client secret in this app. The configured flow uses Google Identity Services and the UserInfo endpoint for the subject ID. The access token stays in memory. A Google profile can only open a customer workspace. Production staff authentication, secure sessions and permission enforcement require a future backend.
+
+### Walkthrough
+
+1. In Store, select an in-stock size, add two tyres and open the basket. Choose Customer at checkout, select delivery or pickup and use the local payment simulator or pay later.
+2. Sign out, open the Manager demo in the same browser and find that invoice under Online orders. Record a payment for pay-later orders. Confirm, prepare and complete the order. The matching customer can now request a return or exchange.
+3. In Returns & exchanges, review a request. Approving it records a refund or exchange difference. Only checked, resaleable tyres go back into stock.
+4. In Inventory, choose a tyre to edit its price or threshold, adjust quantity, transfer between locations or reorder. Procurement supports draft orders, partial receipts and final settlement. A receipt updates the stock count and last unit cost.
+5. Generate a quotation, print it or save it as PDF and convert it once into an invoice. A quote does not reserve inventory. Issuing a sale deducts units from the showroom first, then the warehouse. Cancelling an open order restores the original allocations.
+6. Inspect cash movements, invoice balances, low stock and notifications. Reports include sales by item, cash flow, stock valuation, payable and receivable balances, and CSV export. Gross sales include open orders. Refunds and exchanges have separate reports. Cash flow is based on recorded payments.
+
+The transaction rules and fixtures live in `src/commerce/domain.js`, with reporting in `src/commerce/erp/reports.js`. Run `npm test` for the application scenarios and `npm run build` for the production HTML checks.
+
 ## Catalogue and contact data
 
 The 37 entries in `src/listings.js` use the five product directories on https://hmtp.lk/ and their linked detail pages. Rows contain the product image key, model name, index into the machine list, source page and the size records. Preserve the model key, size and ply to keep links stable. The HMTP product photos and marks are under `public/products` and `public/brands`. The shop logo is the supplied WebP. Business details come from HMTP's home and about pages.
 
 The catalogue contains 125 distinct model, size and rating combinations plus one enquiry-only model. Repeated identical records were collapsed. The Annaite 302 entry uses its matching title link. The GRI Grip EX R410 listing has no linked specifications. Ascenso SSB330 shows an unusual size on HMTP's detail page, so the site asks for confirmation. Ask the supplier to verify product marks, matching rim, ply and fitment. Machine groupings are browsing aids. Construction and rim fields are interpreted from the listed markings.
 
-There is no live inventory, price feed, checkout or automatic messaging. HMTP's WhatsApp number is in `src/catalogue.js`. The buyer chooses to open WhatsApp and confirms sending there. Product selections and comparisons are stored locally in the visitor's browser. Extra notes live only in the open draft.
+The animated catalogue uses the shop’s enquiry process. The separate demonstration checkout uses sample stock and prices. HMTP's WhatsApp number is in `src/catalogue.js`. The buyer chooses to open WhatsApp and confirms sending there. Product selections and comparisons are stored locally in the visitor's browser. Extra notes live only in the open draft.
 
 ## Motion
 

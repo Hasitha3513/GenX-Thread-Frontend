@@ -1,0 +1,572 @@
+import React, { useState } from 'react'
+import { ArrowRightLeft, Plus, SlidersHorizontal, PackagePlus, Pencil } from 'lucide-react'
+import { useApp, Form, Grid, Photo, Field, Badge } from '../context'
+import {
+  item,
+  sum,
+  label,
+  stock,
+  stockState,
+  alerts,
+  openBalance,
+  sellable,
+  money,
+  permit,
+  dateKey,
+} from '../domain'
+import { machines } from '../../catalogue'
+import { DocButton, CreateDoc, ContactForm, ReturnForm, showDoc } from '../Documents'
+
+export function Page({ title, note, actions, children }) {
+  return (
+    <div className="stack rise page">
+      <div className="between wrap page-head">
+        <div>
+          <h1>{title}</h1>
+          {note && <p>{note}</p>}
+        </div>
+        <div className="row wrap noprint">{actions}</div>
+      </div>
+      {children}
+    </div>
+  )
+}
+export function NewDoc({ kind, plain = false }) {
+  const { show, user } = useApp()
+  const title = { Sale: 'New sale', Quote: 'New quotation', Purchase: 'New purchase order' }[kind]
+  return permit(user, kind) ? (
+    <button
+      className={'btn ' + (plain ? '' : 'gold')}
+      onClick={() => show(title, <CreateDoc kind={kind} />, true)}
+    >
+      <Plus />
+      {title}
+    </button>
+  ) : null
+}
+function ProductForm({ id }) {
+  const { db, run } = useApp()
+  const p = item(db, id)
+  const photos = [
+    ...new Map(
+      db.products.filter((x) => !x.verify).map((x) => [x.picture, [x.picture, x.brand + ' ' + x.name]]),
+    ).values(),
+  ]
+  return (
+    <Form
+      button={id ? 'Save tyre' : 'Add tyre'}
+      submit={(data) =>
+        run({ ...data, type: 'product', id, active: data.active === 'on' }, 'Inventory updated')
+      }
+    >
+      {p ? (
+        <Photo p={p} />
+      ) : (
+        <>
+          <div className="two">
+            <Field title="Brand" name="brand" required />
+            <Field title="Pattern" name="name" required />
+          </div>
+          <div className="two">
+            <Field title="Tyre size" name="size" required placeholder="15.5X25" />
+            <Field title="Ply rating" name="rating" placeholder="12 PR" />
+          </div>
+          <Field title="Vehicle type" name="category" options={machines} />
+          <Field title="Construction" name="construction" options={['Radial', 'Bias']} />
+          <Field
+            title="Illustration"
+            name="picture"
+            options={[['/spin/0.webp', 'Generic HMTP wheel'], ...photos]}
+          />
+          <Field title="Opening quantity" name="qty" type="number" required min="0" defaultValue="0" />
+        </>
+      )}
+      <div className="two">
+        <Field title="Cost (LKR)" required min="1" type="number" name="cost" defaultValue={p?.cost} />
+        <Field
+          title="Selling price (LKR)"
+          required
+          min="1"
+          type="number"
+          name="price"
+          defaultValue={p?.price}
+        />
+      </div>
+      <Field
+        title="Low stock threshold"
+        type="number"
+        name="min"
+        required
+        min="0"
+        defaultValue={p?.min ?? 4}
+      />
+      <label className="row">
+        <input type="checkbox" name="active" defaultChecked={p?.active ?? true} /> Active in demo store
+      </label>
+    </Form>
+  )
+}
+function StockForm({ id, transfer }) {
+  const { db, run } = useApp()
+  const p = item(db, id)
+  return (
+    <Form
+      button={transfer ? 'Transfer' : 'Apply adjustment'}
+      submit={(data) => run({ ...data, id, type: transfer ? 'move' : 'stock' }, 'Stock updated')}
+    >
+      <Photo p={p} />
+      <div className="hint">
+        Showroom {p.shop} · Warehouse {p.depot}
+      </div>
+      <Field
+        title={transfer ? 'Transfer direction' : 'Location'}
+        name="place"
+        options={
+          transfer
+            ? [
+                ['shop', 'Showroom to warehouse'],
+                ['depot', 'Warehouse to showroom'],
+              ]
+            : [
+                ['shop', 'Showroom'],
+                ['depot', 'Warehouse'],
+              ]
+        }
+      />
+      {!transfer && <Field title="Adjustment" name="direction" options={['Add', 'Remove']} />}
+      <Field name="qty" title="Quantity" type="number" required min="1" defaultValue="1" />
+      <Field
+        title="Reason / reference"
+        name="note"
+        required
+        placeholder={transfer ? 'Replenish showroom' : 'Stock count correction'}
+      />
+    </Form>
+  )
+}
+export function openProduct(show, p) {
+  show('Tyre details', <Inspect id={p.id} />, true)
+}
+function Inspect({ id }) {
+  const { db, show, user } = useApp()
+  const p = item(db, id)
+  return (
+    <div className="stack">
+      <div className="between wrap">
+        <Photo p={p} />
+        <Badge>{stockState(p)}</Badge>
+      </div>
+      <small>
+        {p.id} · {p.category} · {p.construction}
+      </small>
+      <div className="three">
+        {[
+          ['Showroom', p.shop],
+          ['Warehouse', p.depot],
+          ['Alert at', p.min],
+          ['Unit cost', money(p.cost)],
+          ['Selling price', money(p.price)],
+          ['Stock value', money(p.cost * stock(p))],
+        ].map(([title, val]) => (
+          <div className="tile" key={title}>
+            <small>{title}</small>
+            <h3>{val}</h3>
+          </div>
+        ))}
+      </div>
+      <div className="row wrap">
+        {permit(user, 'stock') && !p.verify && (
+          <>
+            <button className="btn gold" onClick={() => show('Adjust stock', <StockForm id={id} />)}>
+              <SlidersHorizontal /> Adjust stock
+            </button>
+            <button className="btn" onClick={() => show('Transfer stock', <StockForm id={id} transfer />)}>
+              <ArrowRightLeft /> Transfer
+            </button>
+            <button className="btn" onClick={() => show('Edit tyre', <ProductForm id={id} />)}>
+              <Pencil />
+              Edit
+            </button>
+            {p.active && (
+              <button
+                className="btn"
+                onClick={() => show('New purchase order', <CreateDoc kind="Purchase" initial={p} />, true)}
+              >
+                <PackagePlus /> Reorder
+              </button>
+            )}
+          </>
+        )}
+        {permit(user, 'Sale') && sellable(p) && stock(p) > 0 && (
+          <button
+            className="btn"
+            onClick={() => show('New sale', <CreateDoc kind="Sale" initial={p} />, true)}
+          >
+            Sell
+          </button>
+        )}
+      </div>
+      <h3>Stock movements</h3>
+      <Grid
+        compact
+        rows={db.moves.filter((m) => m.sku === id)}
+        cols={['Date', 'Reason', 'Location', 'Change', 'Balance']}
+        draw={(m) => [m.date, m.reason, m.place, m.qty, m.balance]}
+      />
+    </div>
+  )
+}
+export function Inventory({ low }) {
+  const { db, user, show } = useApp()
+  const [status, set] = useState(''),
+    [category, filter] = useState('')
+  const rows = (low ? alerts(db) : db.products).filter(
+    (p) => (!status || stockState(p) === status) && (!category || p.category === category),
+  )
+  const cols = ['Tyre', 'Total', 'Showroom', 'Warehouse', 'Minimum', 'Price', 'Status']
+  return (
+    <Page
+      title={low ? 'Stock alerts' : 'Inventory'}
+      note={
+        low
+          ? 'Replenish tyres at or below their minimum quantity.'
+          : 'Select a tyre to adjust quantities, transfer stock or edit pricing.'
+      }
+      actions={
+        <>
+          <a className="btn" href="#movements">
+            <ArrowRightLeft /> Movements
+          </a>
+          {permit(user, 'product') && (
+            <button className="btn gold" onClick={() => show('New tyre', <ProductForm />)}>
+              <Plus />
+              Add tyre
+            </button>
+          )}
+        </>
+      }
+    >
+      <Grid
+        cols={cols}
+        filename="Inventory"
+        rows={rows}
+        tools={
+          <>
+            <select aria-label="Stock status" value={status} onChange={(e) => set(e.target.value)}>
+              <option value="">All statuses</option>
+              {[...new Set((low ? alerts(db) : db.products).map(stockState))].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+            <select aria-label="Vehicle type" value={category} onChange={(e) => filter(e.target.value)}>
+              <option value="">All vehicles</option>
+              {machines.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </>
+        }
+        draw={(p) => [
+          <button className="record" onClick={() => openProduct(show, p)}>
+            <Photo p={p} />
+          </button>,
+          <strong>{stock(p)}</strong>,
+          p.shop,
+          p.depot,
+          p.min,
+          p.verify ? '—' : money(p.price),
+          <Badge>{stockState(p)}</Badge>,
+        ]}
+        csv={(p) => [label(p), stock(p), p.shop, p.depot, p.min, p.price, stockState(p)]}
+      />
+    </Page>
+  )
+}
+export function Movements() {
+  const { db } = useApp()
+  const [place, set] = useState('')
+  const values = (m) => [
+    m.date,
+    m.label,
+    m.place === 'depot' ? 'Warehouse' : 'Showroom',
+    m.qty,
+    m.balance,
+    m.reason,
+    m.ref,
+    m.user,
+  ]
+  return (
+    <Page
+      title="Stock movements"
+      note="Each transfer records both locations."
+      actions={
+        <a className="btn" href="#inventory">
+          View inventory
+        </a>
+      }
+    >
+      <Grid
+        filename="Movements"
+        cols={['Date', 'Tyre', 'Location', 'Change', 'Balance', 'Reason', 'Reference', 'By']}
+        rows={db.moves.filter((m) => !place || m.place === place)}
+        tools={
+          <select aria-label="Location" onChange={(e) => set(e.target.value)}>
+            <option value="">Both locations</option>
+            <option value="shop">Showroom</option>
+            <option value="depot">Warehouse</option>
+          </select>
+        }
+        draw={values}
+        csv={values}
+      />
+    </Page>
+  )
+}
+const docStatus = (d) => (d.status === 'Open' && d.expiry < dateKey() ? 'Expired' : d.status)
+export function Docs({ page }) {
+  const { db, show } = useApp()
+  const [status, set] = useState(''),
+    [balance, filter] = useState(false)
+  const [kind, title, note] = {
+    orders: ['Sale', 'Online orders', 'Confirm, prepare and complete web orders.'],
+    sales: ['Sale', 'Sales & invoices', 'Counter sales, web orders and outstanding customer balances.'],
+    quotes: ['Quote', 'Quotations', 'Print a quotation or convert an accepted offer into a sale.'],
+    purchases: ['Purchase', 'Procurement', 'Create a purchase order, receive stock and pay the supplier.'],
+  }[page]
+  const quote = kind === 'Quote',
+    buy = kind === 'Purchase'
+  const list = db.docs.filter((d) => d.type === kind && (page !== 'orders' || d.online))
+  const rows = list.filter((d) => (!status || docStatus(d) === status) && (!balance || openBalance(d) > 0))
+  return (
+    <Page title={title} note={note} actions={page !== 'orders' && <NewDoc kind={kind} />}>
+      <Grid
+        cols={[
+          'Reference',
+          buy ? 'Supplier' : 'Customer',
+          'Date',
+          quote ? 'Valid through' : buy ? 'Expected' : 'Channel',
+          'Total',
+          ...(quote ? [] : ['Balance']),
+          'Status',
+          '',
+        ]}
+        rows={rows}
+        filename={page}
+        tools={
+          <>
+            {!quote && (
+              <label className="row">
+                <input type="checkbox" checked={balance} onChange={(e) => filter(e.target.checked)} />{' '}
+                Outstanding
+              </label>
+            )}
+            <select aria-label="Filter by status" onChange={(e) => set(e.target.value)}>
+              <option value="">All statuses</option>
+              {[...new Set(list.map(docStatus))].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </>
+        }
+        draw={(d) => [
+          <DocButton d={d} />,
+          d.name,
+          d.date,
+          quote || buy ? d.expiry : d.online ? 'Online' : 'Counter',
+          <strong>{money(d.total)}</strong>,
+          ...(quote ? [] : [money(openBalance(d))]),
+          <Badge>{docStatus(d)}</Badge>,
+          <button className="btn sm" onClick={() => showDoc(show, d.id)}>
+            Open
+          </button>,
+        ]}
+        csv={(d) => [
+          d.id,
+          d.name,
+          d.date,
+          quote || buy ? d.expiry : d.online ? 'Online' : 'Counter',
+          d.total,
+          ...(quote ? [] : [openBalance(d)]),
+          docStatus(d),
+          '',
+        ]}
+      />
+    </Page>
+  )
+}
+export function People({ supplier }) {
+  const { db, user, show } = useApp()
+  const noun = supplier ? 'supplier' : 'customer',
+    rows = supplier ? db.suppliers : db.customers
+  function edit(row) {
+    show((row ? 'Edit ' : 'New ') + noun, <ContactForm supplier={supplier} row={row} />)
+  }
+  function details(row) {
+    const docs = db.docs.filter((d) => d.party === row.id)
+    show(
+      row.name,
+      <div className="stack">
+        <p>
+          {row.phone} · {row.email}
+        </p>
+        <p>{row.address}</p>
+        <Grid
+          compact
+          rows={docs}
+          cols={['Reference', 'Date', 'Total', 'Status']}
+          draw={(d) => [<DocButton d={d} />, d.date, money(d.total), <Badge>{docStatus(d)}</Badge>]}
+        />
+        {permit(user, noun) && (
+          <button className="btn" onClick={() => edit(row)}>
+            Edit {noun}
+          </button>
+        )}
+      </div>,
+      true,
+    )
+  }
+  return (
+    <Page
+      title={supplier ? 'Suppliers' : 'Customers'}
+      actions={
+        permit(user, noun) && (
+          <button className="btn gold" onClick={() => edit()}>
+            <Plus /> New {noun}
+          </button>
+        )
+      }
+    >
+      <Grid
+        rows={rows}
+        cols={['Name', 'Phone', 'Email', 'Address', 'Balance', '']}
+        draw={(c) => [
+          <button className="link" onClick={() => details(c)}>
+            {c.name}
+          </button>,
+          c.phone,
+          c.email,
+          c.address,
+          money(
+            sum(
+              db.docs.filter((d) => d.party === c.id),
+              openBalance,
+            ),
+          ),
+          <button className="btn sm" onClick={() => details(c)}>
+            History
+          </button>,
+        ]}
+      />
+    </Page>
+  )
+}
+function Review({ r }) {
+  const { db, run, user } = useApp()
+  const replacement = item(db, r.exchange)
+  const adjustment = ((replacement?.price || 0) - r.price) * r.qty
+  const pending = r.status === 'Pending' && permit(user, 'resolve')
+  const [restock, toggle] = useState(false)
+  return (
+    <div className="stack">
+      <h3>
+        {r.name} · {r.doc}
+      </h3>
+      <p>
+        {r.qty} × {r.label}
+      </p>
+      <p>{r.reason}</p>
+      {replacement && (
+        <>
+          <b>Replacement</b>
+          <Photo p={replacement} />
+        </>
+      )}
+      {pending ? (
+        <>
+          <div className="hint">
+            {adjustment > 0 ? 'Collect ' : 'Refund '}
+            {money(Math.abs(adjustment))} on approval. This records a demo cash entry.
+          </div>
+          <label className="row">
+            <input type="checkbox" checked={restock} onChange={(e) => toggle(e.target.checked)} /> Inspected
+            and suitable for resale
+          </label>
+          <div className="row end">
+            <button
+              className="btn"
+              onClick={() => run({ type: 'resolve', id: r.id, approve: false }, 'Request rejected')}
+            >
+              Reject
+            </button>
+            <button
+              className="btn gold"
+              onClick={() => run({ type: 'resolve', id: r.id, approve: true, restock }, 'Return processed')}
+            >
+              Approve
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <Badge>{r.status}</Badge>
+          {r.status === 'Approved' && (
+            <p>
+              {r.restock ? 'Restocked' : 'Kept out of sellable stock'} · Net adjustment {money(r.delta)}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+export function Returns() {
+  const { db, show } = useApp()
+  const valid = db.docs.filter((d) => d.type === 'Sale' && d.status === 'Completed' && !openBalance(d))
+  return (
+    <Page
+      title="Returns & exchanges"
+      note="Review a refund or replacement against a paid invoice."
+      actions={
+        <button
+          className="btn gold"
+          onClick={() =>
+            show(
+              'Choose an invoice',
+              <Grid
+                rows={valid}
+                cols={['Invoice', 'Customer', 'Total', '']}
+                draw={(d) => [
+                  d.id,
+                  d.name,
+                  money(d.total),
+                  <button className="btn sm" onClick={() => show('Return or exchange', <ReturnForm d={d} />)}>
+                    Select
+                  </button>,
+                ]}
+              />,
+              true,
+            )
+          }
+        >
+          <Plus /> New return
+        </button>
+      }
+    >
+      <Grid
+        rows={db.returns}
+        cols={['Reference', 'Invoice', 'Customer', 'Resolution', 'Qty', 'Status', '']}
+        draw={(r) => [
+          r.id,
+          <DocButton d={{ id: r.doc }} />,
+          r.name,
+          r.exchange ? 'Exchange' : 'Refund',
+          r.qty,
+          <Badge>{r.status}</Badge>,
+          <button className="btn sm" onClick={() => show(r.id, <Review r={r} />)}>
+            Review
+          </button>,
+        ]}
+      />
+    </Page>
+  )
+}

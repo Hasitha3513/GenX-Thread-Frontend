@@ -1,0 +1,524 @@
+import React, { useState, useEffect } from 'react'
+import {
+  LayoutDashboard,
+  Boxes,
+  Truck,
+  FileText,
+  ShoppingCart,
+  ShoppingBag,
+  Wallet,
+  ChartNoAxesCombined,
+  Users,
+  Contact,
+  RotateCcw,
+  Bell,
+  Settings,
+  LogOut,
+  Menu,
+  Search,
+  Store,
+  ArrowRightLeft,
+  TriangleAlert,
+  History,
+  HandCoins,
+  ReceiptText,
+  X,
+  ChevronRight,
+  CheckCheck,
+} from 'lucide-react'
+import { useApp, Logo, useHash, signOut, useLocal, Badge, Grid, Photo, SearchBox, Empty } from '../context'
+import { sum, stock, summary, money, dateKey, alerts, label } from '../domain'
+import { DocButton, showDoc } from '../Documents'
+import { Page, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
+import { Finance, Reports, Settings as Preferences } from './Finance'
+import './erp.css'
+
+const sections = [
+  [
+    'Workspace',
+    [
+      ['dashboard', 'Dashboard', LayoutDashboard],
+      ['notifications', 'Notifications', Bell],
+    ],
+  ],
+  [
+    'Sales',
+    [
+      ['orders', 'Online orders', ShoppingBag, 'S'],
+      ['sales', 'Sales & invoices', ShoppingCart, 'S'],
+      ['quotes', 'Quotations', FileText, 'S'],
+      ['returns', 'Returns & exchanges', RotateCcw, 'S'],
+      ['customers', 'Customers', Users, 'S'],
+    ],
+  ],
+  [
+    'Supply',
+    [
+      ['inventory', 'Inventory', Boxes],
+      ['alerts', 'Stock alerts', TriangleAlert],
+      ['movements', 'Stock movements', ArrowRightLeft, 'I'],
+      ['purchases', 'Procurement', Truck, 'I'],
+      ['suppliers', 'Suppliers', Contact, 'I'],
+    ],
+  ],
+  [
+    'Management',
+    [
+      ['finance', 'Income & expenses', Wallet, 'M'],
+      ['reports', 'Reports', ChartNoAxesCombined, 'M'],
+      ['history', 'Activity log', History, 'M'],
+      ['settings', 'Settings', Settings, 'M'],
+    ],
+  ],
+]
+const can = (role, scope) => !scope || role === 'Manager' || role[0] === scope
+const compact = (n) =>
+  new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+function CashChart({ cash, period }) {
+  const [active, set] = useState(null)
+  const count = period === 30 ? 10 : 7,
+    step = period / count
+  const date = (i) => dateKey(1 - period + i * step)
+  const fmt = (s) => new Date(s + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const groups = Array.from({ length: count }, (_, i) => {
+    const entries = cash.filter((c) => c.date >= date(i) && c.date < date(i + 1))
+    return {
+      title: fmt(date(i)) + (step > 1 ? ' – ' + fmt(dateKey((i + 1) * step - period)) : ''),
+      tick: fmt(date(i)),
+      income: sum(entries, (c) => Math.max(c.amount, 0)),
+      expense: sum(entries, (c) => Math.max(-c.amount, 0)),
+    }
+  })
+  const highest = Math.max(1, ...groups.flatMap((x) => [x.income, x.expense]))
+  const interval = 10 ** Math.floor(Math.log10(highest))
+  const top = (Math.ceil((highest / interval) * 2) / 2) * interval
+  const point = active != null ? groups[active] : null
+  return (
+    <div className="cash-chart">
+      <div className="row key">
+        <span>Income</span>
+        <span>Expenses</span>
+      </div>
+      <div className="plot">
+        {[4, 3, 2, 1, 0].map((n) => (
+          <div className="grid-line" key={n} style={{ top: (4 - n) * 25 + '%' }}>
+            <span>{compact((top * n) / 4)}</span>
+          </div>
+        ))}
+        {groups.map((g, i) => (
+          <button
+            key={i}
+            aria-label={g.title + ' income ' + money(g.income) + ' expenses ' + money(g.expense)}
+            onFocus={() => set(i)}
+            onBlur={() => set(null)}
+            onMouseEnter={() => set(i)}
+            onMouseLeave={() => set(null)}
+            className="bar-group"
+          >
+            <i style={{ height: (100 * g.income) / top + '%' }} />
+            <i style={{ height: (100 * g.expense) / top + '%' }} />
+            <span>{g.tick}</span>
+          </button>
+        ))}
+        {point && (
+          <div
+            className="chart-tip"
+            style={{ left: active < count / 2 ? 'auto' : 0, right: active < count / 2 ? 0 : 'auto' }}
+          >
+            <b>{point.title}</b>
+            <div>In {money(point.income)}</div>
+            <div>Out {money(point.expense)}</div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+function Dashboard() {
+  const { db, show, user } = useApp()
+  const [period, set] = useState(7)
+  const current = summary(db, dateKey(1 - period), dateKey())
+  const { receipts, spending, net, sales, units, value } = current
+  const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
+  const low = alerts(db)
+  const manager = user.role === 'Manager',
+    supply = user.role === 'Inventory'
+  const stats = manager
+    ? [
+        ['Income', money(receipts), HandCoins, 'finance', 'Cash received'],
+        ['Expenses', money(spending), ReceiptText, 'finance', 'Cash paid out'],
+        ['Net cash flow', money(net), Wallet, 'reports', 'Income less expenses'],
+        ['Sales', sales.length, ShoppingBag, 'sales', money(current.booked) + ' invoiced'],
+      ]
+    : supply
+      ? [
+          ['Stock on hand', units, Boxes, 'inventory', 'Both locations'],
+          ['Inventory value', money(value), Wallet, 'inventory', 'At unit cost'],
+          ['Low stock', low.length, TriangleAlert, 'alerts', 'Including zero stock'],
+          [
+            'Open POs',
+            db.docs.filter((d) => ['Ordered', 'Partial'].includes(d.status)).length,
+            Truck,
+            'purchases',
+            'Awaiting delivery',
+          ],
+        ]
+      : [
+          ['Sales', sales.length, ShoppingBag, 'sales', money(current.booked) + ' invoiced'],
+          ['Online orders', orders.length, ShoppingCart, 'orders', 'Awaiting fulfilment'],
+          ['Customers', db.customers.length, Users, 'customers', 'Saved contacts'],
+          [
+            'Pending returns',
+            db.returns.filter((r) => r.status === 'Pending').length,
+            RotateCcw,
+            'returns',
+            'Awaiting review',
+          ],
+        ]
+  const recent = supply ? db.docs.filter((d) => d.type === 'Purchase') : sales
+  return (
+    <Page
+      title="Dashboard"
+      note={new Date(dateKey() + 'T00:00:00').toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })}
+      actions={
+        <>
+          {!supply && (
+            <select aria-label="Dashboard period" value={period} onChange={(e) => set(+e.target.value)}>
+              <option value="7">Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+          )}
+          <NewDoc kind={supply ? 'Purchase' : 'Sale'} />
+        </>
+      }
+    >
+      <div className="stats">
+        {stats.map(([name, val, Icon, to, caption]) => (
+          <a className="panel stat" key={name} href={'#' + to}>
+            <div className="between">
+              <strong>{name}</strong>
+              <span>
+                <Icon />
+              </span>
+            </div>
+            <h2>{val}</h2>
+            <small>{caption}</small>
+          </a>
+        ))}
+      </div>
+      <div className={'dash-body ' + (!manager ? 'single' : '')}>
+        {manager && (
+          <div className="panel">
+            <div className="between">
+              <h2>Cash flow</h2>
+              <a className="link" href="#reports">
+                View reports
+              </a>
+            </div>
+            <CashChart key={period} cash={current.cash} period={period} />
+          </div>
+        )}
+        <div className="panel shortages">
+          <div className="between">
+            <h2>
+              Stock alerts <sup>{low.length}</sup>
+            </h2>
+            <a className="link" href="#alerts">
+              View all
+            </a>
+          </div>
+          {low.slice(0, 4).map((p) => (
+            <button className="between" key={p.id} onClick={() => openProduct(show, p)}>
+              <Photo p={p} />
+              <Badge>{stock(p) ? stock(p) + ' left' : 'Out of stock'}</Badge>
+            </button>
+          ))}
+          {!low.length && <Empty>All stock is above threshold.</Empty>}
+        </div>
+      </div>
+      <div className="panel dash-recent">
+        <div className="between">
+          <h2>{supply ? 'Recent purchase orders' : 'Recent sales'}</h2>
+          <a className="link" href={supply ? '#purchases' : '#sales'}>
+            View all
+          </a>
+        </div>
+        <Grid
+          compact
+          cols={['Reference', supply ? 'Supplier' : 'Customer', 'Date', 'Amount', 'Status', 'Payment']}
+          rows={recent.slice(0, 6)}
+          draw={(d) => [
+            <DocButton d={d} />,
+            d.name,
+            d.date,
+            <strong>{money(d.total)}</strong>,
+            <Badge>{d.status}</Badge>,
+            <Badge>{d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid'}</Badge>,
+          ]}
+        />
+      </div>
+    </Page>
+  )
+}
+function Lookup() {
+  const { db, user, show } = useApp()
+  const [q, set] = useState('')
+  const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
+  const products = db.products.filter((p) => match(label(p) + ' ' + p.id)).slice(0, 5)
+  const docs = db.docs
+    .filter(
+      (d) =>
+        (d.type === 'Purchase' ? user.role !== 'Sales' : user.role !== 'Inventory') &&
+        match(d.id + ' ' + d.name),
+    )
+    .slice(0, 5)
+  return (
+    <div className="stack">
+      <SearchBox value={q} onChange={set} placeholder="Tyre, size, invoice, customer…" />
+      {docs.map((d) => (
+        <button className="between record" key={d.id} onClick={() => showDoc(show, d.id)}>
+          <strong>
+            {d.id} · {d.name}
+          </strong>
+          <Badge>{d.status}</Badge>
+        </button>
+      ))}
+      {products.map((p) => (
+        <button className="between record" key={p.id} onClick={() => openProduct(show, p)}>
+          <Photo p={p} />
+          <small>{stock(p)} in stock</small>
+        </button>
+      ))}
+      {!docs.length && !products.length && <Empty />}
+    </div>
+  )
+}
+function Notifications({ list, read, setRead }) {
+  const { show } = useApp()
+  return (
+    <Page
+      title="Notifications"
+      note="Order updates, pending returns and stock warnings."
+      actions={
+        <button className="btn" onClick={() => setRead(list.map((x) => x.id))}>
+          <CheckCheck />
+          Mark all read
+        </button>
+      }
+    >
+      <div className="panel notices">
+        {list.map((n) => (
+          <button
+            className={'between ' + (read.includes(n.id) ? '' : 'new')}
+            key={n.id}
+            onClick={() => {
+              if (!read.includes(n.id)) setRead([...read, n.id])
+              if (n.product) openProduct(show, n.product)
+              else if (n.doc) showDoc(show, n.doc)
+              else location.hash = 'returns'
+            }}
+          >
+            <span className="row">
+              <n.icon />
+              <span>
+                <strong>{n.title}</strong>
+                <small>{n.detail}</small>
+              </span>
+            </span>
+            <ChevronRight />
+          </button>
+        ))}
+        {!list.length && <Empty>No open notifications.</Empty>}
+      </div>
+    </Page>
+  )
+}
+function MainView({ page, notices }) {
+  const { db } = useApp()
+  switch (page) {
+    case 'inventory':
+    case 'alerts':
+      return <Inventory low={page === 'alerts'} />
+    case 'movements':
+      return <Movements />
+    case 'orders':
+    case 'sales':
+    case 'quotes':
+    case 'purchases':
+      return <Docs page={page} />
+    case 'customers':
+    case 'suppliers':
+      return <People supplier={page === 'suppliers'} />
+    case 'returns':
+      return <Returns />
+    case 'finance':
+      return <Finance />
+    case 'reports':
+      return <Reports />
+    case 'settings':
+      return <Preferences />
+    case 'notifications':
+      return <Notifications {...notices} />
+    case 'history':
+      return (
+        <Page title="Activity log" note="Recent changes made in this browser.">
+          <Grid
+            rows={db.history}
+            cols={['Record', 'Date', 'Event', 'Reference', 'User']}
+            draw={(r) => [r.id, r.date, r.event, r.ref, r.user]}
+          />
+        </Page>
+      )
+    default:
+      return <Dashboard />
+  }
+}
+export default function ERP() {
+  const { user, db, show, close } = useApp()
+  const [mobile, set] = useState(false)
+  const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
+  const hash = useHash('dashboard')
+  const nav = sections
+    .map(([section, arr]) => [section, arr.filter(([, , icon, scope]) => can(user.role, scope))])
+    .filter(([, arr]) => arr.length)
+  const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === hash) || ['dashboard', 'Dashboard']
+  useEffect(() => {
+    set(false)
+    close()
+    document.title = title + ' | HMTP ERP'
+  }, [hash])
+  useEffect(() => {
+    const handle = (e) => {
+      if (e.key === 'Escape') set(false)
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault()
+        show('Search workspace', <Lookup />)
+      }
+    }
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  }, [])
+  const low = alerts(db)
+  const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
+  const returns = db.returns.filter((r) => r.status === 'Pending')
+  const list = [
+    ...(user.role === 'Inventory'
+      ? []
+      : [
+          ...orders.map((d) => ({
+            id: d.id + d.status,
+            icon: ShoppingBag,
+            title: d.id + ' · ' + d.status,
+            detail: d.name + ' · ' + money(d.total),
+            doc: d.id,
+          })),
+          ...returns.map((r) => ({
+            id: r.id,
+            icon: RotateCcw,
+            title: r.id + ' · Return pending',
+            detail: r.reason,
+          })),
+        ]),
+    ...low.map((p) => ({
+      id: p.id + '-' + stock(p),
+      icon: TriangleAlert,
+      title: label(p),
+      detail: stock(p) + ' left · Reorder at ' + p.min,
+      product: p,
+    })),
+  ]
+  const unread = list.filter((x) => !read.includes(x.id)).length
+  const counts = { notifications: unread, alerts: low.length, returns: returns.length, orders: orders.length }
+  return (
+    <div className={'erp ' + (mobile ? 'mobile-open' : '')}>
+      {mobile && <button className="scrim" aria-label="Close menu" onClick={() => set(false)} />}
+      <aside className="rail noprint">
+        <div className="brand between">
+          <Logo />
+          <b>ERP</b>
+          <button className="icon mobile" aria-label="Close navigation" onClick={() => set(false)}>
+            <X />
+          </button>
+        </div>
+        <nav>
+          {nav.map(([section, links]) => (
+            <div key={section}>
+              <small>{section}</small>
+              {links.map(([id, name, Icon]) => (
+                <a
+                  key={id}
+                  href={'#' + id}
+                  className={page === id ? 'active' : ''}
+                  aria-current={page === id ? 'page' : undefined}
+                  onClick={() => set(false)}
+                >
+                  <Icon />
+                  {name}
+                  {counts[id] > 0 && <span>{counts[id]}</span>}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="rail-bottom">
+          <a href="/store/">
+            <Store />
+            Online store
+          </a>
+          <button onClick={signOut}>
+            <LogOut /> Sign out
+          </button>
+        </div>
+      </aside>
+      <div className="workspace">
+        <header className="erp-top between noprint">
+          <div className="row">
+            <button className="mobile icon" aria-label="Open navigation" onClick={() => set(true)}>
+              <Menu />
+            </button>
+            <button
+              className="lookup"
+              aria-label="Search workspace"
+              onClick={() => show('Search workspace', <Lookup />)}
+            >
+              <Search />
+              <span>Search workspace</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+          </div>
+          <div className="row">
+            <span className="demo-label">Demo</span>
+            <a className="icon notify" aria-label={unread + ' unread notifications'} href="#notifications">
+              <Bell />
+              {unread > 0 && <i />}
+            </a>
+            <div className="user row">
+              <b>
+                {user.name
+                  .split(' ')
+                  .map((x) => x[0])
+                  .join('')}
+              </b>
+              <div>
+                <strong>{user.name}</strong>
+                <small>Colombo · {user.role}</small>
+              </div>
+            </div>
+            <button className="icon" title="Sign out" aria-label="Sign out" onClick={signOut}>
+              <LogOut />
+            </button>
+          </div>
+        </header>
+        <main>
+          <MainView key={page} page={page} notices={{ list, read, setRead }} />
+        </main>
+      </div>
+    </div>
+  )
+}

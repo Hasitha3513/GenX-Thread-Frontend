@@ -2,15 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { origin } from './metadata.mjs'
-import {
-  directory,
-  routes,
-  models,
-  modelName,
-  modelPath,
-  variantPath,
-  modelForPath,
-} from '../src/routes.js'
+import { directory, routes, models, modelName, modelPath, variantPath, modelForPath } from '../src/routes.js'
 import { variantList, unknown, inventory } from '../src/catalogue.js'
 
 const pages = new Map(routes.map((path) => [path, readFileSync('dist' + path + 'index.html', 'utf8')]))
@@ -63,6 +55,10 @@ test('all models can be reached from home in two ordinary links, with no broken 
     for (const href of hrefs(page)) {
       const url = new URL(href, origin + path)
       if (url.origin !== origin) continue
+      if (['/store/', '/login/', '/account/', '/erp/'].includes(url.pathname)) {
+        assert.ok(existsSync('dist' + url.pathname + 'index.html'))
+        continue
+      }
       assert.ok(pages.has(url.pathname), href)
       if (url.hash) assert.ok(pages.get(url.pathname).includes('id="' + url.hash.slice(1) + '"'), href)
     }
@@ -99,4 +95,20 @@ test('model HTML, size options, variant links and structured data stay consisten
     })
   }
   assert.equal(seen.size, inventory.length)
+})
+
+test('demo store, ERP, account and sign-in are separate working HTML entry points outside search', () => {
+  for (const name of ['store', 'login', 'account', 'erp']) {
+    const html = readFileSync('dist/' + name + '/index.html', 'utf8')
+    assert.match(html, /name="robots" content="noindex, follow"/)
+    assert.ok(!pages.has('/' + name + '/'))
+    const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)]
+    assert.ok(assets.length > 0)
+    for (const [, src] of assets) assert.ok(existsSync('dist' + src))
+  }
+  for (const html of pages.values()) {
+    const links = hrefs(html)
+    assert.ok(links.includes('/store/'))
+    assert.ok(links.includes('/login/'))
+  }
 })

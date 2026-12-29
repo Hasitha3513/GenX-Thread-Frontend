@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ClipboardList, Scale, Check, BookOpen, ChevronDown } from 'lucide-react'
+import { ShoppingCart, ClipboardList, Scale, Check, BookOpen, ChevronDown } from 'lucide-react'
 import { specifications, variantList, unknown } from './catalogue'
 import { imageText, directory, models, modelName, modelPath, variantPath } from './routes'
 import { Picture, SectionTitle } from './ui'
@@ -101,6 +101,12 @@ export function ModelPage({ model, compare, toggle, items, add }) {
             </button>
           </div>
           {p.construction !== unknown && <p className="model-advice">{p.description}</p>}
+          {p.construction !== unknown && (
+            <a className="btn ink model-store" href={'/store/?sku=' + encodeURIComponent(p.id)}>
+              <ShoppingCart />
+              View in store
+            </a>
+          )}
           <h2>Specifications</h2>
           <dl>
             {Object.entries(specifications(p)).map(([name, value]) => (

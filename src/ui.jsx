@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
+  UserRound,
+  ShoppingCart,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -15,16 +17,7 @@ import {
   Tags,
   ListFilter,
 } from 'lucide-react'
-import {
-  unknown,
-  machines,
-  brands,
-  sizes,
-  filterMatches,
-  inventory,
-  groupPatterns,
-  codes,
-} from './catalogue'
+import { unknown, machines, brands, sizes, filterMatches, inventory, groupPatterns, codes } from './catalogue'
 import { directory, variantPath, imageText, modelName } from './routes'
 
 export function Logo() {
@@ -53,8 +46,7 @@ export function Picture({ index, machine = false, alt = '', priority = false }) 
       className={'picture equipment' + (extra ? ' extra' : '')}
       aria-hidden="true"
       style={{
-        backgroundPosition:
-          ((pos % n) * 100) / (n - 1) + '% ' + (Math.floor(pos / n) * 100) / (n - 1) + '%',
+        backgroundPosition: ((pos % n) * 100) / (n - 1) + '% ' + (Math.floor(pos / n) * 100) / (n - 1) + '%',
       }}
     />
   )
@@ -169,6 +161,12 @@ export function Header({ open, shop, compareCount, qty, home }) {
           <a href="/#about" className={current === 'about' ? 'active' : ''} onClick={() => set('')}>
             About
           </a>
+          <a className="mobile" href="/login/">
+            Sign in / My account
+          </a>
+          <button className="mobile" onClick={() => go(() => open('search'))}>
+            Search catalogue
+          </button>
           <a href="/#finder" className="mobile" onClick={() => set('')}>
             Tyre finder
           </a>
@@ -186,6 +184,17 @@ export function Header({ open, shop, compareCount, qty, home }) {
           </button>
         </nav>
         <div className="header-tools">
+          <a className="btn primary store-link" href="/store/">
+            <ShoppingCart /> Store
+          </a>
+          <a
+            className="icon login-link"
+            title="Sign in or open your account"
+            aria-label="Sign in or open your account"
+            href="/login/"
+          >
+            <UserRound />
+          </a>
           <button className="icon" aria-label="Search catalogue" onClick={() => go(() => open('search'))}>
             <Search />
           </button>
@@ -198,7 +207,11 @@ export function Header({ open, shop, compareCount, qty, home }) {
             <Scale />
             {compareCount > 0 && <b>{compareCount}</b>}
           </button>
-          <button className="btn primary quote" onClick={() => go(() => open('quote'))}>
+          <button
+            className="btn outline quote"
+            aria-label="Get a Quote"
+            onClick={() => go(() => open('quote'))}
+          >
             <ClipboardList />
             <span>Get a Quote</span>
             {qty > 0 && <b>{qty}</b>}

@@ -308,3 +308,86 @@
     display: none;
   }
 }
+
+.model-store {
+  margin-top: 16px;
+}
+.head .store-link {
+  padding: 0 18px;
+  min-height: 44px;
+}
+.head .quote {
+  min-height: 44px;
+  padding-inline: 16px;
+}
+@media (min-width: 991px) and (max-width: 1250px) {
+  .head .header-tools {
+    gap: 4px;
+  }
+  .head .header-tools .quote {
+    margin-left: 0;
+    padding: 0;
+    width: 42px;
+  }
+  .head .quote span {
+    display: none;
+  }
+  .head .header-tools .icon {
+    width: 39px;
+  }
+}
+@media (max-width: 990px) {
+  .head .header-tools .quote {
+    margin: 0;
+  }
+  .head .store-link {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 740px) {
+  .head .header-tools {
+    gap: 3px;
+  }
+  .head .header-tools .quote {
+    width: 36px;
+    min-height: 38px;
+    padding: 0;
+  }
+  .head .header-tools .quote svg {
+    display: block;
+  }
+  .head .header-tools .quote span,
+  .head button[aria-label='Search catalogue'] {
+    display: none;
+  }
+  .head .header-tools .icon {
+    width: 34px;
+  }
+  .head .store-link {
+    font-size: 0.92rem;
+    min-height: 38px;
+    padding: 0 11px;
+    gap: 5px;
+  }
+  .head .header-tools .quote b {
+    position: absolute;
+    transform: translate(12px, -14px);
+  }
+}
+@media (max-width: 385px) {
+  .head .store-link svg {
+    display: none;
+  }
+  .head .header-tools .icon {
+    width: 30px;
+  }
+  .head .header-tools {
+    gap: 1px;
+  }
+  .head .header-tools .quote {
+    width: 32px;
+  }
+  .head .logo {
+    max-width: 101px;
+  }
+}

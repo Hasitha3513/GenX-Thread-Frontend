@@ -1,0 +1,434 @@
+import React, { useState } from 'react'
+import { Plus, Trash2, FileText } from 'lucide-react'
+import { useApp, Photo, Grid, Field, Form, Badge, Print, Logo, SearchBox } from './context'
+import {
+  money,
+  stock,
+  total,
+  item,
+  label,
+  openBalance,
+  staff,
+  permit,
+  unitsLeft,
+  stages,
+  dateKey,
+  sellable,
+  methods,
+} from './domain'
+export function ContactForm({ supplier = false, row }) {
+  const { user, run } = useApp()
+  const r = row || {}
+  return (
+    <Form
+      submit={(data) => run({ type: supplier ? 'supplier' : 'customer', id: r.id, ...data }, 'Contact saved')}
+    >
+      {!staff(user) && <small>Use sample contact details in this preview.</small>}
+      <Field
+        title={supplier ? 'Supplier name' : 'Customer name'}
+        name="name"
+        required
+        defaultValue={r.name}
+        maxLength={75}
+      />
+      <Field title="Phone" name="phone" type="tel" required defaultValue={r.phone} maxLength={23} />
+      <Field title="Email" name="email" type="email" defaultValue={r.email} />
+      <Field title="Address" name="address" defaultValue={r.address} maxLength={180} />
+    </Form>
+  )
+}
+export function Pick({ products, onPick }) {
+  const [q, set] = useState('')
+  const list = products.filter(
+    (p) =>
+      label(p).toLowerCase().includes(q.trim().toLowerCase()) || p.id.toLowerCase().includes(q.toLowerCase()),
+  )
+  return (
+    <div className="picker">
+      <SearchBox value={q} onChange={set} placeholder="Search by tyre, size or SKU" />
+      <div className="pick-scroll">
+        {list.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className="between"
+            onClick={() => {
+              onPick(p)
+              set('')
+            }}
+          >
+            <Photo p={p} />
+            <small>{stock(p)} in stock</small>
+            <Plus />
+          </button>
+        ))}
+        {!list.length && <p>No matches</p>}
+      </div>
+    </div>
+  )
+}
+export function CreateDoc({ kind, initial }) {
+  const { db, run, show } = useApp()
+  const purchase = kind === 'Purchase',
+    sale = kind === 'Sale'
+  const make = (p) => ({ id: p.id, qty: 1, price: purchase ? p.cost : p.price })
+  const [lines, set] = useState(initial ? [make(initial)] : [])
+  const modify = (id, part) => set(lines.map((l) => (l.id === id ? { ...l, ...part } : l)))
+  const action = sale ? 'Create invoice' : purchase ? 'Save purchase order' : 'Generate quotation'
+  return (
+    <Form
+      button={action}
+      disabled={!lines.length}
+      submit={(data) => run({ type: kind, lines, ...data }, null, (id) => showDoc(show, id))}
+    >
+      <div className="two">
+        <Field
+          title={purchase ? 'Supplier' : 'Customer'}
+          name="party"
+          options={(purchase ? db.suppliers : db.customers).map((c) => [c.id, c.name])}
+          required
+        />
+        {sale ? (
+          <Field title="Payment" name="method" options={[...methods, 'On account']} />
+        ) : purchase ? (
+          <Field
+            title="Expected delivery"
+            name="expiry"
+            type="date"
+            min={dateKey()}
+            defaultValue={dateKey(7)}
+          />
+        ) : (
+          <Field
+            title="Valid through"
+            name="expiry"
+            type="date"
+            required
+            min={dateKey()}
+            defaultValue={dateKey(db.settings.valid)}
+          />
+        )}
+      </div>
+      <Pick
+        products={db.products.filter((p) => sellable(p) && !lines.some((l) => l.id === p.id))}
+        onPick={(p) => set([...lines, make(p)])}
+      />
+      {lines.map((l) => (
+        <div className="edit-line" key={l.id}>
+          <Photo p={item(db, l.id)} />
+          <Field
+            title="Qty"
+            type="number"
+            required
+            min="1"
+            max={sale ? stock(item(db, l.id)) : 999}
+            value={l.qty}
+            onChange={(e) => modify(l.id, { qty: e.target.value })}
+          />
+          <Field
+            title={purchase ? 'Unit cost' : 'Unit price'}
+            type="number"
+            min="1"
+            required
+            value={l.price}
+            onChange={(e) => modify(l.id, { price: e.target.value })}
+          />
+          <button
+            type="button"
+            className="icon error"
+            aria-label="Remove line"
+            onClick={() => set(lines.filter((x) => x.id !== l.id))}
+          >
+            <Trash2 />
+          </button>
+        </div>
+      ))}
+      <Field title="Notes" name="note" placeholder="Optional terms or instructions" maxLength={260} />
+      <div className="between">
+        <strong>Total (LKR)</strong>
+        <h2>{money(total(lines))}</h2>
+      </div>
+    </Form>
+  )
+}
+export function showDoc(show, id) {
+  show('Document ' + id, <Document id={id} />, true)
+}
+function Action({ d, type }) {
+  const { run, show } = useApp()
+  const [qty, set] = useState({})
+  const receive = type === 'receive',
+    conversion = type === 'convert'
+  return (
+    <Form
+      button={receive ? 'Receive stock' : conversion ? 'Create invoice' : 'Record payment'}
+      submit={(data) => run({ id: d.id, type, ...data, receipt: qty }, null, (ref) => showDoc(show, ref))}
+    >
+      <div className="between">
+        <strong>
+          {d.id} · {d.name}
+        </strong>
+        <b>{money(openBalance(d) || d.total)}</b>
+      </div>
+      {receive ? (
+        <>
+          <Field
+            title="Receive into"
+            name="place"
+            options={[
+              ['depot', 'Warehouse'],
+              ['shop', 'Showroom'],
+            ]}
+          />
+          {d.lines
+            .filter((l) => l.received < l.qty)
+            .map((l) => (
+              <Field
+                key={l.id}
+                title={l.label + ' · ' + (l.qty - l.received) + ' due'}
+                type="number"
+                min="0"
+                required
+                max={l.qty - l.received}
+                placeholder="0"
+                value={qty[l.id] ?? 0}
+                onChange={(e) => set({ ...qty, [l.id]: e.target.value })}
+              />
+            ))}
+        </>
+      ) : (
+        <>
+          <Field
+            title="Payment method"
+            name="method"
+            options={conversion ? [...methods, 'On account'] : methods}
+          />
+          {!conversion && (
+            <Field
+              title="Amount (LKR)"
+              name="amount"
+              min="1"
+              max={openBalance(d)}
+              required
+              type="number"
+              defaultValue={openBalance(d)}
+            />
+          )}
+        </>
+      )}
+    </Form>
+  )
+}
+export function ReturnForm({ d }) {
+  const { db, user, run } = useApp()
+  const lines = d.lines.filter((l) => unitsLeft(db, d, l) > 0)
+  const [sku, set] = useState(lines[0]?.id),
+    [swap, change] = useState(false)
+  const l = lines.find((x) => x.id === sku)
+  if (!l) return <p>Every line has already been returned or requested.</p>
+  return (
+    <Form
+      button="Submit request"
+      submit={(data) =>
+        run(
+          { id: d.id, type: staff(user) ? 'return' : 'request', sku, ...data },
+          'Return submitted for review',
+        )
+      }
+    >
+      <Field
+        title="Item"
+        value={sku}
+        options={lines.map((x) => [x.id, x.label])}
+        onChange={(e) => set(e.target.value)}
+      />
+      <Field
+        title={'Quantity · ' + unitsLeft(db, d, l) + ' eligible'}
+        required
+        min="1"
+        max={unitsLeft(db, d, l)}
+        name="qty"
+        type="number"
+        defaultValue={1}
+      />
+      <Field
+        title="Resolution"
+        options={['Refund', 'Exchange']}
+        onChange={(e) => change(e.target.value === 'Exchange')}
+      />
+      {swap && (
+        <Field
+          title="Replacement tyre"
+          name="exchange"
+          options={db.products
+            .filter((p) => p.id !== sku && sellable(p) && stock(p))
+            .map((p) => [p.id, label(p) + ' · ' + money(p.price)])}
+        />
+      )}
+      <Field name="reason" title="Reason" required maxLength={140} />
+    </Form>
+  )
+}
+export function Document({ id }) {
+  const { db, user, run, show } = useApp()
+  const d = db.docs.find((r) => r.id === id)
+  if (!d || (!staff(user) && (d.party !== user.id || d.type === 'Purchase')))
+    return <p>Document unavailable.</p>
+  const purchase = d.type === 'Purchase',
+    sale = d.type === 'Sale',
+    quote = d.type === 'Quote'
+  const action = (type, caption, extra = false) => {
+    if (!permit(user, type)) return null
+    return (
+      <button
+        className="btn gold"
+        onClick={() =>
+          extra
+            ? show(caption, <Action d={d} type={type} />)
+            : run({ id, type }, null, (ref) => showDoc(show, ref))
+        }
+      >
+        {caption}
+      </button>
+    )
+  }
+  const cancelled = d.status === 'Cancelled',
+    canReturn =
+      sale && d.status === 'Completed' && openBalance(d) === 0 && d.lines.some((l) => unitsLeft(db, d, l) > 0)
+  const title = quote
+    ? 'Quotation'
+    : sale
+      ? d.online && d.status !== 'Completed'
+        ? 'Online order'
+        : 'Sales invoice'
+      : 'Purchase order'
+  const returns = db.returns.filter((r) => r.doc === id)
+  return (
+    <article className="stack paper">
+      <div className="between wrap">
+        <Logo />
+        <div>
+          <h2>{title}</h2>
+          <small>
+            {d.id} · {d.date}
+          </small>
+        </div>
+      </div>
+      <div className="two">
+        <div>
+          <strong>{db.settings.name}</strong>
+          <small>{db.settings.address}</small>
+          <small>{db.settings.phone}</small>
+        </div>
+        <div>
+          <small>{purchase ? 'Supplier' : 'Customer'}</small>
+          <strong>{d.name}</strong>
+          <small>{d.phone}</small>
+          <small>{d.address}</small>
+        </div>
+      </div>
+      <div className="between wrap">
+        <div className="row wrap">
+          <Badge>{quote && d.status === 'Open' && d.expiry < dateKey() ? 'Expired' : d.status}</Badge>
+          {sale && (
+            <>
+              <Badge>
+                {cancelled ? 'Cancelled' : d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid'}
+              </Badge>
+              <small>
+                {d.delivery} · {d.method}
+              </small>
+            </>
+          )}
+        </div>
+        {d.expiry && (
+          <small>
+            {purchase ? 'Expected ' : 'Valid through '}
+            {d.expiry}
+          </small>
+        )}
+        {d.source && <small>From {d.source}</small>}
+      </div>
+      <Grid
+        compact
+        cols={['Tyre', 'Qty', purchase ? 'Received' : 'Unit price', 'Total']}
+        rows={d.lines}
+        draw={(l) => [
+          <span className="wraptext">
+            {l.label}
+            {purchase && <small>{money(l.price)} each</small>}
+          </span>,
+          l.qty,
+          purchase ? l.received : money(l.price),
+          money(l.qty * l.price),
+        ]}
+      />
+      {d.note && <p>{d.note}</p>}
+      {d.fee > 0 && (
+        <div className="between">
+          Delivery <b>{money(d.fee)}</b>
+        </div>
+      )}
+      <div className="between">
+        <b>Total</b>
+        <h2>{money(d.total)}</h2>
+      </div>
+      {!quote && !cancelled && (
+        <div className="between wrap">
+          <span>Paid {money(d.paid)}</span>
+          <strong>Balance {money(openBalance(d))}</strong>
+        </div>
+      )}
+      {returns.map((r) => (
+        <div className="row wrap" key={r.id}>
+          {r.id} · {r.qty} × {r.label}
+          <Badge>{r.status}</Badge>
+          {r.status === 'Approved' && <b>Adjustment {money(r.delta)}</b>}
+        </div>
+      ))}
+      <small>HMTP demo · Sample document only. No payment or order has been sent to the shop.</small>
+      <div className="row wrap end noprint">
+        <Print />
+        {quote && d.invoice && (
+          <button className="btn" onClick={() => showDoc(show, d.invoice)}>
+            View invoice
+          </button>
+        )}
+        {quote && d.status === 'Open' && (
+          <>
+            {action('void', 'Cancel quote')}
+            {d.expiry >= dateKey() && action('convert', 'Convert to sale', true)}
+          </>
+        )}
+        {purchase && ['Ordered', 'Draft'].includes(d.status) && action('cancelPO', 'Cancel PO')}
+        {purchase && d.status === 'Draft' && action('order', 'Place purchase order')}
+        {purchase && ['Ordered', 'Partial'].includes(d.status) && action('receive', 'Receive goods', true)}
+        {sale && ['Placed', 'Confirmed', 'Ready'].includes(d.status) && (
+          <>
+            {staff(user)
+              ? action('void', 'Cancel order')
+              : d.status === 'Placed' && action('cancelOrder', 'Cancel order')}
+            {action('fulfil', 'Mark ' + stages[stages.indexOf(d.status) + 1].toLowerCase())}
+          </>
+        )}
+        {(sale || d.status === 'Received') &&
+          openBalance(d) > 0 &&
+          action(purchase ? 'payPO' : 'paySale', 'Record payment', true)}
+        {canReturn && (permit(user, 'return') || permit(user, 'request')) && (
+          <button className="btn" onClick={() => show('Return or exchange', <ReturnForm d={d} />)}>
+            Return or exchange
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
+export function DocButton({ d }) {
+  const { show } = useApp()
+  return (
+    <button className="link" onClick={() => showDoc(show, d.id)}>
+      <FileText />
+      {d.id}
+    </button>
+  )
+}

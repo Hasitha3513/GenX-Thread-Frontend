@@ -1,0 +1,671 @@
+import React, { useState, useEffect } from 'react'
+import {
+  ShoppingCart,
+  UserRound,
+  Heart,
+  SlidersHorizontal,
+  Search,
+  Minus,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  LogOut,
+  Store as Shop,
+  Truck,
+} from 'lucide-react'
+import { label, stock, sellable, sum, total, money, item, staff } from './domain'
+import { useApp, Logo, useHash, useLocal, Field, Photo, Badge, SearchBox, Empty, signOut } from './context'
+import { ContactForm, showDoc } from './Documents'
+import { groupPatterns, filterMatches, product, sizes, unknown } from '../catalogue'
+import { variantPath } from '../routes'
+import './store.css'
+
+const shopLink = '/store/'
+const qtyKey = 'hmtp:cart'
+function Quantity({ value, max, update }) {
+  return (
+    <div className="qty">
+      <button
+        type="button"
+        aria-label="Decrease quantity"
+        disabled={value <= 1}
+        onClick={() => update(value - 1)}
+      >
+        <Minus />
+      </button>
+      <b>{value}</b>
+      <button
+        type="button"
+        aria-label="Increase quantity"
+        disabled={value >= max}
+        onClick={() => update(value + 1)}
+      >
+        <Plus />
+      </button>
+    </div>
+  )
+}
+function Details({ group, selected, add }) {
+  const [id, set] = useState(selected)
+  const p = group.find((x) => x.id === id) || group[0]
+  const [qty, update] = useState(1)
+  return (
+    <div className="two product-view">
+      <div className="product-image">
+        <img src={p.picture} alt={p.name} />
+      </div>
+      <div className="stack">
+        <small>{p.category}</small>
+        <h2>
+          {p.brand} {p.name}
+        </h2>
+        <Field
+          title="Size and ply"
+          options={group.map((x) => [x.id, x.option || x.size])}
+          value={p.id}
+          onChange={(e) => {
+            set(e.target.value)
+            update(1)
+          }}
+        />
+        {sellable(p) ? (
+          <>
+            <div className="between">
+              <h2>{money(p.price)}</h2>
+              <Badge>{stock(p) ? 'In stock' : 'Out of stock'}</Badge>
+            </div>
+            <small>
+              {p.construction} · {stock(p)} available · Demo price
+            </small>
+            {stock(p) > 0 && (
+              <>
+                <Quantity value={qty} max={Math.min(stock(p), 999)} update={update} />
+                <button className="btn gold" onClick={() => add(p, qty)}>
+                  <ShoppingCart /> Add to cart
+                </button>
+              </>
+            )}
+          </>
+        ) : (
+          <p>Contact HMTP to confirm this size and price.</p>
+        )}
+        {product(p.id) && (
+          <a className="link" href={variantPath(p)}>
+            Specifications & quote
+          </a>
+        )}
+      </div>
+    </div>
+  )
+}
+function Card({ group, add, wishes, toggle, view }) {
+  const [id, set] = useState('')
+  const p = group.find((t) => t.id === id) || group[0]
+  const favourite = wishes.includes(p.id)
+  return (
+    <article className="product">
+      <div className="product-image">
+        <button className="image-open" aria-label={'View ' + p.name} onClick={() => view(p)}>
+          <img src={p.picture} loading="lazy" alt={p.name} />
+        </button>
+        <button
+          className="icon save"
+          aria-label={'Save ' + p.name}
+          aria-pressed={favourite}
+          onClick={() => toggle(p.id)}
+        >
+          <Heart fill={favourite ? 'currentColor' : 'none'} />
+        </button>
+        {sellable(p) && stock(p) <= p.min && (
+          <span className="tag">{stock(p) ? stock(p) + ' left' : 'Sold out'}</span>
+        )}
+      </div>
+      <div className="product-text">
+        <small>
+          {p.brand} · {p.category}
+        </small>
+        <h3>
+          <button onClick={() => view(p)}>{p.name}</button>
+        </h3>
+        <select aria-label={'Size of ' + p.name} value={p.id} onChange={(e) => set(e.target.value)}>
+          {group.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.size}
+              {x.rating !== unknown ? ' · ' + x.rating : ''}
+            </option>
+          ))}
+        </select>
+        <div className="between buy-row">
+          {sellable(p) ? (
+            <>
+              <b>{money(p.price)}</b>
+              <button
+                className="btn dark"
+                aria-label={'Add ' + p.name + ' to cart'}
+                disabled={!stock(p)}
+                onClick={() => add(p, 1)}
+              >
+                <ShoppingCart /> Add
+              </button>
+            </>
+          ) : (
+            <a className="link" href={variantPath(p)}>
+              Ask about availability
+            </a>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}
+function Browse({ add, wishes, toggle, saved }) {
+  const { db, show, notify } = useApp()
+  const [filters, set] = useState({}),
+    [sort, order] = useState('Featured'),
+    [expanded, expand] = useState(false)
+  const active = db.products.filter((p) => p.active)
+  const update = (k, v) => set({ ...filters, [k]: v })
+  function view(p) {
+    show(
+      'Tyre details',
+      <Details
+        group={active.filter((x) => x.name === p.name && x.brand === p.brand)}
+        selected={p.id}
+        add={add}
+      />,
+      true,
+    )
+  }
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('sku')
+    if (id) {
+      const p = active.find((t) => t.id === id)
+      if (p) view(p)
+      else notify('This tyre is not currently listed in the demo store.', true)
+      history.replaceState(null, '', shopLink)
+    }
+  }, [])
+  const { available, max, ...rest } = filters
+  const rows = filterMatches(rest, active).filter(
+    (p) =>
+      (!available || (sellable(p) && stock(p))) &&
+      (!max || (sellable(p) && p.price <= Number(max))) &&
+      (!saved || wishes.includes(p.id)),
+  )
+  if (sort !== 'Featured') rows.sort((a, b) => (a.price - b.price) * (sort === 'Price high to low' ? -1 : 1))
+  const groups = groupPatterns(rows)
+  const options = (k) => [...new Set(active.map((p) => p[k]))].sort()
+  return (
+    <>
+      <div className="store-hero">
+        <div className="shop-width">
+          <div className="over">Heavy Machinery Tyre Point</div>
+          <h1>
+            {saved ? 'Saved' : 'Tyre'} <em>{saved ? 'tyres.' : 'store.'}</em>
+          </h1>
+          <p>Find your size and choose pickup or delivery.</p>
+        </div>
+      </div>
+      <div className="shop-width">
+        <div className="demo-strip">
+          Demo store · Sample prices and stock in LKR. No real orders or payments.
+        </div>
+        <div className="store-body">
+          <aside className={expanded ? 'filters opened' : 'filters'}>
+            <div className="between">
+              <h2>Filters</h2>
+              <button className="link" onClick={() => set({})}>
+                Clear all
+              </button>
+            </div>
+            {[
+              ['category', 'Vehicle type'],
+              ['brand', 'Brand'],
+              ['size', 'Tyre size'],
+              ['construction', 'Construction'],
+            ].map(([k, title]) => (
+              <Field
+                key={k}
+                title={title}
+                value={filters[k] || ''}
+                options={[
+                  [
+                    '',
+                    'All ' +
+                      { category: 'vehicles', brand: 'brands', size: 'sizes', construction: 'types' }[k],
+                  ],
+                  ...(k === 'size' ? sizes(active) : options(k)),
+                ]}
+                onChange={(e) => update(k, e.target.value)}
+              />
+            ))}
+            <Field
+              title="Maximum price (LKR)"
+              placeholder="Any price"
+              type="number"
+              min="0"
+              value={max || ''}
+              onChange={(e) => update('max', e.target.value)}
+            />
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={!!available}
+                onChange={(e) => update('available', e.target.checked)}
+              />{' '}
+              In stock only
+            </label>
+            <button className="btn gold filter-button" onClick={() => expand(false)}>
+              Show {groups.length} models
+            </button>
+            <div className="service">
+              <b>Can't find your size?</b>
+              <a className="link" href="/#finder">
+                Try the tyre finder
+              </a>
+            </div>
+          </aside>
+          <main>
+            <div className="row store-tools wrap">
+              <SearchBox
+                value={filters.q || ''}
+                onChange={(v) => update('q', v)}
+                placeholder="Search by model, brand or size"
+              />
+              <button
+                className="btn filter-button"
+                aria-expanded={expanded}
+                onClick={() => expand(!expanded)}
+              >
+                <SlidersHorizontal /> Filters
+              </button>
+              <select aria-label="Sort tyres" value={sort} onChange={(e) => order(e.target.value)}>
+                {['Featured', 'Price low to high', 'Price high to low'].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <div className="between count">
+              <strong>
+                {groups.length} {groups.length === 1 ? 'model' : 'models'}
+              </strong>
+              <small>{rows.filter((p) => sellable(p) && stock(p)).length} sizes available</small>
+            </div>
+            <div className="cards">
+              {groups.map((group) => (
+                <Card key={group[0].brand + group[0].name} {...{ group, wishes, toggle, view, add }} />
+              ))}
+            </div>
+            {!groups.length && (
+              <Empty>
+                {saved && !wishes.length
+                  ? 'Tap the heart on a tyre to save it.'
+                  : 'No tyres match these filters.'}
+                <button
+                  className="btn"
+                  onClick={() => {
+                    set({})
+                    location.hash = 'shop'
+                  }}
+                >
+                  Browse all tyres
+                </button>
+              </Empty>
+            )}
+          </main>
+        </div>
+      </div>
+    </>
+  )
+}
+function Cart({ cart, setCart, checkout }) {
+  const { db, user, run } = useApp()
+  const [delivery, change] = useState('Pickup')
+  const customer = db.customers.find((c) => c.id === user?.id)
+  const lines = cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
+  const invalid = cart.some((l) => {
+    const p = item(db, l.id)
+    return !sellable(p) || stock(p) < l.qty
+  })
+  const [card, choose] = useState(false)
+  const fee = delivery === 'Pickup' ? 0 : db.settings.fee
+  function submit(e) {
+    e.preventDefault()
+    if (!checkout) {
+      location.assign(!user ? '/login/?next=checkout' : '/store/#checkout')
+      return
+    }
+    const data = Object.fromEntries(new FormData(e.currentTarget))
+    run(
+      {
+        type: 'checkout',
+        lines,
+        delivery,
+        ...data,
+        method: card ? 'Card demo' : 'Pay on ' + delivery.toLowerCase(),
+      },
+      null,
+      (id) => {
+        setCart([])
+        location.assign('/account/#order-' + id)
+      },
+    )
+  }
+  if (!lines.length)
+    return (
+      <Empty>
+        <h1>Your cart is empty</h1>
+        <a className="btn gold" href={shopLink}>
+          Shop tyres
+        </a>
+      </Empty>
+    )
+  if (checkout && (!user || staff(user)))
+    return (
+      <Empty>
+        Use a customer account for checkout.
+        <button
+          className="btn gold"
+          onClick={() => {
+            sessionStorage.removeItem('hmtp:session')
+            location.assign('/login/?next=checkout')
+          }}
+        >
+          Customer sign-in
+        </button>
+      </Empty>
+    )
+  return (
+    <main className="shop-width section">
+      <div className="between wrap">
+        <h1>{checkout ? 'Checkout' : 'Your cart'}</h1>
+        <a className="link" href={checkout ? '#cart' : shopLink}>
+          {checkout ? 'Edit cart' : 'Continue shopping'}
+        </a>
+      </div>
+      <form className="checkout" onSubmit={submit}>
+        <div className="stack">
+          {checkout && (
+            <div className="stack panel">
+              <h2>Contact & delivery</h2>
+              <p className="hint">Demo checkout. Please use sample details only.</p>
+              <div className="two">
+                <Field title="Full name" name="name" defaultValue={customer?.name || user.name} required />
+                <Field
+                  title="Phone number"
+                  name="phone"
+                  type="tel"
+                  defaultValue={customer?.phone}
+                  placeholder="077 000 0000"
+                  required
+                />
+              </div>
+              <Field title="Email" name="email" type="email" defaultValue={customer?.email} />
+              <div className="two">
+                {['Pickup', 'Delivery'].map((v) => (
+                  <button
+                    type="button"
+                    key={v}
+                    className={'btn ' + (delivery === v ? 'dark' : '')}
+                    onClick={() => change(v)}
+                  >
+                    {v === 'Pickup' ? <Shop /> : <Truck />}
+                    {v}
+                  </button>
+                ))}
+              </div>
+              {delivery === 'Delivery' ? (
+                <Field title="Delivery address" name="address" required defaultValue={customer?.address} />
+              ) : (
+                <small>Collect at {db.settings.address}.</small>
+              )}
+              <Field
+                title="Payment"
+                options={['Pay on ' + delivery.toLowerCase(), 'Card payment simulator']}
+                value={card ? 'Card payment simulator' : 'Pay on ' + delivery.toLowerCase()}
+                onChange={(e) => choose(e.target.selectedIndex === 1)}
+              />
+              {card && <small>The demo will mark the order as paid. No card details are collected.</small>}
+            </div>
+          )}
+          {lines.map((l) => {
+            const p = item(db, l.id)
+            return (
+              <div className="panel cart-item" key={l.id}>
+                <div>
+                  <Photo p={p} />
+                  <small>{money(l.price)} each</small>
+                </div>
+                <div className="row">
+                  {checkout ? (
+                    <b>× {l.qty}</b>
+                  ) : (
+                    <Quantity
+                      value={l.qty}
+                      max={Math.min(stock(p), 999)}
+                      update={(qty) => setCart(cart.map((x) => (x.id === l.id ? { ...x, qty } : x)))}
+                    />
+                  )}
+                  <strong>{money(l.price * l.qty)}</strong>
+                  {!checkout && (
+                    <button
+                      type="button"
+                      aria-label={'Remove ' + p.name}
+                      className="icon error"
+                      onClick={() => setCart(cart.filter((x) => x.id !== l.id))}
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </div>
+                {(!sellable(p) || stock(p) < l.qty) && (
+                  <small className="error">
+                    Only {sellable(p) ? stock(p) : 0} available. Update your cart.
+                  </small>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <aside className="panel stack">
+          <h2>Order summary</h2>
+          <div className="between">
+            Subtotal <b>{money(total(lines))}</b>
+          </div>
+          <div className="between">
+            Delivery <b>{checkout ? money(fee) : 'At checkout'}</b>
+          </div>
+          <div className="rule" />
+          <div className="between">
+            <h3>Total</h3>
+            <h2>{money(total(lines) + fee)}</h2>
+          </div>
+          <button disabled={invalid} className="btn gold">
+            {checkout ? 'Place demo order' : user ? 'Checkout' : 'Sign in to check out'}
+          </button>
+          <small>Demo only. No payment or order will be sent.</small>
+        </aside>
+      </form>
+    </main>
+  )
+}
+
+function Account({ current }) {
+  const { user, db, show } = useApp()
+  const person = db.customers.find((c) => c.id === user.id)
+  const orders = db.docs.filter((d) => d.party === user.id && d.type === 'Sale')
+  const quotes = db.docs.filter((d) => d.party === user.id && d.type === 'Quote')
+  const requests = db.returns.filter((r) => r.party === user.id)
+  return (
+    <main className="shop-width section stack">
+      {current.startsWith('order-') && orders.some((d) => d.id === current.slice(6)) && (
+        <div className="hint row">
+          <CheckCircle2 /> Demo order {current.slice(6)} placed successfully.
+        </div>
+      )}
+      <div className="between wrap">
+        <h1>Hi, {person?.name || user.name}</h1>
+        <button className="btn" onClick={() => show('My profile', <ContactForm row={person || user} />)}>
+          Edit profile
+        </button>
+      </div>
+      <p>
+        Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
+      </p>
+      <h2>My orders</h2>
+      {!orders.length && (
+        <Empty>
+          No orders yet.
+          <a className="btn gold" href="/store/">
+            Browse tyres
+          </a>
+        </Empty>
+      )}
+      {orders.map((d) => (
+        <div className="panel between wrap" key={d.id}>
+          <div>
+            <h3>{d.id}</h3>
+            <small>
+              {d.date} · {d.delivery}
+            </small>
+          </div>
+          <div className="order-label">
+            {d.lines[0].label}
+            {d.lines.length > 1 ? ' + ' + (d.lines.length - 1) + ' more' : ''}
+          </div>
+          <Badge>{d.status}</Badge>
+          <b>{money(d.total)}</b>
+          <button className="btn" onClick={() => showDoc(show, d.id)}>
+            View order
+          </button>
+        </div>
+      ))}
+      {quotes.length > 0 && (
+        <>
+          <h2>My quotations</h2>
+          {quotes.map((d) => (
+            <div className="panel between wrap" key={d.id}>
+              <strong>
+                {d.id} · {d.date}
+              </strong>
+              <span>{d.lines[0].label}</span>
+              <b>{money(d.total)}</b>
+              <button className="btn" onClick={() => showDoc(show, d.id)}>
+                View quotation
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+      {requests.length > 0 && (
+        <>
+          <h2>Returns & exchanges</h2>
+          {requests.map((r) => (
+            <div className="between wrap panel" key={r.id}>
+              <strong>
+                {r.id} · {r.doc}
+              </strong>
+              <div>
+                {r.qty} × {r.label}
+                <small>
+                  {r.exchange ? 'Exchange for ' + label(item(db, r.exchange)) : 'Refund'} · {r.reason}
+                </small>
+              </div>
+              <Badge>{r.status}</Badge>
+            </div>
+          ))}
+        </>
+      )}
+    </main>
+  )
+}
+export default function Store({ account }) {
+  const { db, user, notify, close } = useApp()
+  const current = useHash('shop')
+  const [cart, setCart] = useLocal(qtyKey, [])
+  const [wishes, save] = useLocal('hmtp:wishes:' + (user?.id || 'guest'), [])
+  function add(p, n) {
+    const prev = cart.find((x) => x.id === p.id)
+    const qty = (prev?.qty || 0) + n
+    if (!sellable(p) || qty > Math.min(stock(p), 999)) {
+      notify('Only ' + stock(p) + ' available. Check your cart.', true)
+      return
+    }
+    setCart([...cart.filter((x) => x.id !== p.id), { id: p.id, qty }])
+    close()
+    notify(n + ' × ' + p.name + ' added to cart')
+  }
+  const count = sum(cart, (l) => l.qty)
+  const toggle = (id) => save(wishes.includes(id) ? wishes.filter((x) => x !== id) : [...wishes, id])
+  return (
+    <div className="shop">
+      <header>
+        <div className="shop-width between">
+          <div className="row">
+            <Logo />
+            <nav className="row">
+              <a className={account ? '' : 'current'} href="/store/">
+                Store
+              </a>
+              <a href="/tyres/">Catalogue</a>
+              <a href="/">HMTP home</a>
+            </nav>
+          </div>
+          <div className="row actions">
+            <a className="icon" href="/store/#saved" aria-label={'Saved tyres, ' + wishes.length}>
+              <Heart fill={wishes.length ? 'currentColor' : 'none'} />
+            </a>
+            <a
+              className="login-link"
+              href={user ? (staff(user) ? '/erp/' : '/account/') : '/login/'}
+              aria-label={user ? 'My account' : 'Sign in'}
+            >
+              <UserRound />
+              <span>{user ? (staff(user) ? 'ERP' : 'My orders') : 'Sign in'}</span>
+            </a>
+            {user && (
+              <button className="icon" aria-label="Sign out" title="Sign out" onClick={signOut}>
+                <LogOut />
+              </button>
+            )}
+            <a className="btn gold" href="/store/#cart" aria-label={'Cart, ' + count + ' items'}>
+              <ShoppingCart />
+              <span>Cart</span>
+              {count}
+            </a>
+          </div>
+        </div>
+      </header>
+      <div className="rise" key={current}>
+        {account ? (
+          staff(user) ? (
+            <Empty>
+              <a href="/erp/">Open ERP</a>
+            </Empty>
+          ) : (
+            <Account current={current} />
+          )
+        ) : ['cart', 'checkout'].includes(current) ? (
+          <Cart {...{ cart, setCart }} checkout={current === 'checkout'} />
+        ) : (
+          <Browse {...{ add, wishes, toggle }} saved={current === 'saved'} />
+        )}
+      </div>
+      <footer className="shop-width between wrap">
+        <a className="link" href="/">
+          HMTP home
+        </a>
+        <a className="link" href="/store/">
+          Online store
+        </a>
+        <a className="link" href="/tyres/">
+          Tyre catalogue
+        </a>
+        <a className="link" href="/login/">
+          Account
+        </a>
+        <small>Frontend preview · Colombo, Sri Lanka</small>
+      </footer>
+    </div>
+  )
+}

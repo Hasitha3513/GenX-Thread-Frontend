@@ -1,0 +1,544 @@
+import { inventory, unknown, machines } from '../catalogue.js'
+
+// Business dates use Sri Lanka time regardless of the device time zone.
+export const dateKey = (offset = 0) =>
+  new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
+export const sum = (items, get) => items.reduce((a, b) => a + get(b), 0)
+export const total = (lines) => sum(lines, (l) => l.qty * l.price)
+export const money = (n) => 'Rs. ' + Number(n).toLocaleString('en-US')
+export const label = (p) =>
+  [p.brand, p.name, '·', p.size, p.rating === unknown ? '' : p.rating].join(' ').trim()
+export const item = (db, id) => db.products.find((p) => p.id === id)
+export const stock = (p) => p.shop + p.depot
+export const sellable = (p) => !!p && p.active && !p.verify && p.price > 0
+export const alerts = (db) =>
+  db.products.filter((p) => sellable(p) && stock(p) <= p.min).sort((a, b) => stock(a) - stock(b))
+export const methods = ['Cash', 'Bank transfer', 'Card demo']
+export const openBalance = (d) => (d.status === 'Cancelled' || d.type === 'Quote' ? 0 : d.total - d.paid)
+export const stages = ['Placed', 'Confirmed', 'Ready', 'Completed']
+export const unitsLeft = (db, d, l) =>
+  l.qty -
+  sum(
+    db.returns.filter((r) => r.doc === d.id && r.sku === l.id && r.status !== 'Rejected'),
+    (r) => r.qty,
+  )
+export const profile = {
+  admin: { name: 'Store manager', role: 'Manager', password: 'Demo123' },
+  sales: { name: 'Sales desk', role: 'Sales', password: 'Demo123' },
+  stock: { name: 'Stock desk', role: 'Inventory', password: 'Demo123' },
+  customer: { name: 'Nimal Perera', role: 'Customer', password: 'Demo123' },
+}
+export const matchesDemo = (id, pwd) => Object.hasOwn(profile, id) && profile[id].password === pwd
+export const staff = (u) => u && u.role !== 'Customer'
+const allowed = {
+  Manager: 'all',
+  Sales: ['Sale', 'Quote', 'fulfil', 'convert', 'void', 'paySale', 'return', 'resolve', 'customer'],
+  Inventory: ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO'],
+  Customer: ['checkout', 'cancelOrder', 'request', 'customer'],
+}
+export const permit = (user, action) =>
+  !!user && (allowed[user.role] === 'all' || allowed[user.role]?.includes(action))
+const check = (ok, error) => {
+  if (!ok) throw Error(error)
+}
+const number = (v, min = 1, max = 1000000000) => {
+  const n = Number(v)
+  check(
+    v !== '' && Number.isSafeInteger(n) && n >= min && n <= max,
+    'Enter a whole number between ' + min + ' and ' + max + '.',
+  )
+  return n
+}
+const required = (s) => {
+  check(typeof s === 'string' && s.trim(), 'Complete the required fields.')
+  return s.trim()
+}
+const locate = (arr, id) => {
+  const match = arr.find((x) => x.id === id)
+  check(match, 'Record not found.')
+  return match
+}
+const prefix = { Purchase: 'PO', Quote: 'QT', Sale: 'INV' }
+// Mutate only a new seed or a transaction-local copy. Failed operations never publish partial changes.
+function post(db, u, a, day) {
+  const type = a.type
+  check(permit(u, type), 'Sign in with a permitted demo account.')
+  const next = (code) => code + '-' + ++db.sequence
+  const user = u.id
+  const cash = (amount, category, ref, method = 'Cash', note = '') => {
+    if (amount) db.cash.unshift({ id: next('TX'), date: day, amount, category, ref, method, note, user })
+  }
+  function move(p, qty, reason, ref, place = 'shop') {
+    check(['shop', 'depot'].includes(place), 'Choose a location.')
+    check(p[place] + qty >= 0, 'Insufficient stock for ' + label(p) + '.')
+    p[place] += qty
+    db.moves.unshift({
+      id: next('MV'),
+      date: day,
+      sku: p.id,
+      label: label(p),
+      qty,
+      place,
+      reason,
+      ref,
+      balance: stock(p),
+      user,
+    })
+  }
+  function take(p, qty, reason, ref) {
+    check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
+    const counter = Math.min(p.shop, qty)
+    if (counter) move(p, -counter, reason, ref)
+    if (counter < qty) move(p, counter - qty, reason, ref, 'depot')
+    return { shop: counter, depot: qty - counter }
+  }
+  function make(kind, src) {
+    const online = type === 'checkout',
+      buy = kind === 'Purchase'
+    const seen = new Set()
+    check(src.lines?.length, 'Add at least one tyre.')
+    const lines = src.lines.map((l) => {
+      const p = locate(db.products, l.id)
+      check(!seen.has(l.id), 'Combine duplicate tyre lines.')
+      seen.add(l.id)
+      check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
+      if (online) check(l.price === p.price, 'A price changed. Review your basket.')
+      return {
+        id: l.id,
+        qty: number(l.qty, 1, 999),
+        label: label(p),
+        cost: p.cost,
+        price: online ? p.price : number(l.price ?? (buy ? p.cost : p.price)),
+        received: 0,
+      }
+    })
+    const id = next(prefix[kind]),
+      date = day
+    const delivery = online && src.delivery === 'Delivery'
+    const fee = delivery ? db.settings.fee : 0
+    const amount = number(total(lines) + fee, 1, 1000000000000)
+    const party = buy
+      ? locate(db.suppliers, src.party)
+      : online
+        ? { id: user, name: required(src.name) }
+        : locate(db.customers, src.party)
+    if (online) {
+      check(u.role === 'Customer', 'Sign in as a customer to check out.')
+      check(
+        /^\+?[\d ()-]{7,19}$/.test(required(src.phone)) && src.phone.replace(/\D/g, '').length >= 7,
+        'Enter a valid phone number.',
+      )
+      if (delivery) required(src.address)
+      upsert(db.customers, {
+        id: user,
+        name: party.name,
+        phone: src.phone,
+        address: src.address || db.customers.find((c) => c.id === user)?.address || '',
+        email: src.email || '',
+      })
+    }
+    const method = src.method || 'On account'
+    if (online) {
+      check(['Delivery', 'Pickup'].includes(src.delivery), 'Choose delivery or pickup.')
+      check(
+        ['Card demo', 'Pay on ' + src.delivery.toLowerCase()].includes(method),
+        'Choose a checkout method.',
+      )
+    }
+    const paid = kind === 'Sale' && methods.includes(method) ? amount : 0
+    const status = online ? 'Placed' : kind === 'Sale' ? 'Completed' : buy ? 'Draft' : 'Open'
+    const doc = {
+      id,
+      type: kind,
+      status,
+      lines,
+      party: party.id,
+      name: party.name,
+      date,
+      fee,
+      total: amount,
+      paid,
+      method,
+      user,
+      online,
+      phone: online ? src.phone : party.phone,
+      address: delivery ? src.address : '',
+      delivery: online ? src.delivery : 'Counter',
+      note: src.note || '',
+      expiry: src.expiry || '',
+      source: src.source || '',
+    }
+    if (kind === 'Quote') check(doc.expiry >= day, 'Set a valid quotation expiry date.')
+    if (kind === 'Sale') {
+      for (const l of lines)
+        l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id)
+      cash(paid, 'Sales', id, method)
+    }
+    db.docs.unshift(doc)
+    return doc
+  }
+  function upsert(arr, row) {
+    const index = arr.findIndex((x) => x.id === row.id)
+    if (index >= 0) arr[index] = { ...arr[index], ...row }
+    else arr.unshift(row)
+    return row.id
+  }
+  let ref = '',
+    event = type
+  if (['checkout', 'Sale', 'Quote', 'Purchase'].includes(type)) {
+    const doc = make(type === 'checkout' ? 'Sale' : type, a)
+    ref = doc.id
+    event = type === 'checkout' ? 'Online order placed' : type + ' created'
+  } else if (['stock', 'move', 'product'].includes(type)) {
+    const p = a.id ? locate(db.products, a.id) : null
+    if (type === 'product') {
+      const data = {
+        price: number(a.price),
+        cost: number(a.cost),
+        min: number(a.min, 0, 9999),
+        active: a.active === true,
+      }
+      if (!p) {
+        ref = next('SKU')
+        const x = {
+          id: ref,
+          shop: 0,
+          depot: 0,
+          brand: required(a.brand),
+          name: required(a.name),
+          category: required(a.category),
+          size: required(a.size),
+          rating: a.rating || unknown,
+          construction: a.construction || 'Radial',
+          picture: a.picture || '/spin/0.webp',
+          ...data,
+        }
+        check(
+          !db.products.some((old) => label(old).toLowerCase() === label(x).toLowerCase()),
+          'This tyre is already listed.',
+        )
+        db.products.unshift(x)
+        const qty = number(a.qty ?? 0, 0, 9999)
+        if (qty) move(x, qty, 'Opening stock', ref)
+        event = 'Tyre added'
+      } else {
+        Object.assign(p, data)
+        ref = p.id
+        event = 'Tyre updated'
+      }
+    } else {
+      const qty = number(a.qty, 1, 9999),
+        why = required(a.note)
+      const direction = type === 'move' || a.direction === 'Remove' ? -1 : 1
+      move(p, direction * qty, why, type === 'move' ? 'Transfer' : 'Adjustment', a.place)
+      if (type === 'move') move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot')
+      ref = p.id
+      event = type === 'move' ? 'Transferred stock' : 'Adjusted stock'
+    }
+  } else if (['supplier', 'customer'].includes(type)) {
+    const rows = type === 'customer' ? db.customers : db.suppliers
+    if (a.id && staff(u)) locate(rows, a.id)
+    const id = staff(u) ? a.id || next(type === 'supplier' ? 'SUP' : 'CUS') : user
+    ref = upsert(rows, {
+      id,
+      name: required(a.name),
+      phone: required(a.phone),
+      email: a.email || '',
+      address: a.address || '',
+    })
+    event = type === 'supplier' ? 'Supplier saved' : 'Customer saved'
+  } else if (type === 'entry') {
+    ref = required(a.note)
+    const sign = a.direction === 'Income' ? 1 : -1
+    cash(
+      sign * number(a.amount),
+      sign === 1 ? 'Other income' : 'Expense',
+      ref,
+      a.method,
+      required(a.category),
+    )
+    event = sign === 1 ? 'Income recorded' : 'Expense recorded'
+  } else if (type === 'settings') {
+    db.settings = {
+      name: required(a.name),
+      phone: required(a.phone),
+      address: required(a.address),
+      fee: number(a.fee, 0),
+      valid: number(a.valid, 1, 365),
+    }
+    event = 'Settings updated'
+  } else if (type === 'resolve') {
+    const r = locate(db.returns, a.id)
+    check(r.status === 'Pending', 'Request already processed.')
+    ref = r.id
+    r.status = a.approve ? 'Approved' : 'Rejected'
+    if (a.approve) {
+      const old = item(db, r.sku),
+        swap = r.exchange && item(db, r.exchange)
+      if (swap) {
+        check(sellable(swap), 'Replacement no longer available.')
+        take(swap, r.qty, 'Exchange issued', r.id)
+      }
+      if (a.restock) move(old, r.qty, 'Return restocked', r.id)
+      r.restock = !!a.restock
+      r.delta = ((swap ? swap.price : 0) - r.price) * r.qty
+      cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
+      r.resolved = day
+    }
+    event = 'Return ' + r.status.toLowerCase()
+  } else {
+    const d = locate(db.docs, a.id)
+    ref = d.id
+    const sale = d.type === 'Sale',
+      purchase = d.type === 'Purchase'
+    if (!staff(u)) check(sale && d.party === user, 'This order belongs to another customer.')
+    if (type === 'convert') {
+      check(
+        d.type === 'Quote' && d.status === 'Open' && d.expiry >= day,
+        'Only valid open quotations can be converted.',
+      )
+      const inv = make('Sale', { ...d, source: d.id, method: a.method })
+      d.status = 'Converted'
+      d.invoice = inv.id
+      ref = inv.id
+      event = 'Quotation invoiced'
+    } else if (type === 'fulfil') {
+      check(sale && stages.includes(d.status) && d.status !== 'Completed', 'Order cannot advance.')
+      d.status = stages[stages.indexOf(d.status) + 1]
+      event = 'Order ' + d.status.toLowerCase()
+    } else if (['cancelOrder', 'void', 'cancelPO'].includes(type)) {
+      if (sale) {
+        check(
+          type !== 'cancelPO' &&
+            (d.status === 'Placed' || (staff(u) && ['Confirmed', 'Ready'].includes(d.status))),
+          'Only outstanding orders can be cancelled.',
+        )
+        for (const l of d.lines) {
+          for (const [place, qty] of Object.entries(l.issued || { shop: l.qty })) {
+            if (qty) move(item(db, l.id), qty, 'Order cancelled', d.id, place)
+          }
+        }
+        cash(-d.paid, 'Cancellation', d.id, d.method)
+        d.paid = 0
+      } else
+        check(
+          (purchase && type === 'cancelPO' && ['Draft', 'Ordered'].includes(d.status)) ||
+            (d.type === 'Quote' && type === 'void' && d.status === 'Open'),
+          'Cannot cancel this document.',
+        )
+      d.status = 'Cancelled'
+      event = d.type + ' cancelled'
+    } else if (type === 'order') {
+      check(purchase && d.status === 'Draft', 'Purchase already submitted.')
+      d.status = 'Ordered'
+      event = 'Purchase ordered'
+    } else if (type === 'receive') {
+      check(purchase && ['Ordered', 'Partial'].includes(d.status), 'Select an outstanding purchase order.')
+      let count = 0
+      for (const l of d.lines) {
+        const qty = number(a.receipt[l.id] ?? 0, 0, l.qty - l.received)
+        if (!qty) continue
+        l.received += qty
+        count += qty
+        const p = item(db, l.id)
+        p.cost = l.price
+        move(p, qty, 'Goods received', ref, a.place || 'depot')
+      }
+      check(count, 'Enter at least one received unit.')
+      d.status = d.lines.every((l) => l.qty === l.received) ? 'Received' : 'Partial'
+      event = 'Goods received'
+    } else if (['paySale', 'payPO'].includes(type)) {
+      check(
+        (sale && type === 'paySale') || (purchase && d.status === 'Received' && type === 'payPO'),
+        'Payment unavailable.',
+      )
+      check(methods.includes(a.method), 'Select a valid payment method.')
+      const amt = number(a.amount, 1, openBalance(d))
+      d.paid += amt
+      d.method = a.method
+      cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
+      event = 'Payment recorded'
+    } else if (type === 'request' || type === 'return') {
+      check(
+        sale && d.status === 'Completed' && d.paid === d.total,
+        'Complete the sale and its payment before returning items.',
+      )
+      const l = locate(d.lines, a.sku)
+      const qty = number(a.qty, 1, unitsLeft(db, d, l))
+      if (a.exchange)
+        check(a.sku !== a.exchange && sellable(item(db, a.exchange)), 'Choose a different replacement tyre.')
+      ref = next('RET')
+      db.returns.unshift({
+        id: ref,
+        doc: d.id,
+        party: d.party,
+        name: d.name,
+        date: day,
+        sku: l.id,
+        label: l.label,
+        qty,
+        price: l.price,
+        exchange: a.exchange || '',
+        reason: required(a.reason),
+        status: 'Pending',
+      })
+      event = 'Return requested'
+    } else throw Error('Unknown action.')
+  }
+  db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
+  return ref
+}
+export function transact(db, user, action, day = dateKey()) {
+  const next = structuredClone(db)
+  const ref = post(next, user, action, day)
+  next.revision++
+  return { db: next, ref }
+}
+
+export function seed() {
+  const companies = [
+    'Nimal Perera',
+    'Kandy Earthworks',
+    'Southern Haulage',
+    'Rajarata Farms',
+    'Kelani Freight',
+    'City Plant Hire',
+  ]
+  const contacts = (names, prefix) =>
+    names.map((name, i) => ({
+      id: !prefix && !i ? 'customer' : (prefix || 'CUS') + '-' + (101 + i),
+      name,
+      phone: '077 000 00' + (10 + i),
+      email: 'desk' + i + '@example.com',
+      address: ['Colombo', 'Kandy', 'Galle', 'Anuradhapura', 'Kelaniya', 'Negombo'][i],
+    }))
+  const db = {
+    revision: 0,
+    sequence: 1000,
+    docs: [],
+    returns: [],
+    cash: [],
+    history: [],
+    moves: [],
+    customers: contacts(companies, ''),
+    suppliers: contacts(
+      ['Lanka Rubber Supply', 'Eastern Tyre Imports', 'Island Agri Parts', 'Summit Industrial'],
+      'SUP',
+    ),
+    settings: {
+      name: 'Heavy Machinery Tyre Point',
+      address: '445, Furgason Road, Mattakkuliya, Colombo 15',
+      phone: '+94 112 525 283',
+      fee: 2500,
+      valid: 14,
+    },
+    products: inventory.map((p, i) => {
+      const price =
+        ([138000, 112000, 165000, 84500, 12500, 98000, 144000, 178000, 47000, 69000, 225000, 31000][
+          machines.indexOf(p.category)
+        ] || 65000) +
+        ((i * 13) % 19) * 750
+      const verify = p.construction === unknown,
+        limited = i > 25 && i % 7 === 0
+      return {
+        ...p,
+        price: verify ? 0 : price,
+        cost: verify ? 0 : Math.round((price * 0.71) / 100) * 100,
+        active: true,
+        verify,
+        min: 4,
+        shop: verify ? 0 : limited ? i % 5 : 5 + (i % 8),
+        depot: verify || limited ? 0 : 7 + (i % 11),
+      }
+    }),
+  }
+  const admin = { ...profile.admin, id: 'admin' }
+  const head = (a, offset = 0) => post(db, admin, a, dateKey(offset))
+  const lines = (i, qty) => [{ id: db.products[i].id, qty }]
+  for (let i = 0; i < 30; i++) {
+    const t = i - 29
+    const party = db.customers[i % 6].id
+    if (i % 5 !== 3)
+      head(
+        {
+          type: 'Sale',
+          party,
+          lines: lines(((i * 5 + 4) % 25) + Math.floor(i / 5), 1 + (i % 3)),
+          method: i === 26 ? 'On account' : methods[i % 2],
+        },
+        t,
+      )
+    if (i % 2 === 0 || !t)
+      head(
+        {
+          type: 'entry',
+          direction: 'Expense',
+          category: i % 4 ? 'Transport' : 'Operations',
+          note: i % 4 ? 'Delivery fuel' : 'Workshop supplies',
+          method: 'Cash',
+          amount: 7800 + ((i * 3100) % 42000),
+        },
+        t,
+      )
+  }
+  let po = head({ type: 'Purchase', party: db.suppliers[0].id, lines: lines(5, 6) }, -6)
+  head({ type: 'order', id: po }, -5)
+  head({ type: 'receive', id: po, receipt: { [db.products[5].id]: 6 } }, -4)
+  head({ type: 'payPO', id: po, amount: 115000, method: 'Bank transfer' }, -4)
+  const old = db.docs.find((d) => d.type === 'Sale' && d.party === 'customer')
+  head({ type: 'return', id: old.id, sku: old.lines[0].id, qty: 1, reason: 'Incorrect size ordered' }, -2)
+  head({ type: 'Quote', party: db.customers[1].id, lines: lines(8, 4), expiry: dateKey(12) }, -2)
+  po = head({ type: 'Purchase', party: db.suppliers[2].id, lines: lines(28, 8) }, -1)
+  head({ type: 'order', id: po }, -1)
+  head({ type: 'Quote', party: db.customers[3].id, lines: lines(17, 2), expiry: dateKey(14) })
+  const p = db.products[3]
+  post(
+    db,
+    { id: 'customer', role: 'Customer' },
+    {
+      type: 'checkout',
+      ...db.customers[0],
+      lines: [{ id: p.id, price: p.price, qty: 2 }],
+      delivery: 'Pickup',
+      method: 'Pay on pickup',
+    },
+    dateKey(),
+  )
+  return db
+}
+export function summary(db, from = '', to = '9999') {
+  const within = (r) => r.date >= from && r.date <= to
+  const cash = db.cash.filter(within)
+  const sales = db.docs.filter((d) => d.type === 'Sale' && d.status !== 'Cancelled' && within(d))
+  const receipts = sum(
+    cash.filter((c) => c.amount > 0),
+    (c) => c.amount,
+  )
+  const spending = -sum(
+    cash.filter((c) => c.amount < 0),
+    (c) => c.amount,
+  )
+  return {
+    cash,
+    sales,
+    receipts,
+    spending,
+    net: receipts - spending,
+    booked: sum(sales, (d) => d.total),
+    due: sum(sales, openBalance),
+    units: sum(db.products, stock),
+    value: sum(db.products, (p) => stock(p) * p.cost),
+  }
+}
+
+export function stockState(p) {
+  return p.verify
+    ? 'Enquiry only'
+    : !p.active
+      ? 'Inactive'
+      : !stock(p)
+        ? 'Out of stock'
+        : stock(p) <= p.min
+          ? 'Low stock'
+          : 'In stock'
+}

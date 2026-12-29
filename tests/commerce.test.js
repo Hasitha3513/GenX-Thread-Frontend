@@ -1,0 +1,306 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { inventory } from '../src/catalogue.js'
+import {
+  dateKey,
+  matchesDemo,
+  profile,
+  seed,
+  transact,
+  item,
+  alerts,
+  stock,
+  sellable,
+  openBalance,
+  unitsLeft,
+  summary,
+  sum,
+} from '../src/commerce/domain.js'
+
+const role = (id) => ({ id, role: profile[id].role })
+function setup() {
+  let db = seed()
+  const perform = (type, fields = {}, id = 'admin') => {
+    const next = transact(db, role(id), { ...fields, type })
+    db = next.db
+    return next.ref
+  }
+  const sku = db.products[0].id
+  const line = (qty = 1, id = sku) => ({ id, qty, price: item(db, id).price })
+  const checkout = (overrides = {}) =>
+    perform(
+      'checkout',
+      {
+        lines: [line(2)],
+        method: 'Card demo',
+        name: 'Test customer',
+        phone: '077 000 0000',
+        delivery: 'Delivery',
+        address: 'Test address',
+        ...overrides,
+      },
+      'customer',
+    )
+  return {
+    perform,
+    checkout,
+    sku,
+    line,
+    db: () => db,
+    tyre: (id = sku) => item(db, id),
+    doc: (id) => db.docs.find((x) => x.id === id),
+    cash: () => summary(db).net,
+  }
+}
+test('catalogue IDs, verification holds and initial ledger agree', () => {
+  const db = seed()
+  assert.deepEqual(
+    db.products.map((p) => p.id),
+    inventory.map((p) => p.id),
+  )
+  assert.equal(db.products.length, 126)
+  assert.equal(db.products.filter((p) => !sellable(p)).length, 2)
+  assert.ok(db.products.every((p) => p.shop >= 0 && p.depot >= 0))
+  assert.equal(
+    summary(db).net,
+    sum(db.cash, (c) => c.amount),
+  )
+})
+test('only known demo credentials match and operator permissions are enforced', () => {
+  const { perform } = setup()
+  for (const id of Object.keys(profile)) assert.equal(matchesDemo(id, 'Demo123'), true)
+  assert.equal(matchesDemo('admin', ''), false)
+  assert.equal(matchesDemo('__proto__', 'x'), false)
+  for (const [user, type] of [
+    ['customer', 'Sale'],
+    ['sales', 'receive'],
+    ['stock', 'entry'],
+    ['customer', 'move'],
+    ['stock', 'settings'],
+    ['customer', 'resolve'],
+  ]) {
+    assert.throws(() => perform(type, {}, user), /permitted/)
+  }
+})
+test('delivery, exact variant, order, stock and simulated cash are linked', () => {
+  const { db, doc, tyre, checkout, cash } = setup()
+  const before = cash(),
+    p = tyre(),
+    id = checkout()
+  assert.equal(doc(id).total, p.price * 2 + db().settings.fee)
+  assert.equal(cash() - before, doc(id).total)
+  assert.equal(stock(tyre()), stock(p) - 2)
+  assert.equal(doc(id).lines[0].id, p.id)
+  assert.equal(doc(id).party, 'customer')
+  assert.equal(doc(id).online, true)
+  assert.equal(doc(id).status, 'Placed')
+})
+test('cancellation restores each warehouse once and reverses paid cash', () => {
+  const { checkout, tyre, doc, cash, perform, line } = setup()
+  const initial = tyre(),
+    before = cash()
+  const id = checkout({ lines: [line(initial.shop + 2)] })
+  assert.equal(tyre().shop, 0)
+  assert.equal(tyre().depot, initial.depot - 2)
+  perform('cancelOrder', { id }, 'customer')
+  assert.equal(doc(id).status, 'Cancelled')
+  assert.equal(cash(), before)
+  assert.deepEqual(tyre(), initial)
+  assert.throws(() => perform('cancelOrder', { id }, 'customer'))
+})
+test('checkout rejects duplicates, invalid quantities, inactive items, unavailable stock and stale prices', () => {
+  const { db, line, checkout, tyre, perform } = setup()
+  const state = db()
+  for (const lines of [
+    [line(), line()],
+    [line(0)],
+    [line(-1)],
+    [line(1.2)],
+    [line(222)],
+    [{ ...line(), price: 1 }],
+    [line(1, db().products.find((p) => p.verify).id)],
+  ]) {
+    assert.throws(() => checkout({ lines }))
+    assert.deepEqual(db(), state)
+  }
+  perform('product', { ...tyre(), active: false })
+  assert.throws(() => checkout())
+})
+test('failed second line leaves the first line and ledger unchanged', () => {
+  const { db, perform, line } = setup()
+  const before = structuredClone(db())
+  assert.throws(
+    () =>
+      perform('Sale', { party: 'customer', method: 'Cash', lines: [line(), line(998, db().products[1].id)] }),
+    /available/,
+  )
+  assert.deepEqual(db(), before)
+})
+test('pickup, staged fulfilment and partial receipts cannot overpay', () => {
+  const { doc, perform, checkout, cash } = setup()
+  const before = cash(),
+    id = checkout({ delivery: 'Pickup', method: 'Pay on pickup' })
+  assert.equal(doc(id).fee, 0)
+  assert.equal(cash(), before)
+  for (const status of ['Confirmed', 'Ready', 'Completed']) {
+    perform('fulfil', { id }, 'sales')
+    assert.equal(doc(id).status, status)
+  }
+  assert.throws(() => perform('fulfil', { id }))
+  assert.throws(() => perform('void', { id }))
+  perform('paySale', { id, amount: 1000, method: 'Cash' }, 'sales')
+  assert.throws(() => perform('paySale', { id, amount: doc(id).total, method: 'Cash' }))
+  perform('paySale', { id, amount: openBalance(doc(id)), method: 'Cash' })
+  assert.equal(cash() - before, doc(id).total)
+  assert.equal(openBalance(doc(id)), 0)
+})
+test('a quotation holds its original prices, consumes stock only on conversion and converts once', () => {
+  const { perform, doc, line, tyre } = setup()
+  const p = tyre()
+  const id = perform('Quote', { party: 'customer', lines: [line(3)], expiry: dateKey(14) }, 'sales')
+  assert.deepEqual(tyre(), p)
+  perform('product', { ...p, price: 999 })
+  const invoice = perform('convert', { id, method: 'On account' }, 'sales')
+  assert.equal(doc(invoice).source, id)
+  assert.equal(doc(invoice).total, p.price * 3)
+  assert.equal(stock(tyre()), stock(p) - 3)
+  assert.equal(doc(id).invoice, invoice)
+  assert.throws(() => perform('convert', { id }))
+  assert.throws(() => perform('Quote', { party: 'customer', lines: [line()], expiry: dateKey(-1) }))
+})
+test('draft PO, partial receipt, balance and supplier cash settlement', () => {
+  const { db, perform, tyre, sku, line, cash, doc } = setup()
+  const before = cash(),
+    old = tyre(),
+    id = perform('Purchase', { party: db().suppliers[0].id, lines: [{ ...line(8), price: 85000 }] }, 'stock')
+  assert.throws(() => perform('receive', { id, receipt: { [sku]: 3 } }))
+  perform('order', { id }, 'stock')
+  perform('receive', { id, receipt: { [sku]: 3 } }, 'stock')
+  assert.equal(doc(id).status, 'Partial')
+  assert.equal(tyre().depot, old.depot + 3)
+  assert.throws(() => perform('receive', { id, receipt: { [sku]: 6 } }))
+  assert.throws(() => perform('cancelPO', { id }))
+  assert.throws(() => perform('payPO', { id, amount: 200, method: 'Cash' }))
+  perform('receive', { id, receipt: { [sku]: 5 } }, 'stock')
+  assert.equal(doc(id).status, 'Received')
+  assert.equal(tyre().cost, 85000)
+  assert.throws(() => perform('receive', { id, receipt: { [sku]: 1 } }))
+  perform('payPO', { id, amount: 85000, method: 'Bank transfer' })
+  assert.equal(cash(), before - 85000)
+  assert.equal(openBalance(doc(id)), 7 * 85000)
+})
+test('physical stock movements preserve totals and trigger alerts', () => {
+  const { db, perform, tyre, sku } = setup()
+  const before = tyre()
+  perform('move', { id: sku, qty: before.shop, place: 'shop', note: 'Move to depot' }, 'stock')
+  assert.equal(stock(tyre()), stock(before))
+  assert.throws(() => perform('move', { id: sku, qty: 1, place: 'shop', note: 'Negative' }))
+  perform(
+    'stock',
+    { id: sku, direction: 'Remove', place: 'depot', qty: stock(tyre()) - before.min, note: 'Correction' },
+    'stock',
+  )
+  assert.ok(alerts(db()).some((p) => p.id === sku))
+})
+test('a pending refund reserves the quantity, rejection releases it and approval cannot repeat', () => {
+  const { db, perform, tyre, sku, line, doc, cash } = setup()
+  const id = perform('Sale', { party: 'customer', lines: [line()], method: 'Cash' })
+  const args = { id, sku, qty: 1, reason: 'Size' }
+  const pending = perform('request', args, 'customer')
+  assert.equal(unitsLeft(db(), doc(id), doc(id).lines[0]), 0)
+  assert.throws(() => perform('request', args, 'customer'))
+  perform('resolve', { id: pending, approve: false })
+  const refund = perform('request', args, 'customer'),
+    before = cash(),
+    units = stock(tyre())
+  perform('resolve', { id: refund, approve: true, restock: true })
+  assert.equal(cash(), before - tyre().price)
+  assert.equal(stock(tyre()), units + 1)
+  assert.throws(() => perform('resolve', { id: refund, approve: true }))
+})
+test('exchange deducts the replacement, excludes damaged stock and collects only the difference', () => {
+  const { db, perform, tyre, sku, line, cash } = setup()
+  const id = perform('Sale', { party: 'customer', lines: [line()], method: 'Cash' })
+  const p = db().products[1],
+    units = stock(tyre()),
+    before = cash()
+  const ret = perform('return', { id, sku, qty: 1, reason: 'Change', exchange: p.id }, 'sales')
+  perform('resolve', { id: ret, approve: true, restock: false }, 'sales')
+  assert.equal(stock(tyre()), units)
+  assert.equal(stock(tyre(p.id)), stock(p) - 1)
+  assert.equal(cash() - before, p.price - tyre().price)
+})
+test('customers cannot readjust another customer’s sale or submit an unpaid return', () => {
+  const { db, perform, line, sku } = setup()
+  const id = perform('Sale', { party: db().customers[1].id, lines: [line()], method: 'Cash' })
+  assert.throws(() => perform('request', { id, sku, qty: 1, reason: 'Size' }, 'customer'), /another customer/)
+  const pending = perform('Sale', { party: 'customer', lines: [line()], method: 'On account' })
+  assert.throws(() => perform('request', { id: pending, sku, qty: 1, reason: 'Size' }, 'customer'), /payment/)
+})
+test('operating income, expenses and ledger periods reconcile', () => {
+  const { db, perform, cash } = setup()
+  const before = cash()
+  for (const [direction, amount] of [
+    ['Income', 2000],
+    ['Expense', 550],
+  ])
+    perform('entry', { direction, amount, note: 'Sample', category: 'Service', method: 'Cash' })
+  assert.equal(cash() - before, 1450)
+  assert.equal(summary(db(), dateKey(1), dateKey(2)).net, 0)
+})
+test('new tyres can be sold and archived without destroying the invoice', () => {
+  const { perform, tyre, doc, line } = setup()
+  const sku = perform('product', {
+    name: 'Demo',
+    brand: 'Test',
+    category: 'Farm Tractors',
+    size: '123',
+    cost: 8800,
+    price: 12000,
+    min: 2,
+    qty: 4,
+    active: true,
+  })
+  const id = perform('Sale', { party: 'customer', lines: [line(1, sku)], method: 'Cash' })
+  assert.equal(tyre(sku).shop, 3)
+  perform('product', { ...tyre(sku), active: false })
+  assert.equal(doc(id).total, 12000)
+  assert.equal(sellable(tyre(sku)), false)
+})
+
+import { reports } from '../src/commerce/erp/reports.js'
+test('the 13 report tables reconcile with cash, sales, stock and open balances', () => {
+  const db = seed()
+  const list = reports(db, dateKey(-29), dateKey())
+  assert.equal(new Set(list.map((x) => x.title)).size, 13)
+  for (const report of list)
+    for (const row of report.data) {
+      assert.equal(row.length, report.cols.length)
+      if (report.totalAt !== null) assert.equal(Number.isFinite(row[report.totalAt]), true)
+    }
+  const aggregate = (name) => {
+    const report = list.find((r) => r.title === name)
+    return sum(report.data, (r) => r[report.totalAt])
+  }
+  const data = summary(db)
+  assert.equal(aggregate('Cash flow'), data.net)
+  assert.equal(aggregate('Stock valuation'), data.value)
+  assert.equal(aggregate('Accounts receivable'), data.due)
+  assert.equal(aggregate('Sales register'), data.booked)
+  assert.equal(aggregate('Customer purchases'), data.booked)
+  const future = reports(db, dateKey(1), dateKey(2))
+  assert.ok(future.filter((r) => !r.snapshot).every((r) => r.data.length === 0))
+})
+test('customer and supplier details, selling prices and checkout settings survive a JSON round trip', () => {
+  const { perform, db, tyre, checkout, doc } = setup()
+  const cfg = db().settings
+  perform('settings', { ...cfg, fee: 1900 })
+  perform('supplier', { name: 'Test supplier', phone: '00000' }, 'stock')
+  perform('customer', { name: 'Test customer', phone: '077 000 0000' }, 'customer')
+  perform('product', { ...tyre(), price: 12500 })
+  const id = checkout()
+  assert.equal(doc(id).total, 26900)
+  assert.equal(db().suppliers[0].name, 'Test supplier')
+  assert.equal(db().customers.find((c) => c.id === 'customer').name, 'Test customer')
+  assert.deepEqual(JSON.parse(JSON.stringify(db())).docs, db().docs)
+})
