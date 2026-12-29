@@ -87,3 +87,44 @@ test('custom tax scope, quote conversion, PO input and invalid checkout totals',
   assert.equal(taxRegister(db()).find((x) => x.ref === id).kind, 'Input')
   assert.equal(bill([line], db().taxes, false, 1000).grand, 10800)
 })
+import { ledger, trial } from '../src/commerce/books.js'
+test('paired ledger, maker-checker, journal P&L impact and closed period', () => {
+  const { post, db } = setup()
+  const j = {
+    date: dateKey(-1),
+    debit: 'Operating expenses',
+    credit: 'Accrued expenses',
+    note: 'Accrual',
+    amount: 3000,
+  }
+  const id = post('journal', j, 'accounts'),
+    base = profit(db(), j.date, j.date).net
+  assert.throws(() => post('reviewJournal', { id, approve: true }, 'accounts'), /different/)
+  post('period', { through: j.date })
+  assert.throws(() => post('reviewJournal', { id, approve: true }), /closed/)
+  assert.throws(() => post('journal', j, 'accounts'), /open posting/)
+  post('period', { through: '' })
+  post('reviewJournal', { id, approve: true })
+  assert.throws(() => post('reviewJournal', { id, approve: true }))
+  assert.equal(profit(db(), j.date, j.date).net, base - j.amount)
+  const t = trial(ledger(db()))
+  assert.equal(
+    t.reduce((s, b) => s + b.debit - b.credit, 0),
+    0,
+  )
+  assert.equal(t.find((b) => b.name === 'Accrued expenses').credit, 3000)
+})
+test('cash ledger reconciles advances, cancellations and approved returns', () => {
+  const { post, db, checkout, p } = setup()
+  const id = checkout({ method: 'Card demo' })
+  post('cancelOrder', { id }, 'customer')
+  activate(post, 'VAT', 18)
+  const sale = post('Sale', { party: 'customer', method: 'Cash', lines: [{ id: p.id, qty: 1 }] })
+  const ref = post('return', { id: sale, sku: p.id, qty: 1, reason: 'Test' })
+  post('resolve', { id: ref, approve: true, restock: true })
+  const cash = trial(ledger(db())).find((x) => x.name === 'Cash & bank')
+  assert.equal(
+    cash.dr - cash.cr,
+    db().cash.reduce((s, t) => s + t.amount, 0),
+  )
+})

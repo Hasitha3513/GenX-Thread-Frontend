@@ -1,0 +1,131 @@
+import { costOf } from './batches.js'
+export const journalAccounts = [
+  'Operating expenses',
+  'Accrued expenses',
+  'Prepayments',
+  'Other income',
+  'Accrued income',
+  'Equipment',
+  'Accumulated depreciation',
+  'Depreciation expense',
+  'Owner equity',
+]
+export function journalImpact(db, from, to) {
+  const pnl = ['Operating expenses', 'Other income', 'Depreciation expense']
+  return db.journals
+    .filter((j) => j.status === 'Posted' && j.date >= from && j.date <= to)
+    .reduce((s, j) => s + (Number(pnl.includes(j.credit)) - Number(pnl.includes(j.debit))) * j.amount, 0)
+}
+const validDay = (s) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s)
+export function journalAction(db, a, user, day, next) {
+  if (a.type === 'period') {
+    if (a.through && (!validDay(a.through) || a.through >= day))
+      throw Error('Only previous days can be closed.')
+    db.closedThrough = a.through || ''
+    return {
+      event: db.closedThrough ? 'Books closed through' : 'Books reopened',
+      ref: db.closedThrough || day,
+    }
+  }
+  if (a.type === 'journal') {
+    const { date, debit, credit } = a,
+      amount = Number(a.amount),
+      note = a.note?.trim()
+    if (!validDay(date) || date > day || date <= db.closedThrough)
+      throw Error('Choose an open posting date through today.')
+    if (!journalAccounts.includes(debit) || !journalAccounts.includes(credit) || debit === credit)
+      throw Error('Choose different journal accounts.')
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1e9 || !note)
+      throw Error('Enter a positive whole amount and a narration.')
+    const id = next('JV')
+    db.journals.unshift({ id, date, user, debit, credit, note, amount, status: 'Pending' })
+    return { event: 'Journal submitted', ref: id }
+  }
+  const j = db.journals.find((x) => x.id === a.id)
+  if (!j || j.status !== 'Pending') throw Error('Journal unavailable.')
+  if (a.approve && j.date <= db.closedThrough) throw Error('Posting date is closed.')
+  j.status = a.approve ? 'Posted' : 'Rejected'
+  j.reviewer = user
+  j.reviewed = day
+  return { event: 'Journal ' + j.status.toLowerCase(), ref: j.id }
+}
+// Paired debit/credit postings. Sales recognize revenue at handover, earlier receipts are advances.
+export function ledger(db, from = '', to = '9999') {
+  const rows = []
+  function pair(date, ref, debit, credit, amount, note) {
+    if (date < from || date > to || !amount) return
+    if (amount < 0) [debit, credit] = [credit, debit]
+    rows.push({ date, ref, debit, credit, amount: Math.abs(amount), note })
+  }
+  const pool = 'Cash & bank',
+    ar = 'Trade receivables',
+    ap = 'Trade payables',
+    inventory = 'Inventory',
+    advance = 'Customer advances'
+  const levy = (date, id, value) => pair(date, id, 'Levy expense', 'Levy payable', value, 'Business levy')
+  for (const d of db.docs) {
+    if (d.type === 'Sale' && d.status === 'Completed') {
+      const date = d.completed || d.date,
+        tax = d.bill?.tax || 0
+      pair(date, d.id, ar, 'Sales', d.total - tax, d.name)
+      pair(date, d.id, ar, 'Output tax', tax, d.name)
+      pair(
+        date,
+        d.id,
+        'Cost of sales',
+        inventory,
+        d.lines.reduce((s, l) => s + (l.issueCost ?? l.qty * l.cost), 0),
+        d.name,
+      )
+      levy(date, d.id, d.bill?.levy)
+      const prepaid = db.cash
+        .filter((c) => c.ref === d.id && c.category === 'Sales' && c.date < date)
+        .reduce((s, c) => s + c.amount, 0)
+      pair(date, d.id, advance, ar, prepaid, 'Apply advances')
+    }
+    if (d.type === 'Purchase' && d.status === 'Received') {
+      const date = d.receivedOn || d.date,
+        tax = d.bill?.tax || 0
+      pair(date, d.id, inventory, ap, d.total - tax, d.name)
+      pair(date, d.id, 'Input tax', ap, tax, d.name)
+    }
+  }
+  for (const c of db.cash) {
+    const d = db.docs.find((x) => x.id === c.ref)
+    const counter = {
+      Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
+      Cancellation: advance,
+      Procurement: ap,
+      Expense: 'Operating expenses',
+      'Other income': 'Other income',
+    }[c.category]
+    if (counter) pair(c.date, c.ref, pool, counter, c.amount, [c.method, c.note].filter(Boolean).join(' · '))
+  }
+  for (const r of db.returns.filter((r) => r.status === 'Approved')) {
+    const date = r.resolved || r.date
+    pair(date, r.id, pool, 'Sales', r.net ?? r.delta, 'Return or exchange')
+    pair(date, r.id, pool, 'Output tax', r.tax, 'Return tax')
+    levy(date, r.id, r.levy)
+    const original = db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)
+    const restored = r.restock ? (r.returnCost ?? (original?.cost || 0) * r.qty) : 0
+    pair(date, r.id, 'Cost of sales', inventory, (r.issueCost || 0) - restored, 'Return cost')
+  }
+  for (const m of db.moves)
+    if (m.ref === 'Adjustment' || m.reason === 'Opening stock') {
+      const cost = costOf(m.parts || [])
+      if (m.qty < 0) pair(m.date, m.id, 'Stock write-offs', inventory, cost, m.reason)
+      else pair(m.date, m.id, inventory, 'Stock clearing', cost, m.reason)
+    }
+  for (const j of db.journals)
+    if (j.status === 'Posted') pair(j.date, j.id, j.debit, j.credit, j.amount, j.note)
+  return rows.sort((a, b) => b.date.localeCompare(a.date))
+}
+export function trial(rows) {
+  const accounts = [...new Set(rows.flatMap((x) => [x.debit, x.credit]))].sort()
+  return accounts.map((name) => {
+    const dr = rows.filter((r) => r.debit === name).reduce((n, r) => n + r.amount, 0)
+    const cr = rows.filter((r) => r.credit === name).reduce((n, r) => n + r.amount, 0)
+    return { name, dr, cr, debit: Math.max(dr - cr, 0), credit: Math.max(cr - dr, 0) }
+  })
+}

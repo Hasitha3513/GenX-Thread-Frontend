@@ -3,6 +3,7 @@ import { inventory, unknown, machines } from '../catalogue.js'
 import { authorize } from './access.js'
 export { permit } from './access.js'
 import { bill, adjustment, configureTax } from './billing.js'
+import { journalAction } from './books.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
 import { allocate, sliceParts, costOf, batchValue } from './batches.js'
@@ -73,6 +74,7 @@ function post(db, u, a, day) {
   upgrade(db)
   const type = a.type
   authorize(db, u, a)
+  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
@@ -265,7 +267,11 @@ function post(db, u, a, day) {
   }
   let ref = '',
     event = type
-  if (['checkout', 'Sale', 'Quote', 'Purchase'].includes(type)) {
+  if (['period', 'journal', 'reviewJournal'].includes(type)) {
+    const result = journalAction(db, a, user, day, next)
+    ref = result.ref
+    event = result.event
+  } else if (['checkout', 'Sale', 'Quote', 'Purchase'].includes(type)) {
     const doc = make(type === 'checkout' ? 'Sale' : type, a)
     ref = doc.id
     event = type === 'checkout' ? 'Online order placed' : type + ' created'

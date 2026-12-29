@@ -6,6 +6,7 @@ import {
   Layers,
   Truck,
   Calculator,
+  BookOpen,
   MessagesSquare,
   Target,
   MapPinned,
@@ -44,6 +45,7 @@ import { Dispatch, AgentPortal } from './Dispatch'
 import { Performance } from './Performance'
 import { Requests } from '../Negotiation'
 import { Taxes } from './Taxes'
+import { Books } from './Books'
 import './erp.css'
 
 const sections = [
@@ -83,6 +85,7 @@ const sections = [
     [
       ['performance', 'Agent incentives', Target],
       ['profit', 'Profit & ROI', TrendingUp],
+      ['books', 'Accounting', BookOpen],
       ['taxes', 'Tax register', Calculator],
       ['finance', 'Income & expenses', Wallet],
       ['reports', 'Reports', ChartNoAxesCombined],
@@ -413,6 +416,8 @@ function MainView({ page, notices, period, setPeriod }) {
       return <Performance />
     case 'profit':
       return <Profit period={period} />
+    case 'books':
+      return <Books />
     case 'taxes':
       return <Taxes />
     case 'finance':
@@ -512,6 +517,17 @@ function BackOffice() {
             detail: r.reason,
           })),
         ]),
+    ...(canOpen(user.role, 'books')
+      ? db.journals
+          .filter((j) => j.status === 'Pending' && j.user !== user.id)
+          .map((j) => ({
+            id: j.id,
+            title: 'Journal review · ' + j.id,
+            detail: money(j.amount) + ' · ' + j.note,
+            icon: BookOpen,
+            page: 'books',
+          }))
+      : []),
     ...low.map((p) => ({
       id: p.id + '-' + stock(p),
       icon: TriangleAlert,

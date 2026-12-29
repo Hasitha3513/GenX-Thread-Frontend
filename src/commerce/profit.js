@@ -1,3 +1,4 @@
+import { journalImpact } from './books.js'
 import { sum } from './domain.js'
 import { costOf } from './batches.js'
 
@@ -32,7 +33,8 @@ export function profit(db, from, to) {
     cash.filter((c) => c.category === 'Expense'),
     (c) => c.amount,
   )
-  const net = gross + other - expenses - writeoffs - levy
+  const journals = journalImpact(db, from, to)
+  const net = gross + other - expenses - writeoffs - levy + journals
   const capital = db.settings.capital
   return {
     gross,
@@ -50,6 +52,7 @@ export function profit(db, from, to) {
       ['Operating expenses incl. incentives', -expenses],
       ['Business levies', -levy],
       ['Stock written off', -writeoffs],
+      ['Posted journal adjustments', journals],
       ['Net profit / loss', net],
     ],
     incomplete:
