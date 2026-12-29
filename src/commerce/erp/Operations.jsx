@@ -15,7 +15,7 @@ import {
   dateKey,
 } from '../domain'
 import { batchValue } from '../batches.js'
-import { machines } from '../../catalogue'
+import { unknown, machines } from '../../catalogue'
 import { DocButton, CreateDoc, ContactForm, ReturnForm, showDoc } from '../Documents'
 
 export function Page({ title, note, actions, children }) {
@@ -57,11 +57,37 @@ function ProductForm({ id }) {
     <Form
       button={id ? 'Save tyre' : 'Add tyre'}
       submit={(data) =>
-        run({ ...data, type: 'product', id, active: data.active === 'on' }, 'Inventory updated')
+        run(
+          { ...data, type: 'product', id, active: data.active === 'on', confirmed: data.confirmed === 'on' },
+          'Inventory updated',
+        )
       }
     >
       {p ? (
-        <Photo p={p} />
+        <>
+          <Photo p={p} />
+          {p.verify && (
+            <>
+              <Field
+                name="size"
+                title="Confirmed tyre size"
+                required
+                defaultValue={p.size === unknown ? '' : p.size}
+              />
+              <Field name="rating" title="Ply rating" defaultValue={p.rating === unknown ? '' : p.rating} />
+              <Field
+                name="construction"
+                title="Construction"
+                required
+                options={[['', 'Choose construction'], 'Radial', 'Bias', 'Solid']}
+              />
+              <Field name="qty" title="Opening quantity" required type="number" min="0" defaultValue="0" />
+              <label>
+                <input type="checkbox" name="confirmed" required /> I have checked the size and construction.
+              </label>
+            </>
+          )}
+        </>
       ) : (
         <>
           <div className="two">
@@ -177,6 +203,19 @@ function Inspect({ id }) {
         ))}
       </div>
       <div className="row wrap">
+        {p.active && (
+          <a className="btn" target="_blank" rel="noreferrer" href={'/store/?sku=' + encodeURIComponent(id)}>
+            View in store
+          </a>
+        )}
+        {permit(user, 'product') && p.verify && (
+          <button
+            className="btn gold"
+            onClick={() => show('Confirm specifications', <ProductForm id={id} />)}
+          >
+            Confirm & list tyre
+          </button>
+        )}
         {permit(user, 'stock') && !p.verify && (
           <>
             <button className="btn gold" onClick={() => show('Adjust stock', <StockForm id={id} />)}>

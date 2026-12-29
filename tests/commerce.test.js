@@ -471,3 +471,16 @@ test('period profit follows completed sales and actual cost, including refunds a
   perform('settings', { ...db().settings, capital: 0 })
   assert.equal(read().roi, null)
 })
+test('enquiry listing requires confirmation then flows into exact SKU checkout after inventory edits', () => {
+  const { perform, db, tyre, doc, checkout, line } = setup()
+  const p = db().products.find((x) => x.verify)
+  const details = { ...p, price: 42000, cost: 28000, size: '8.25-16', construction: 'Bias', qty: 4 }
+  assert.throws(() => perform('product', details))
+  perform('product', { ...details, confirmed: true })
+  assert.equal(tyre(p.id).verify, false)
+  perform('product', { ...tyre(p.id), price: 39999 })
+  assert.ok(filterMatches({ q: p.id }, db().products).some((x) => x.id === p.id))
+  const order = checkout({ lines: [line(4, p.id)], delivery: 'Pickup' })
+  assert.equal(doc(order).total, 4 * 39999)
+  assert.throws(() => checkout({ lines: [line(1, p.id)] }))
+})

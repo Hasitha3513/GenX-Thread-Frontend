@@ -299,11 +299,36 @@ function post(db, u, a, day) {
         if (qty) move(x, qty, 'Opening stock', ref)
         event = 'Tyre added'
       } else {
+        if (p.verify) {
+          const size = required(a.size)
+          check(
+            size !== unknown && ['Radial', 'Bias', 'Solid'].includes(a.construction) && a.confirmed === true,
+            'Confirm size and construction before listing this tyre.',
+          )
+          const rating = a.rating?.trim() || unknown
+          const spec = {
+            size,
+            rating,
+            construction: a.construction,
+            verify: false,
+            option: [size, rating === unknown ? '' : rating].filter(Boolean).join(' · '),
+          }
+          check(
+            !db.products.some(
+              (x) => x.id !== p.id && label(x).toLowerCase() === label({ ...p, ...spec }).toLowerCase(),
+            ),
+            'This tyre is already listed.',
+          )
+          Object.assign(p, spec, data)
+          const qty = number(a.qty ?? 0, 0, 9999)
+          if (qty) move(p, qty, 'Opening stock', p.id)
+        }
         Object.assign(p, data)
         ref = p.id
         event = 'Tyre updated'
       }
     } else {
+      check(p && !p.verify, 'Confirm tyre details first.')
       const qty = number(a.qty, 1, 9999),
         why = required(a.note)
       const direction = type === 'move' || a.direction === 'Remove' ? -1 : 1
