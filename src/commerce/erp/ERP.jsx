@@ -6,6 +6,7 @@ import {
   Layers,
   Truck,
   Calculator,
+  CreditCard,
   BookOpen,
   MessagesSquare,
   Target,
@@ -46,6 +47,7 @@ import { Performance } from './Performance'
 import { Requests } from '../Negotiation'
 import { Taxes } from './Taxes'
 import { Books } from './Books'
+import { Credit } from './Credit'
 import './erp.css'
 
 const sections = [
@@ -85,6 +87,7 @@ const sections = [
     [
       ['performance', 'Agent incentives', Target],
       ['profit', 'Profit & ROI', TrendingUp],
+      ['credit', 'Customer credit', CreditCard],
       ['books', 'Accounting', BookOpen],
       ['taxes', 'Tax register', Calculator],
       ['finance', 'Income & expenses', Wallet],
@@ -416,6 +419,8 @@ function MainView({ page, notices, period, setPeriod }) {
       return <Performance />
     case 'profit':
       return <Profit period={period} />
+    case 'credit':
+      return <Credit />
     case 'books':
       return <Books />
     case 'taxes':
@@ -526,6 +531,17 @@ function BackOffice() {
             detail: money(j.amount) + ' · ' + j.note,
             icon: BookOpen,
             page: 'books',
+          }))
+      : []),
+    ...(canOpen(user.role, 'credit')
+      ? db.docs
+          .filter((d) => openBalance(d) > 0 && ((d.dueDate && d.dueDate < dateKey()) || d.bankReference))
+          .map((d) => ({
+            id: 'due-' + d.id,
+            title: (d.bankReference ? 'Verify transfer' : 'Overdue credit') + ' · ' + d.id,
+            detail: d.name + ' · ' + money(openBalance(d)),
+            icon: CreditCard,
+            doc: d.id,
           }))
       : []),
     ...low.map((p) => ({

@@ -3,6 +3,7 @@ import { inventory, unknown, machines } from '../catalogue.js'
 import { authorize } from './access.js'
 export { permit } from './access.js'
 import { bill, adjustment, configureTax } from './billing.js'
+import { track, paymentChoices, terms, addDays, collectAtDoor } from './orders.js'
 import { journalAction } from './books.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
@@ -204,7 +205,7 @@ function post(db, u, a, day) {
     if (online) {
       check(['Delivery', 'Pickup'].includes(src.delivery), 'Choose delivery or pickup.')
       check(
-        ['Card demo', 'Pay on ' + src.delivery.toLowerCase()].includes(method),
+        paymentChoices(src.delivery).some(([key]) => key === method),
         'Choose a checkout method.',
       )
     }
@@ -223,6 +224,7 @@ function post(db, u, a, day) {
       total: amount,
       paid,
       method,
+      originalMethod: method,
       user,
       online,
       phone: online ? src.phone : party.phone,
@@ -231,6 +233,18 @@ function post(db, u, a, day) {
       note: src.note || '',
       expiry: src.expiry || '',
       source: src.source || '',
+    }
+    if (online) {
+      if (method === 'Credit') {
+        const policy = terms(db, user, day)
+        check(
+          amount <= policy.available,
+          'Credit unavailable or limit exceeded. Select another payment method.',
+        )
+        doc.dueDate = addDays(day, policy.days)
+      }
+      if (method === 'Transfer pending') doc.bankReference = required(src.bankReference)
+      track(doc, day)
     }
     if (kind === 'Quote') check(doc.expiry >= day, 'Set a valid quotation expiry date.')
     if (kind === 'Sale') {
@@ -538,6 +552,15 @@ function post(db, u, a, day) {
       required(a.category),
     )
     event = sign === 1 ? 'Income recorded' : 'Expense recorded'
+  } else if (type === 'credit') {
+    ref = locate(db.customers, a.id).id
+    upsert(db.credit, {
+      id: ref,
+      enabled: a.enabled === true,
+      days: number(a.days, 1, 365),
+      limit: number(a.limit, 0),
+    })
+    event = 'Credit terms updated'
   } else if (type === 'taxRule') {
     ref = configureTax(db, a, next)
     event = 'Tax settings updated'
@@ -609,8 +632,12 @@ function post(db, u, a, day) {
           d.route = 'Failed'
           d.failure = required(a.note)
         } else if (d.route === 'On road' && a.step === 'Deliver') {
-          const due = openBalance(d)
-          check(payable(db, d) === due, 'Resolve the cheque first.')
+          const due = collectAtDoor(d)
+          check(
+            d.originalMethod !== 'Transfer pending' || !openBalance(d),
+            'The accounts desk must verify the transfer first.',
+          )
+          check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')
           check(number(a.collected, 0, d.total) === due, 'Collect the exact outstanding balance.')
           d.proof = required(a.note)
           if (due) {
@@ -648,6 +675,10 @@ function post(db, u, a, day) {
       check(
         d.delivery !== 'Delivery' || d.status !== 'Ready',
         'Use Area deliveries for dispatch and handover.',
+      )
+      check(
+        d.status !== 'Ready' || d.originalMethod !== 'Transfer pending' || !openBalance(d),
+        'Verify the transfer before pickup.',
       )
       d.status = stages[stages.indexOf(d.status) + 1]
       if (d.status === 'Completed') d.completed = day
@@ -748,6 +779,7 @@ function post(db, u, a, day) {
       })
       event = 'Return requested'
     } else throw Error('Unknown action.')
+    if (sale) track(d, day)
   }
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref

@@ -433,6 +433,16 @@ export function Document({ id }) {
           )}
         </div>
       )}
+      {d.dueDate && (
+        <div className="hint">
+          Credit due {d.dueDate} · Balance {money(openBalance(d))}
+        </div>
+      )}
+      {d.bankReference && (
+        <p>
+          Transfer reference · {d.bankReference} · {openBalance(d) ? 'Awaiting verification' : 'Settled'}
+        </p>
+      )}
       {d.note && <p>{d.note}</p>}
       {d.fee > 0 && (
         <div className="between">

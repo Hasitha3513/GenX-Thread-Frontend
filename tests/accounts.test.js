@@ -128,3 +128,46 @@ test('cash ledger reconciles advances, cancellations and approved returns', () =
     db().cash.reduce((s, t) => s + t.amount, 0),
   )
 })
+import { terms, tracking, collectAtDoor, passport } from '../src/commerce/orders.js'
+test('credit orders enforce limits and overdue blocks, handover never double collects', () => {
+  const { checkout, doc, db, p, post } = setup()
+  const policy = { id: 'customer', limit: p.price + db().settings.fee, days: 14, enabled: true }
+  post('credit', policy, 'accounts')
+  const id = checkout({ method: 'Credit', delivery: 'Delivery', area: 'Colombo', address: 'Sample' })
+  assert.equal(terms(db(), 'customer', dateKey()).available, 0)
+  assert.throws(() => checkout({ method: 'Credit' }), /Credit unavailable/)
+  assert.equal(collectAtDoor(doc(id)), 0)
+  for (const step of ['Accept', 'Prepare', 'Dispatch', 'Fail', 'Dispatch', 'Deliver'])
+    post('route', { id, step, note: 'Test', collected: 0 })
+  assert.deepEqual(
+    doc(id).timeline.map((x) => x.label),
+    [
+      'Placed',
+      'Confirmed',
+      'Ready for dispatch',
+      'Out for delivery',
+      'Delivery attempted',
+      'Out for delivery',
+      'Delivered',
+    ],
+  )
+  assert.equal(tracking(doc(id)), 'Delivered')
+  assert.equal(doc(id).paid, 0)
+  assert.equal(terms(db(), 'customer', dateKey(15)).overdue, true)
+  post('paySale', { id, amount: doc(id).total, method: 'Cash' }, 'accounts')
+  assert.equal(terms(db(), 'customer', dateKey()).available, policy.limit)
+  assert.ok(passport(db(), doc(id).lines[0]).every((x) => !('cost' in x)))
+  assert.throws(() => post('credit', policy, 'customer'))
+})
+test('bank transfer pickup remains unpaid until staff receipt, unlike card simulator', () => {
+  const { checkout, doc, post } = setup()
+  assert.throws(() => checkout({ method: 'Pay on delivery' }))
+  assert.throws(() => checkout({ method: 'Transfer pending' }))
+  const id = checkout({ method: 'Transfer pending', bankReference: 'TEST-1' })
+  post('fulfil', { id })
+  post('fulfil', { id })
+  assert.throws(() => post('fulfil', { id }), /Verify/)
+  post('paySale', { id, amount: doc(id).total, method: 'Bank transfer' }, 'accounts')
+  post('fulfil', { id })
+  assert.equal(tracking(doc(id)), 'Collected')
+})

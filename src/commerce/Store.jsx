@@ -1,5 +1,7 @@
 import { PriceButton, Ask, Requests } from './Negotiation'
 import { areas, dateKey } from './domain'
+import { paymentChoices, terms, addDays } from './orders.js'
+import { Tracking } from './Tracking'
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -339,7 +341,8 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
     const p = item(db, l.id)
     return !sellable(p) || stock(p) < l.qty
   })
-  const [card, choose] = useState(false)
+  const [method, choose] = useState('Pay on pickup')
+  const credit = terms(db, user?.id, dateKey())
   const invoice = bill(lines, db.taxes)
   const fee = delivery === 'Pickup' ? 0 : db.settings.fee
   function submit(e) {
@@ -357,7 +360,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
         lines,
         delivery,
         ...data,
-        method: card ? 'Card demo' : 'Pay on ' + delivery.toLowerCase(),
+        method,
       },
       null,
       (id) => {
@@ -443,7 +446,10 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
                     type="button"
                     key={v}
                     className={'btn ' + (delivery === v ? 'dark' : '')}
-                    onClick={() => change(v)}
+                    onClick={() => {
+                      change(v)
+                      choose(paymentChoices(v)[0][0])
+                    }}
                   >
                     {v === 'Pickup' ? <Shop /> : <Truck />}
                     {v}
@@ -469,11 +475,31 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
               )}
               <Field
                 title="Payment"
-                options={['Pay on ' + delivery.toLowerCase(), 'Card payment simulator']}
-                value={card ? 'Card payment simulator' : 'Pay on ' + delivery.toLowerCase()}
-                onChange={(e) => choose(e.target.selectedIndex === 1)}
+                options={paymentChoices(delivery)}
+                value={method}
+                onChange={(e) => choose(e.target.value)}
               />
-              {card && <small>The demo will mark the order as paid. No card details are collected.</small>}
+              {method === 'Credit' && (
+                <div className="hint">
+                  {credit.enabled
+                    ? 'Available ' + money(credit.available) + ' · Due ' + addDays(dateKey(), credit.days)
+                    : 'Ask the accounts desk to enable credit.'}
+                  {credit.available < invoice.grand + fee && (
+                    <small className="error">
+                      Credit unavailable for this total. Choose another payment method.
+                    </small>
+                  )}
+                </div>
+              )}
+              {method === 'Transfer pending' && (
+                <>
+                  <Field title="Demo transfer reference" name="bankReference" required maxLength="50" />
+                  <small>Use sample data. Accounts must verify payment before handover.</small>
+                </>
+              )}
+              {method === 'Card demo' && (
+                <small>The demo will mark the order as paid. No card details are collected.</small>
+              )}
             </div>
           )}
           {lines.map((l) => {
@@ -529,7 +555,10 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
             <h3>Total</h3>
             <h2>{money(invoice.grand + fee)}</h2>
           </div>
-          <button disabled={invalid} className="btn gold">
+          <button
+            disabled={invalid || (checkout && method === 'Credit' && credit.available < invoice.grand + fee)}
+            className="btn gold"
+          >
             {checkout ? 'Place demo order' : user ? 'Checkout' : 'Sign in to check out'}
           </button>
           <small>Demo only. No payment or order will be sent.</small>
@@ -539,7 +568,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
   )
 }
 
-function Account({ current }) {
+function Account({ current, cart, setCart }) {
   const { user, db, show } = useApp()
   const person = db.customers.find((c) => c.id === user.id)
   const orders = db.docs.filter((d) => d.party === user.id && d.type === 'Sale')
@@ -562,34 +591,7 @@ function Account({ current }) {
         Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
       </p>
       <Requests current={current} />
-      <h2>My orders</h2>
-      {!orders.length && (
-        <Empty>
-          No orders yet.
-          <a className="btn gold" href="/store/">
-            Browse tyres
-          </a>
-        </Empty>
-      )}
-      {orders.map((d) => (
-        <div className="panel between wrap" key={d.id}>
-          <div>
-            <h3>{d.id}</h3>
-            <small>
-              {d.date} · {d.delivery} {d.area} {d.status !== 'Cancelled' && d.route && ' · ' + d.route}
-            </small>
-          </div>
-          <div className="order-label">
-            {d.lines[0].label}
-            {d.lines.length > 1 ? ' + ' + (d.lines.length - 1) + ' more' : ''}
-          </div>
-          <Badge>{d.status}</Badge>
-          <b>{money(d.total)}</b>
-          <button className="btn" onClick={() => showDoc(show, d.id)}>
-            View order
-          </button>
-        </div>
-      ))}
+      <Tracking {...{ orders, current, cart, setCart }} />
       {quotes.length > 0 && (
         <>
           <h2>My quotations</h2>
@@ -693,7 +695,7 @@ export default function Store({ account }) {
               <a href="/erp/">Open ERP</a>
             </Empty>
           ) : (
-            <Account current={current} />
+            <Account {...{ current, cart, setCart }} />
           )
         ) : current.startsWith('deal-') ? (
           <Cart cart={cart} setCart={setCart} checkout dealId={current.slice(5)} />
