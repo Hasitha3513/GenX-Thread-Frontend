@@ -42,7 +42,10 @@ export function profit(db, from, to) {
       (x) => x.amount,
     )
   const net = gross + other - expenses - writeoffs - levy + journals
-  const capital = db.settings.capital
+  const capital =
+    (db.ops || [])
+      .filter((x) => x.kind === 'capital' && x.from <= to)
+      .sort((a, b) => b.from.localeCompare(a.from))[0]?.amount ?? db.settings.capital
   return {
     gross,
     revenue: billed + changes,

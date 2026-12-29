@@ -3,7 +3,7 @@ import { conflict } from './advanced/offline.js'
 import { bulkCheckout } from './advanced/engagement.js'
 import { remaining, trip, refreshCode } from './advanced/trade.js'
 import { checkOperator, trace } from './advanced/shared.js'
-import { priceFor, syncCRM, companyFor, recallDeficits } from './suite/crm.js'
+import { free, waitingHold, priceFor, syncCRM, companyFor, recallDeficits } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
 import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
 import { receiveUnits, cancelUnits } from './suite/returnUnits.js'
@@ -46,7 +46,9 @@ export const item = (db, id) => db.products.find((p) => p.id === id)
 export const stock = (p) => p.shop + p.depot
 export const sellable = (p) => !!p && p.active && !p.verify && p.price > 0
 export const alerts = (db) =>
-  db.products.filter((p) => sellable(p) && stock(p) <= p.min).sort((a, b) => stock(a) - stock(b))
+  db.products
+    .filter((p) => sellable(p) && free(db, p, dateKey()) <= p.min)
+    .sort((a, b) => stock(a) - stock(b))
 export const methods = ['Cash', 'Bank transfer', 'Card demo']
 export const held = (c) => ['Pending', 'Deposited'].includes(c.status)
 export const payable = (db, d) =>
@@ -159,7 +161,11 @@ function post(db, u, a, day, approved = false) {
         method,
         note,
         user,
-        ...(shift ? { shift: shift.id } : {}),
+        ...(shift
+          ? { shift: shift.id }
+          : method === 'Cash'
+            ? { desk: note.startsWith('Collected on delivery') ? 'Courier' : 'Front desk' }
+            : {}),
       })
     }
   }
@@ -211,6 +217,7 @@ function post(db, u, a, day, approved = false) {
     return parts
   }
   function take(p, qty, reason, ref, line) {
+    if (waitingHold(db, p.id, day) > 0) check(qty <= free(db, p, day), 'Stock reserved for a backorder.')
     check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
     const held = db.batches.filter((b) => b.sku === p.id && b.recall)
     check(stock(p) - sum(held, (b) => b.shop + b.depot) >= qty, 'Batch recall blocks this quantity.')
@@ -342,6 +349,21 @@ function post(db, u, a, day, approved = false) {
         doc.rewardRule = { unit: member.unit, bonus: member.bonus, tier: member.tier }
         doc.redeemed = redeemed
       }
+      for (const l of lines) {
+        const hold = db.ops.find(
+          (x) =>
+            x.kind === 'backorder' &&
+            x.party === doc.party &&
+            x.sku === l.id &&
+            x.status === 'Ready' &&
+            x.until >= day,
+        )
+        if (hold) {
+          hold.qty -= Math.min(l.qty, hold.qty)
+          if (!hold.qty)
+            Object.assign(hold, { status: 'Closed', invoice: id, qty: hold.originalQty || l.qty })
+        }
+      }
       for (const l of lines)
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       if (!online) {
@@ -416,7 +438,18 @@ function post(db, u, a, day, approved = false) {
   } else if (['stock', 'move', 'product'].includes(type)) {
     const p = a.id ? locate(db.products, a.id) : null
     if (type === 'product') {
+      const barcode = (a.barcode ?? p?.barcode ?? '').trim().toUpperCase()
+      if (barcode)
+        check(
+          /^[A-Z0-9-]{4,40}$/.test(barcode) &&
+            !db.products.some((x) =>
+              [x.id, x.code, ...(x === p ? [] : [x.barcode])].some((k) => k?.toUpperCase() === barcode),
+            ) &&
+            !db.ops.some((x) => x.kind === 'unit' && x.serial === barcode),
+          'Choose a unique barcode.',
+        )
       const data = {
+        barcode,
         price: number(a.price),
         cost: number(a.cost),
         min: number(a.min, 0, 9999),
@@ -950,16 +983,20 @@ function post(db, u, a, day, approved = false) {
     } else if (type === 'receive') {
       check(purchase && ['Ordered', 'Partial'].includes(d.status), 'Select an outstanding purchase order.')
       let count = 0
+      const receipt = { id: next('GRN'), date: day, units: 0, value: 0 }
       for (const l of d.lines) {
         const qty = number(a.receipt[l.id] ?? 0, 0, l.qty - l.received)
         if (!qty) continue
         l.received += qty
         count += qty
+        receipt.units += qty
+        receipt.value += qty * l.price
         const p = item(db, l.id)
         p.cost = l.price
         move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
       }
       check(count, 'Enter at least one received unit.')
+      ;(d.receipts ??= []).push(receipt)
       d.status = d.lines.every((l) => l.qty === l.received) ? 'Received' : 'Partial'
       if (d.status === 'Received') d.receivedOn = day
       event = 'Goods received'
@@ -1218,14 +1255,15 @@ export function summary(db, from = '', to = '9999') {
   }
 }
 
-export function stockState(p) {
+export function stockState(p, db) {
+  const n = db?.products ? Math.max(0, free(db, p, dateKey())) : stock(p)
   return p.verify
     ? 'Enquiry only'
     : !p.active
       ? 'Inactive'
-      : !stock(p)
+      : !n
         ? 'Out of stock'
-        : stock(p) <= p.min
+        : n <= p.min
           ? 'Low stock'
           : 'In stock'
 }

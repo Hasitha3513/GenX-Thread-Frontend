@@ -1,6 +1,6 @@
 import { get, choice, required, amount, ensure, selling, supply, records, total } from '../suite/core.js'
 export { wheelSlots } from '../suite/garage.js'
-import { wheelSlots } from '../suite/garage.js'
+import { checkSlot, wheelSlots } from '../suite/garage.js'
 function direct(db, batch) {
   const out = []
   for (const d of db.docs.filter((x) => x.type === 'Sale' && x.status !== 'Cancelled')) {
@@ -219,6 +219,8 @@ export const serviceActions = {
         hours = amount(a.hours, 0),
         labour = hours * amount(a.rate, 0),
         travel = amount(a.travel, 0)
+      job.duration = Math.max(job.duration || 60, hours * 60)
+      checkSlot(rows, job, job.technician, job.slot, job.duration, bay)
       job.costing = { bay, part: part?.id, qty, parts, hours, labour, travel, total: parts + labour + travel }
       return job
     },

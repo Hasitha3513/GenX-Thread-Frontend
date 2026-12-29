@@ -13,6 +13,7 @@ import {
   total,
 } from './core.js'
 import { month } from './finance.js'
+import { free } from './crm.js'
 import { earnings } from '../performance.js'
 import { addDays } from '../orders.js'
 import { batchValue } from '../batches.js'
@@ -78,7 +79,7 @@ export function demand(db, today, window = 30, horizon = 30) {
               'qty',
             )
       }
-      const stock = p.shop + p.depot,
+      const stock = Math.max(0, free(db, p, today)),
         forecast = Math.ceil((sold * horizon) / window)
       const onOrder = total(
         db.docs.filter((x) => x.type === 'Purchase' && ['Ordered', 'Partial'].includes(x.status)),

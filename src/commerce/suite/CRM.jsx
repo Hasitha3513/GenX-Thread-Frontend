@@ -374,8 +374,16 @@ export function CRM() {
             </div>
           )}
           <Table
-            headers="Request|Date|Customer|Tyre|Quantity|Status"
-            rows={orders.map((x) => [x.id, x.date, name(x.party), sku(x.sku), x.qty, x.status])}
+            headers="Request|Date|Customer|Tyre|Quantity|Status|Hold through"
+            rows={orders.map((x) => [
+              x.id,
+              x.date,
+              name(x.party),
+              sku(x.sku),
+              x.qty,
+              x.status,
+              x.until || '—',
+            ])}
             actions={([id, , , , , status]) => (
               <>
                 {status === 'Ready' && (

@@ -96,6 +96,24 @@ function Matching() {
         )}
       </Actions>
       <Table
+        headers="Receipt|PO|Date|Units|Received value|Status"
+        rows={db.docs
+          .filter((d) => d.type === 'Purchase')
+          .flatMap((d) =>
+            (d.receipts || []).map((r) => [r.id, d.id, r.date, r.units, money(r.value), d.status]),
+          )}
+        actions={([, id, , , , status]) =>
+          user.role === 'Manager' &&
+          status === 'Partial' && (
+            <Act
+              op="Close short PO"
+              params={{ id }}
+              fields={[txt('note', 'Reason for cancelling remaining units')]}
+            />
+          )
+        }
+      />
+      <Table
         headers="PO line|Unit price|Ordered|Received|Matched|Unbilled value"
         rows={ls.map((x) => [x.id, money(x.price), x.ordered, x.received, x.billed, money(x.open * x.price)])}
       />

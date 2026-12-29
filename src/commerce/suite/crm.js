@@ -25,10 +25,18 @@ export function reserved(db, sku, day) {
     (d) => d.lines.find((l) => l.id === sku)?.qty || 0,
   )
 }
-export const free = (db, p, day) =>
+export const waitingHold = (db, sku, day, except) =>
+  total(
+    records(db, 'backorder').filter(
+      (x) => x.sku === sku && x.status === 'Ready' && x.until >= day && x.party !== except,
+    ),
+    'qty',
+  )
+export const free = (db, p, day, except) =>
   p.shop +
   p.depot -
   reserved(db, p.id, day) -
+  waitingHold(db, p.id, day, except) -
   total(
     db.batches.filter((b) => b.sku === p.id && b.recall),
     (b) => b.shop + b.depot,
@@ -39,7 +47,7 @@ export function storeData(db, id, day) {
     products: db.products.map((p) => ({
       ...p,
       price: priceFor(db, p, id, day),
-      shop: Math.max(0, free(db, p, day)),
+      shop: Math.max(0, free(db, p, day, id)),
       depot: 0,
     })),
   }
@@ -61,10 +69,19 @@ export function syncCRM(db, day, deficit = new Map()) {
           free(db, get(db.products, l.id), day) >= (deficit.get(l.id) ?? 0),
           'Stock reserved for a quotation. Release it or reduce the quantity.',
         )
-  for (const x of records(db, 'backorder')) {
-    if (['Closed', 'Cancelled'].includes(x.status)) continue
+  for (const x of records(db, 'backorder').reverse()) {
+    if (['Closed', 'Cancelled', 'Expired'].includes(x.status)) continue
     const p = get(db.products, x.sku)
-    x.status = p.active && free(db, p, day) >= x.qty ? 'Ready' : 'Waiting'
+    if (x.status === 'Ready' && x.until && x.until < day) {
+      x.status = 'Expired'
+      continue
+    }
+    if (x.status === 'Ready' && x.until && p.active && free(db, p, day) >= 0) continue
+    x.status = 'Waiting'
+    if (p.active && free(db, p, day) >= x.qty) {
+      x.status = 'Ready'
+      x.until = addDays(day, 2)
+    }
   }
   for (const x of records(db, 'referral')) {
     const sale = db.docs.find(
@@ -298,11 +315,12 @@ export const crmActions = {
       )
       ensure(
         !rows('backorder').some(
-          (x) => x.party === party && x.sku === p.id && !['Closed', 'Cancelled'].includes(x.status),
+          (x) =>
+            x.party === party && x.sku === p.id && !['Closed', 'Cancelled', 'Expired'].includes(x.status),
         ),
         'Already on the waiting list.',
       )
-      return add('backorder', { party, sku: p.id, qty: +a.qty, status: 'Waiting' }, 'BO')
+      return add('backorder', { party, sku: p.id, originalQty: +a.qty, qty: +a.qty, status: 'Waiting' }, 'BO')
     },
   ],
   'Close backorder': [

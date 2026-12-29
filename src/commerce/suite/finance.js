@@ -7,6 +7,7 @@ import { addDays } from '../orders.js'
 export const assetAccounts = [
   'Cash & bank',
   'Equipment',
+  'Branch clearing',
   'Inventory',
   'Trade receivables',
   'Input tax',
@@ -17,6 +18,7 @@ export const assetAccounts = [
 ]
 export const liabilities = [
   'Trade payables',
+  'Goods received clearing',
   'Accrued expenses',
   'Output tax',
   'Levy payable',

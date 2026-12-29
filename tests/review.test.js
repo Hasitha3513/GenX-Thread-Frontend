@@ -140,3 +140,90 @@ test('08-10 tender refunds, self review and distinct patterns', () => {
   const p = s.db.products.filter((x) => x.size === '12.4X24' && x.brand === 'NDR Vietnam')
   assert.throws(() => s.op('Map variant', { model: p[0].id, sku: p[1].id, note: 'check' }))
 })
+
+import { free } from '../src/commerce/suite/crm.js'
+import { wallet } from '../src/commerce/rewards.js'
+import { profit } from '../src/commerce/profit.js'
+import { ledger } from '../src/commerce/books.js'
+import { alerts } from '../src/commerce/domain.js'
+test('12-14 one restock, one customer, cancelled points expire on their original date', () => {
+  const s = setup(),
+    p = s.db.products.find((p) => p.price && !stock(p))
+  for (const { id: party } of s.db.customers.slice(0, 2)) s.op('Backorder', { party, sku: p.id, qty: 1 })
+  s.post({ type: 'stock', id: p.id, direction: 'Add', qty: 1, place: 'shop', note: 'new' })
+  assert.equal(s.rows('backorder').filter((x) => x.status === 'Ready').length, 1)
+  assert.equal(
+    free(
+      s.db,
+      s.db.products.find((x) => x.id === p.id),
+      dateKey(),
+    ),
+    0,
+  )
+  const count = (n) => wallet(s.db, s.party, dateKey(n)).balance
+  const base = count(2)
+  const offer = s.op('Create offer', {
+    name: 'Holiday',
+    from: dateKey(),
+    to: dateKey(2),
+    days: 1,
+    remind: 1,
+    budget: 500,
+  })
+  s.op('Award points', { id: offer, party: s.party, points: 500 })
+  const id = checkout(s, { delivery: 'Pickup', method: 'Pay on pickup', redeem: 500 })
+  s.post({ type: 'cancelOrder', id }, 'customer')
+  assert.equal(count(2), base)
+  recall(s)
+  assert.ok(alerts(s.db).some((x) => x.id === s.p.id))
+})
+test('15-16 workshop duration and operating cost', () => {
+  const s = setup(),
+    v = vehicle(s)
+  function book(slot) {
+    const id = s.op('Book service', {
+      vehicle: v,
+      party: s.party,
+      service: 'Fitting',
+      mode: 'Workshop',
+      location: 'HQ',
+      visit: dateKey(),
+    })
+    s.op('Assign technician', { id, technician: 'A', slot, duration: 120 })
+    return id
+  }
+  const id = book('09:30')
+  assert.throws(() => book('10:30'), /overlap/)
+  book('11:30')
+  const net = () => profit(s.db, dateKey(), dateKey()).net,
+    before = net()
+  s.op('Cost job', { id, bay: 'B', rate: 1500, hours: 2, travel: 4000 })
+  s.op('Complete job', { id, amount: 15000, note: 'Done' })
+  assert.equal(net() - before, 8000)
+})
+test('17-20 partial receipts, transfers, dated capital and front desk cash', () => {
+  const s = setup(),
+    id = s.post({
+      type: 'Purchase',
+      party: s.db.suppliers[0].id,
+      lines: [{ id: s.p.id, qty: 10, price: 100 }],
+    })
+  s.post({ type: 'order', id })
+  s.post({ type: 'receive', id, receipt: { [s.p.id]: 6 } })
+  assert.equal(ledger(s.db).find((x) => x.ref === id).amount, 600)
+  s.op('Close short PO', { id, note: 'short' })
+  assert.equal(s.doc(id).total, 600)
+  transfer(s, 'HQ', 'OPEN-' + s.p.id, branch(s, 'A'), 2)
+  assert.ok(ledger(s.db.branches[0]).some((x) => x.credit === 'Branch clearing'))
+  s.op('Record invested capital', { from: dateKey(), amount: 5000000, note: 'Demo' })
+  assert.equal(profit(s.db, dateKey(), dateKey()).capital, 5000000)
+  s.sale()
+  assert.equal(s.db.cash[0].desk, 'Front desk')
+})
+
+test('11 distinct scan codes are unique even across a different size', () => {
+  const s = setup(),
+    data = { type: 'product', active: true, min: 2, cost: 100, price: 120, barcode: 'SKU-ABC' }
+  s.post({ ...data, id: s.p.id })
+  assert.throws(() => s.post({ ...data, id: s.db.products[1].id }), /barcode/)
+})

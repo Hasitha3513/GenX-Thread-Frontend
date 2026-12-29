@@ -86,6 +86,12 @@ export function ledger(db, from = '', to = '9999') {
         .reduce((s, c) => s + c.amount, 0)
       pair(date, d.id, advance, ar, prepaid, 'Apply advances')
     }
+    if (d.type === 'Purchase')
+      for (const grn of d.receipts || []) {
+        pair(grn.date, d.id, inventory, 'Goods received clearing', grn.value, grn.id)
+        if (d.status === 'Received')
+          pair(d.receivedOn, d.id, 'Goods received clearing', inventory, grn.value, grn.id + ' · cleared')
+      }
     if (d.type === 'Purchase' && d.status === 'Received') {
       const date = d.receivedOn || d.date,
         tax = d.bill?.tax || 0
@@ -134,6 +140,18 @@ export function ledger(db, from = '', to = '9999') {
     pair(date, r.id, 'Cost of sales', inventory, r.issueCost || 0, 'Exchange cost')
     pair(r.restockedOn || date, r.id, inventory, 'Cost of sales', restored, 'Return restocked')
   }
+  for (const m of db.moves)
+    if (m.reason === 'Branch transfer') {
+      const value = m.transferValue ?? costOf(m.parts || [])
+      pair(
+        m.date,
+        m.ref,
+        'Branch clearing',
+        inventory,
+        m.qty < 0 ? value : -value,
+        'Internal transfer · ' + m.id,
+      )
+    }
   for (const m of db.moves)
     if (m.ref === 'Adjustment' || (m.ref === m.sku && m.reason === 'Opening stock')) {
       const cost = costOf(m.parts || [])

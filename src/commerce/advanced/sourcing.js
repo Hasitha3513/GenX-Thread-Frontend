@@ -95,6 +95,7 @@ function moveBranch(db, p, lot, qty, id, day, user) {
     sku: p.id,
     label: p.name,
     qty,
+    transferValue: Math.abs(qty) * lot.cost,
     place: 'depot',
     reason: 'Branch transfer',
     ref: id,
@@ -106,6 +107,27 @@ function moveBranch(db, p, lot, qty, id, day, user) {
   return parts[0].batch
 }
 export const sourcingActions = {
+  'Close short PO': [
+    [],
+    ({ db, a, day }) => {
+      const po = get(db.docs, a.id)
+      ensure(
+        po.type === 'Purchase' &&
+          po.status === 'Partial' &&
+          !po.bill.tax &&
+          !records(db, 'supplierBill').some((b) => b.po === po.id && b.variance),
+        'Resolve tax or bill discrepancies first.',
+      )
+      po.shortReason = required(a.note)
+      po.orderedLines = structuredClone(po.lines)
+      po.lines = po.lines.filter((l) => l.received).map((l) => ({ ...l, qty: l.received }))
+      po.status = 'Received'
+      po.receivedOn = day
+      po.total = total(po.lines, (l) => l.price * l.qty)
+      po.bill = { ...po.bill, base: po.total, merchandise: po.total, grand: po.total }
+      return po
+    },
+  ],
   'Record bid': [
     supply,
     ({ db, a, add, day }) => {

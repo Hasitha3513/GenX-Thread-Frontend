@@ -2,6 +2,7 @@ import { returnOptions } from '../suite/returnUnits.js'
 import { saleTerms } from '../statements.js'
 import { LedgerLink } from '../Statements.jsx'
 import { adjustment as returnAmounts } from '../billing.js'
+import { free, reserved, waitingHold } from '../suite/crm.js'
 import React, { useState } from 'react'
 import { ArrowRightLeft, Plus, SlidersHorizontal, PackagePlus, Pencil } from 'lucide-react'
 import { useApp, Form, Grid, Photo, Field, Badge } from '../context'
@@ -114,6 +115,7 @@ function ProductForm({ id }) {
         </>
       )}
       <div className="two">
+        <Field name="barcode" title="Unique barcode (optional)" defaultValue={p?.barcode || ''} />
         <Field title="Cost (LKR)" required min="1" type="number" name="cost" defaultValue={p?.cost} />
         <Field
           title="Selling price (LKR)"
@@ -187,7 +189,7 @@ function Inspect({ id }) {
     <div className="stack">
       <div className="between wrap">
         <Photo p={p} />
-        <Badge>{stockState(p)} </Badge>
+        <Badge>{stockState(p, db)} </Badge>
       </div>
       <small>
         {p.id} · {p.category} · {p.construction}
@@ -407,10 +409,36 @@ export function Inventory({ low }) {
   const { db, user, show } = useApp()
   const [status, set] = useState(''),
     [category, filter] = useState('')
+  const availability = (p) => {
+    const held = reserved(db, p.id, dateKey()) + waitingHold(db, p.id, dateKey()),
+      avail = free(db, p, dateKey())
+    return [
+      Math.max(0, avail),
+      held,
+      stock(p) - held - avail,
+      db.docs
+        .filter((d) => d.type === 'Purchase' && ['Ordered', 'Partial'].includes(d.status))
+        .flatMap((d) => d.lines)
+        .filter((l) => l.id === p.id)
+        .reduce((n, l) => n + l.qty - l.received, 0),
+    ]
+  }
   const rows = (low ? alerts(db) : db.products).filter(
-    (p) => (!status || stockState(p) === status) && (!category || p.category === category),
+    (p) => (!status || stockState(p, db) === status) && (!category || p.category === category),
   )
-  const cols = ['Tyre', 'Total', 'Showroom', 'Warehouse', 'Minimum', 'Price', 'Status']
+  const cols = [
+    'Tyre',
+    'Available',
+    'Held',
+    'Recall',
+    'Incoming',
+    'Total',
+    'Showroom',
+    'Warehouse',
+    'Minimum',
+    'Price',
+    'Status',
+  ]
   return (
     <Page
       title={low ? 'Stock alerts' : 'Inventory'}
@@ -441,7 +469,7 @@ export function Inventory({ low }) {
           <>
             <select aria-label="Stock status" value={status} onChange={(e) => set(e.target.value)}>
               <option value="">All statuses</option>
-              {[...new Set((low ? alerts(db) : db.products).map(stockState))].map((v) => (
+              {[...new Set((low ? alerts(db) : db.products).map((p) => stockState(p, db)))].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>
@@ -457,14 +485,24 @@ export function Inventory({ low }) {
           <button className="record" onClick={() => openProduct(show, p)}>
             <Photo p={p} />
           </button>,
+          ...availability(p),
           <strong>{stock(p)}</strong>,
           p.shop,
           p.depot,
           p.min,
           p.verify ? '—' : money(p.price),
-          <Badge>{stockState(p)}</Badge>,
+          <Badge>{stockState(p, db)}</Badge>,
         ]}
-        csv={(p) => [label(p), stock(p), p.shop, p.depot, p.min, p.price, stockState(p)]}
+        csv={(p) => [
+          label(p),
+          ...availability(p),
+          stock(p),
+          p.shop,
+          p.depot,
+          p.min,
+          p.price,
+          stockState(p, db),
+        ]}
       />
     </Page>
   )

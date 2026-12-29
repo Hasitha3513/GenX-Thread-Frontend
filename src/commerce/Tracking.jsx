@@ -4,6 +4,8 @@ import React, { useState } from 'react'
 import { Check, Truck, PackageCheck, RotateCcw, ScanLine } from 'lucide-react'
 import { saleTerms } from './statements.js'
 import { tracking, passport } from './orders.js'
+import { free } from './suite/crm.js'
+import { dateKey as today } from './domain.js'
 import { useApp, Photo, Badge, Empty } from './context'
 import { item, sellable, stock, money, openBalance, dateKey } from './domain'
 import { showDoc } from './Documents'
@@ -42,7 +44,7 @@ function Passport({ id }) {
   )
 }
 export function Tracking({ orders, current, cart, setCart }) {
-  const { db, show, notify } = useApp()
+  const { db, show, notify, user } = useApp()
   const [view, set] = useState('All orders')
   const active = (d) => !['Completed', 'Cancelled'].includes(d.status)
   const list = orders.filter(
@@ -54,7 +56,7 @@ export function Tracking({ orders, current, cart, setCart }) {
       const p = item(db, l.id),
         line = next.find((x) => x.id === l.id)
       const qty = (line?.qty || 0) + l.qty
-      if (!sellable(p) || stock(p) < qty || qty > 999) {
+      if (!sellable(p) || free(db, p, today(), user.id) < qty || qty > 999) {
         notify('Check availability for ' + l.label + '. Your cart is unchanged.', true)
         return
       }

@@ -107,7 +107,7 @@ export const inventoryActions = {
         made = dotDate(a.dot)
       ensure(made <= day, 'Manufacture week is in the future.')
       ensure(
-        !db.products.some((p) => [p.id, p.code].some((code) => code?.toUpperCase() === serial)),
+        !db.products.some((p) => [p.id, p.barcode, p.code].some((code) => code?.toUpperCase() === serial)),
         'Serial is already a product code.',
       )
       ensure(

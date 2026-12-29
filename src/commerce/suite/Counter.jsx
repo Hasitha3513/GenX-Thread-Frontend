@@ -1,5 +1,5 @@
 import { effectiveTaxes } from '../billing.js'
-import { priceFor } from './crm.js'
+import { free, priceFor } from './crm.js'
 import React, { useState } from 'react'
 import { ScanLine, Trash2 } from 'lucide-react'
 import {
@@ -24,7 +24,7 @@ import { total } from './core'
 import { drawer, expectedCash, unmatched, collections, handed, received, supplierLedger } from './counter.js'
 const openTill = <Act op="Open till" primary fields={[num('float', 'Opening cash · LKR', 0)]} />
 export function POS() {
-  const { db, user, run, notify, show } = useApp()
+  const { db, user, run, notify, show, close } = useApp()
   const [party, setParty] = useState(db.customers[0]?.id),
     [cart, set] = useState([]),
     [pay, tender] = useState({}),
@@ -37,7 +37,10 @@ export function POS() {
   const lines = cart.map((l) => ({ ...l, price: priceFor(db, item(db, l.id), party, dateKey()) })),
     invoice = bill(lines, effectiveTaxes(db, dateKey()), false, buyback?.value || 0)
   const left = invoice.grand - total(Object.values(pay), Number)
-  const products = db.products.filter((p) => sellable(p) && stock(p) > 0)
+  const available = (p) => Math.max(0, free(db, p, dateKey(), party))
+  const products = db.products
+    .filter((p) => sellable(p) && available(p) > 0)
+    .map((p) => ({ ...p, shop: available(p), depot: 0 }))
   const holds = records(db, 'hold').filter(
     (x) => x.status === 'Held' && (x.user === user.id || user.role === 'Manager'),
   )
@@ -53,7 +56,8 @@ export function POS() {
       if (scanned.includes(serial)) return notify('Serial already scanned.', true)
       scanned.push(serial)
     }
-    if (!Number.isInteger(n) || n < 0 || n > stock(p)) return notify('Check available stock.', true)
+    if (!Number.isInteger(n) || n < 0 || n > available(item(db, p.id)))
+      return notify('Check available stock.', true)
     set([...cart.filter((l) => l.id !== p.id), ...(n ? [{ id: p.id, qty: n, scanned }] : [])])
     tender({})
   }
@@ -87,9 +91,32 @@ export function POS() {
               const unit = records(db, 'unit').find(
                 (x) => x.status === 'In stock' && x.serial.toLowerCase() === code,
               )
-              const p = products.find((x) =>
-                unit ? unit.sku === x.id : [x.id, x.code].some((v) => v && v.toLowerCase() === code),
+              const results = products.filter((x) =>
+                unit
+                  ? unit.sku === x.id
+                  : [x.id, x.barcode, x.code].some((v) => v && v.toLowerCase() === code),
               )
+              if (results.length > 1) {
+                input.value = ''
+                return show(
+                  'Choose the tyre size',
+                  <div className="stack">
+                    {results.map((p) => (
+                      <button
+                        className="btn"
+                        key={p.id}
+                        onClick={() => {
+                          add(p)
+                          close()
+                        }}
+                      >
+                        {label(p)} · {p.id}
+                      </button>
+                    ))}
+                  </div>,
+                )
+              }
+              const p = results[0]
               if (p) {
                 add(p, unit?.serial)
                 input.value = ''
@@ -252,7 +279,7 @@ export function Tills() {
     <Desk
       title="Cash control"
       note="Reconcile register counts and handovers separately from sales receipts."
-      tabs={user.role === 'Sales' ? null : ['Cash registers', 'Delivery settlement']}
+      tabs={user.role === 'Sales' ? null : ['Cash registers', 'Delivery settlement', 'Front desk']}
       active={tab}
       onTab={set}
       actions={
@@ -273,7 +300,29 @@ export function Tills() {
         ))
       }
     >
-      {tab === 'Cash registers' ? (
+      {tab === 'Front desk' ? (
+        <>
+          <Metrics
+            items={[
+              [
+                'Net at front desk today',
+                money(
+                  total(
+                    db.cash.filter((c) => c.date === dateKey() && c.desk === 'Front desk'),
+                    'amount',
+                  ),
+                ),
+              ],
+            ]}
+          />
+          <Table
+            headers="Date|Receipt|Desk|Operator|Amount|Document"
+            rows={db.cash
+              .filter((c) => c.method === 'Cash' && !c.shift && !c.note?.startsWith('Collected on delivery'))
+              .map((c) => [c.date, c.id, c.desk || 'Unassigned · review', c.user, money(c.amount), c.ref])}
+          />
+        </>
+      ) : tab === 'Cash registers' ? (
         <>
           <Metrics
             items={[

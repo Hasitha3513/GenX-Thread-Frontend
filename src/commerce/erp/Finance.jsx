@@ -79,7 +79,7 @@ export function EarningsBand({ from, to, detail = false }) {
         <strong>{roi == null ? '—' : roi.toFixed(2) + '%'}</strong>
       </div>
       <div>
-        <small>Invested capital · demo</small>
+        <small>Capital at period end</small>
         <b>{money(capital)}</b>
         {(!detail || permit(user, 'settings')) && (
           <a href={detail ? '#settings' : '#profit'}>{detail ? 'Edit capital' : 'View P&L'} →</a>
@@ -128,8 +128,8 @@ export function Profit({ period }) {
           <div className="panel stack">
             <h3>How these figures work</h3>
             <p>
-              ROI = net profit for this period ÷ invested capital × 100. Set your capital in Settings. Zero
-              capital leaves ROI unavailable.
+              ROI = net profit for this period ÷ invested capital × 100. Dated capital in Management planning
+              takes precedence over Settings. Zero capital leaves ROI unavailable.
             </p>
             <p>
               Sales count at completion, including unpaid invoices. Cheque clearance changes cash receipts.

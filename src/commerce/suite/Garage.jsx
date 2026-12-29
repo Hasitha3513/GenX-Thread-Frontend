@@ -311,6 +311,8 @@ export function Garage() {
                     fields={[
                       ['technician', 'Technician'],
                       ['slot', 'Time', 'time'],
+                      num('duration', 'Duration in minutes', 60, 1, 1440),
+                      num('travelMinutes', 'Travel buffer in minutes', 0, 0, 720),
                     ]}
                   />
                 )}
@@ -330,6 +332,18 @@ export function Garage() {
                         { optional: true },
                       ],
                       num('amount', 'Cash received', 0),
+                      ...(r.costing
+                        ? [
+                            ['labourMode', 'Labour cost', ['Direct', 'Payroll']],
+                            [
+                              'actual',
+                              'New expenses only (LKR) · blank uses estimate excluding payroll',
+                              'number',
+                              '',
+                              { optional: true, min: 0 },
+                            ],
+                          ]
+                        : []),
                       note('Work performed'),
                     ]}
                   />
