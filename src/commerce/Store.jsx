@@ -1,3 +1,4 @@
+import { Showcase } from './care/Showcase'
 import { FinderTools } from './care/Find'
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { belongs, groupsOf, groupPath, seasons, treads } from '../tyreProfile.js'
@@ -145,6 +146,7 @@ function Details({ selected, add }) {
             update(1)
           }}
         />
+        <Showcase p={p} key={p.id} />
         <TyreSpecs p={p} word={t} />
         {sellable(p) ? (
           <>

@@ -1,3 +1,4 @@
+import { TyreCare } from '../care/Desk'
 import { Categories } from '../tyres/Management'
 import { Serials, Warehouse, Claims } from '../suite/Stock'
 import { canReviewRequest } from '../suite/finance.js'
@@ -128,6 +129,7 @@ const sections = [
     'Supply',
     [
       ['inventory', 'Inventory', Boxes],
+      ['tyre-care', 'Tyre care', BookOpen],
       ['tyre-categories', 'Tyre categories', Layers],
       ['batches', 'Stock batches', Layers],
       ['alerts', 'Stock alerts', TriangleAlert],
@@ -498,6 +500,8 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
     case 'inventory':
     case 'alerts':
       return <Inventory low={page === 'alerts'} />
+    case 'tyre-care':
+      return <TyreCare />
     case 'tyre-categories':
       return <Categories />
     case 'batches':

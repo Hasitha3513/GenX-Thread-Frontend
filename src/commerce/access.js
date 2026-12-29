@@ -86,6 +86,7 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'tyre-care',
     'engagement',
     'trade',
     'service',
@@ -113,6 +114,7 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'tyre-care',
     'tyre-categories',
     'planning',
     'treasury',
