@@ -1,3 +1,4 @@
+import { POS, Tills, Suppliers, Bank } from '../suite/Counter'
 import { PettyCash } from './PettyCash'
 import { pettyBalance } from '../petty.js'
 import { Statements } from '../Statements.jsx'
@@ -64,6 +65,15 @@ const sections = [
     [
       ['dashboard', 'Dashboard', LayoutDashboard],
       ['notifications', 'Notifications', Bell],
+    ],
+  ],
+  [
+    'Operations',
+    [
+      ['pos', 'Point of sale', ShoppingCart],
+      ['tills', 'Cash control', Wallet],
+      ['banking', 'Bank matching', Landmark],
+      ['supLedger', 'Supplier ledger', BookUser],
     ],
   ],
   [
@@ -397,6 +407,14 @@ function Notifications({ list, read, setRead }) {
 function MainView({ page, selected, notices, period, setPeriod }) {
   const { db } = useApp()
   switch (page) {
+    case 'pos':
+      return <POS />
+    case 'tills':
+      return <Tills />
+    case 'banking':
+      return <Bank />
+    case 'supLedger':
+      return <Suppliers />
     case 'inventory':
     case 'alerts':
       return <Inventory low={page === 'alerts'} />

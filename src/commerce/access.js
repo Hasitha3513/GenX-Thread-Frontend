@@ -44,8 +44,12 @@ export const grants = {
   Agent: ['route'],
   Customer: ['ask', 'chat', 'accept', 'withdraw', 'checkout', 'cancelOrder', 'request', 'customer'],
 }
+for (const role of ['Manager', 'Sales', 'Accounts', 'Inventory', 'Customer']) grants[role].push('operation')
 const pages = {
   Accounts: [
+    'tills',
+    'banking',
+    'supLedger',
     'petty',
     'ledgers',
     'dashboard',
@@ -61,6 +65,8 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'pos',
+    'tills',
     'ledgers',
     'dashboard',
     'notifications',

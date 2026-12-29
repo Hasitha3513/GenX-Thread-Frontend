@@ -4,8 +4,8 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 branch=$(git branch --show-current)
 case "$branch" in
-  main|feature/accounting-loyalty) ;;
-  *) echo 'Stopped. Switch to main or feature/accounting-loyalty first.' >&2; exit 1 ;;
+  main|feature/accounting-loyalty|feature/hmtp-operations-suite) ;;
+  *) echo 'Stopped. Switch to main or an HMTP feature branch first.' >&2; exit 1 ;;
 esac
 watch=false
 publish=false

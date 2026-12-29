@@ -1,3 +1,5 @@
+import { operation } from './suite/actions.js'
+import { drawer } from './suite/counter.js'
 import { inventory, unknown, machines } from '../catalogue.js'
 
 import { authorize, canVerifyTransfer } from './access.js'
@@ -91,7 +93,20 @@ function post(db, u, a, day) {
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
-    if (amount) db.cash.unshift({ id: next('TX'), date: day, amount, category, ref, method, note, user })
+    if (amount) {
+      const shift = method === 'Cash' && !note.startsWith('Collected on delivery') && drawer(db, user)
+      db.cash.unshift({
+        id: next('TX'),
+        date: day,
+        amount,
+        category,
+        ref,
+        method,
+        note,
+        user,
+        ...(shift ? { shift: shift.id } : {}),
+      })
+    }
   }
   function addCheque(d, amount, data) {
     const bank = required(data.bank),
@@ -289,7 +304,7 @@ function post(db, u, a, day) {
         doc.agent = rep.id
       }
       if (status === 'Completed') doc.completed = day
-      cash(paid, 'Sales', id, method)
+      if (type !== 'operation' || a.op !== 'POS sale') cash(paid, 'Sales', id, method)
     }
     if (deal) {
       deal.status = 'Ordered'
@@ -307,7 +322,11 @@ function post(db, u, a, day) {
   }
   let ref = '',
     event = type
-  if (['petty', 'pettyReview', 'pettyReverse', 'pettySettings'].includes(type)) {
+  if (type === 'operation') {
+    const result = operation({ db, u, a, day, next, cash, make, move, take })
+    ref = result.ref
+    event = result.event
+  } else if (['petty', 'pettyReview', 'pettyReverse', 'pettySettings'].includes(type)) {
     const action = pettyAction(db, a, u, day, next, cash)
     ref = action.ref
     event = action.event

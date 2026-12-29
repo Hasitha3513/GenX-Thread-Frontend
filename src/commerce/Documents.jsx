@@ -484,10 +484,20 @@ export function Document({ id }) {
       </div>
       {!quote && !cancelled && (
         <div className="between wrap">
-          <span>Paid {money(d.paid)}</span>
+          <span>Paid {money(d.paid - (d.returnCredit || 0))}</span>
+          {!!d.returnCredit && <span>Credit {money(d.returnCredit)}</span>}
           <strong>Balance {money(openBalance(d))}</strong>
         </div>
       )}
+      {d.shift &&
+        db.cash
+          .filter((c) => c.ref === d.id && c.category === 'Sales')
+          .map((c) => (
+            <div className="between" key={c.id}>
+              <span>{c.method}</span>
+              <b>{money(c.amount)}</b>
+            </div>
+          ))}
       {db.cheques
         .filter((c) => c.doc === d.id)
         .map((c) => (

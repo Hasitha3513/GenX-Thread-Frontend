@@ -5,6 +5,7 @@ import { defaultPlan } from './rewards.js'
 import { initialTaxes } from './billing.js'
 // Opening balances also migrate old browser databases without inventing receipt dates.
 export function upgrade(db) {
+  db.ops ??= []
   db.agents ??= [
     { id: 'agent', name: 'Kasun Silva', phone: '077 000 0021', areas: ['Colombo', 'Gampaha'], active: true },
     { id: 'agent2', name: 'Anu Fernando', phone: '077 000 0022', areas: ['Kandy', 'Matale'], active: true },

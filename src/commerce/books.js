@@ -129,6 +129,8 @@ export function ledger(db, from = '', to = '9999') {
       if (m.qty < 0) pair(m.date, m.id, 'Stock write-offs', inventory, cost, m.reason)
       else pair(m.date, m.id, inventory, 'Stock clearing', cost, m.reason)
     }
+  for (const r of db.ops || [])
+    if (r.kind === 'supplierReturn') pair(r.date, r.id, ap, inventory, r.amount, r.reason)
   for (const j of db.journals)
     if (j.status === 'Posted') pair(j.date, j.id, j.debit, j.credit, j.amount, j.note)
   return rows.sort((a, b) => b.date.localeCompare(a.date))
