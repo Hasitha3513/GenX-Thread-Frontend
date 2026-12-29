@@ -76,6 +76,8 @@
   position: relative;
 }
 .hm-wish > span {
+  overflow-wrap: anywhere;
+  min-width: 0;
   font:
     italic 600 clamp(1.26rem, 1.72vw, 1.78rem) / 1.25 Georgia,
     'Times New Roman',

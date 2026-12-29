@@ -52,6 +52,7 @@ test('React screens render for representative demo roles and all storefront lang
     'crm',
     'notifications',
     'settings',
+    'settings/seasons',
     'sales',
     'books',
     'ledgers',
@@ -60,7 +61,13 @@ test('React screens render for representative demo roles and all storefront lang
     const html = render('erp')
     assert.ok(html.includes('<h1>') && (route === 'dashboard' || !html.includes('<h1>Dashboard</h1>')), route)
   }
+  location.hash = '#settings/seasons'
+  const calendar = render('erp')
+  assert.match(calendar, /Website preview/)
+  assert.match(calendar, /Add event/)
+  assert.match(calendar, /Preview Christmas/)
   operator = 'sales'
+  assert.ok(!render('erp').includes('Add event'))
   location.hash = '#financials'
   assert.ok(render('erp').includes('<h1>Dashboard</h1>'))
   operator = 'customer'

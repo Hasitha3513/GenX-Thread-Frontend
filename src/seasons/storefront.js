@@ -1,0 +1,23 @@
+import { eventsOn, watchCalendarDate, localDate } from './calendar.js'
+
+// Public pages read only the calendar. They must not seed or modify the demo ERP.
+export const workspaceKey = 'hmtp:commerce:1'
+export function readCalendar(browser = window) {
+  try {
+    return JSON.parse(browser.localStorage.getItem(workspaceKey))?.seasonCalendar
+  } catch {
+    return undefined
+  }
+}
+export function watchStorefront(show, page = document, browser = window, now = Date.now) {
+  const refresh = (date) => show(eventsOn(date, readCalendar(browser))[0] || null)
+  function sync(e) {
+    if (e.key === workspaceKey || e.key === null) refresh(localDate(now()))
+  }
+  const stop = watchCalendarDate(refresh, page, browser, now)
+  browser.addEventListener('storage', sync)
+  return () => {
+    stop()
+    browser.removeEventListener('storage', sync)
+  }
+}

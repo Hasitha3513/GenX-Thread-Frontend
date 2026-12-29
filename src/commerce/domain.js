@@ -1,4 +1,5 @@
 import { priceFor, syncCRM, companyFor } from './suite/crm.js'
+import { saveCalendar } from '../seasons/calendar.js'
 import { gate } from './suite/finance.js'
 import { issueUnits, releaseUnits, validateUnits } from './suite/stock.js'
 import { operation } from './suite/actions.js'
@@ -92,9 +93,17 @@ function post(db, u, a, day) {
   upgrade(db)
   const type = a.type
   authorize(db, u, a)
-  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
+  // A website change has no accounting date, inventory mutation or loyalty posting.
+  if (type === 'seasonSettings') {
+    check(!db.branchId, 'The customer website uses the shared workspace calendar.')
+    const { calendar, event, ref } = saveCalendar(db.seasonCalendar, a, next)
+    db.seasonCalendar = calendar
+    db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
+    return ref
+  }
+  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
   const reason = gate(db, u, a)
   if (reason) {
     const id = next('AUTH')

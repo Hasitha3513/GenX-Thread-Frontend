@@ -1,0 +1,430 @@
+.season-nav {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid #d9dfe6;
+}
+.season-nav a {
+  padding: 0 2px 12px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #606b7b;
+  border-bottom: 3px solid transparent;
+}
+.season-nav a:hover,
+.season-nav a[aria-current] {
+  color: #161b24;
+  border-color: var(--gold);
+}
+.season-toolbar h2 {
+  font-size: 1.45rem;
+}
+.season-toolbar p {
+  margin-top: 5px;
+  font-size: 0.93rem;
+}
+.season-toolbar .btn {
+  min-height: 43px;
+}
+.season-power {
+  font-weight: 700;
+  margin-right: 14px;
+}
+.season-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+}
+.season-switch i {
+  position: relative;
+  width: 40px;
+  height: 23px;
+  border-radius: 20px;
+  background: #c6ccd5;
+  transition: background 0.2s;
+}
+.season-switch i:after {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 17px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #15223236;
+  transition: transform 0.2s;
+}
+.season-switch[aria-checked='true'] i {
+  background: #13755d;
+}
+.season-switch[aria-checked='true'] i:after {
+  transform: translateX(17px);
+}
+.season-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.29fr) minmax(330px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.panel.season-list {
+  padding: 0;
+  overflow: hidden;
+}
+.season-list > .between {
+  padding: 13px 18px;
+}
+.season-list > .between .row > span {
+  font-size: 0.85rem;
+  color: #4a5768;
+  background: #eef1f6;
+  padding: 2px 8px;
+  border-radius: 16px;
+}
+.season-list select {
+  width: 102px;
+  min-height: 38px;
+  padding-block: 6px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.season-entry {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 13px 8px 18px;
+  border-top: 1px solid #e7ebf0;
+}
+.season-entry.picked {
+  background: #fffaea;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.season-summary {
+  padding: 3px 4px 3px 0;
+  text-align: left;
+  justify-content: start;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+}
+.season-summary b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.975rem;
+}
+.season-summary:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.season-summary em {
+  font:
+    700 0.765rem/1.6 DM,
+    sans-serif;
+  color: #146246;
+  background: #dcf6ea;
+  padding: 1px 8px;
+  border-radius: 6px;
+}
+.season-summary small {
+  font-size: 0.85rem;
+  margin-top: 3px;
+}
+.season-entry .icon {
+  color: #4c5968;
+}
+.season-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 41px;
+  height: 41px;
+  border-radius: 11px;
+  color: #7e5106;
+  background: #fff4d6;
+}
+.season-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.icon-christmas,
+.icon-rain {
+  color: #276aa7;
+  background: #e6f2ff;
+}
+.icon-ramadan,
+.icon-eid {
+  color: #156d59;
+  background: #e2f6f0;
+}
+.icon-deepavali,
+.icon-avurudu {
+  color: #ad4c12;
+  background: #ffebda;
+}
+.icon-vesak {
+  color: #854e9e;
+  background: #f3e7fa;
+}
+.season-side {
+  position: sticky;
+  top: 94px;
+  scroll-margin-top: 85px;
+}
+.season-side > p {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  margin: 0 4px;
+}
+.season-visual {
+  min-width: 0;
+}
+.season-visual > .between {
+  margin-bottom: 13px;
+  flex-wrap: wrap;
+}
+.season-language {
+  display: flex;
+  border-radius: 8px;
+  background: #eff2f6;
+  padding: 3px;
+  gap: 2px;
+}
+.season-language button {
+  font-weight: 700;
+  font-size: 0.815rem;
+  color: #55616c;
+  min-width: 32px;
+  padding: 2px 7px;
+  min-height: 28px;
+  border-radius: 6px;
+}
+.season-language button[aria-pressed='true'] {
+  background: white;
+  color: #151b24;
+  box-shadow: 0 1px 4px #1f27361c;
+}
+.season-picture {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 11px;
+  background:
+    linear-gradient(90deg, #0a0d13e8, #0b131952 65%, #0a0d1361),
+    url(/films/work-0.webp) 62% center/cover;
+  height: clamp(208px, 16vw, 285px);
+  container-type: inline-size;
+}
+.season-picture .season-title {
+  position: absolute;
+  top: 35%;
+  left: 6%;
+  color: white;
+  font:
+    800 italic clamp(1.37rem, 8.9cqw, 3.6rem) / 1 'Barlow Condensed',
+    Impact,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+}
+.season-title em {
+  color: var(--gold);
+}
+.hm-studio .hm-keepsake {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.hm-studio .hm-art {
+  width: 45%;
+  height: 60%;
+  margin-right: 4%;
+}
+.hm-studio .hm-cloud {
+  margin: 12% 16% 0 0;
+}
+.hm-studio .hm-wish {
+  padding: 13px 12px;
+  width: 100%;
+  background: linear-gradient(transparent, #000d 59%);
+}
+.hm-studio .hm-wish > span {
+  font-size: clamp(1.02rem, 5cqw, 1.38rem);
+  overflow-wrap: anywhere;
+}
+.hm-studio .hm-wish:lang(si) > span,
+.hm-studio .hm-wish:lang(ta) > span {
+  font-size: 0.93rem;
+  line-height: 1.3;
+}
+.season-caption p {
+  font-size: 0.92rem;
+  margin-top: 4px;
+}
+.season-caption small {
+  margin-top: 5px;
+}
+.season-check {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.season-check label {
+  flex: 1;
+}
+.season-check .btn {
+  min-height: 43px;
+}
+.season-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 25px;
+}
+.season-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.season-dates input[type='date'],
+.season-check input[type='date'] {
+  min-width: 0;
+  padding-inline: 9px;
+}
+.season-editor .stack {
+  gap: 13px;
+}
+.season-editor small {
+  font-size: 0.875rem;
+  margin-top: 4px;
+}
+.season-editor .season-picture {
+  height: 185px;
+}
+.season-editor .season-visual > .between {
+  margin-bottom: 8px;
+}
+.season-priority {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  align-items: center;
+  gap: 14px;
+}
+.season-warning {
+  color: #794800;
+  background: #fff4d7;
+  border-radius: 8px;
+  padding: 9px;
+}
+.link.season-remove {
+  color: #97432f;
+}
+@media (max-width: 1180px) {
+  .season-layout {
+    gap: 15px;
+  }
+  .panel.season-preview {
+    padding: 16px;
+  }
+  .season-summary {
+    gap: 8px;
+  }
+  .season-entry {
+    padding-inline: 10px;
+  }
+  .season-entry .icon {
+    width: 34px;
+  }
+}
+@media (max-width: 880px) {
+  .season-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .season-side {
+    position: static;
+    grid-row: 1;
+  }
+  .season-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .season-preview .season-visual {
+    grid-row: span 3;
+  }
+  .season-preview .season-picture {
+    height: 180px;
+  }
+}
+@media (max-width: 730px) {
+  .season-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .season-editor .season-visual {
+    scroll-margin-top: 75px;
+  }
+  .season-nav {
+    gap: 13px;
+  }
+  .season-nav a {
+    font-size: 0.89rem;
+    gap: 5px;
+  }
+}
+@media (max-width: 650px) {
+  .season-preview {
+    display: flex;
+  }
+  .season-preview > * {
+    width: 100%;
+  }
+  .season-picture .season-title {
+    font-size: 8.7cqw;
+  }
+  .season-side > p {
+    margin: 0;
+  }
+  .season-summary b {
+    font-size: 0.94rem;
+  }
+  .season-entry .season-eye {
+    display: none;
+  }
+  .season-icon {
+    width: 33px;
+    height: 33px;
+  }
+  .season-summary small {
+    font-size: 0.8rem;
+  }
+  .season-entry .season-summary {
+    gap: 8px;
+  }
+  .season-toolbar > .row {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .season-editor .form-end {
+    gap: 12px;
+  }
+  .season-editor .form-end > .row {
+    margin-left: auto;
+  }
+  .season-list > .between {
+    padding: 10px 13px;
+  }
+}
+@media (max-width: 390px) {
+  .season-nav a:first-child svg {
+    display: none;
+  }
+  .season-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

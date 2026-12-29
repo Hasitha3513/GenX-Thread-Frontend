@@ -170,7 +170,20 @@ If the public domain changes, update `origin` in `scripts/metadata.mjs` before r
 
 ## Customer seasonal animations
 
-The public homepage, catalogue, tyre detail pages and store browsing banner use the visitor’s device clock converted to Sri Lanka time. An open page rolls over at Colombo midnight and checks again when a tab returns to the foreground. The page shows its regular design between events. The calendar does not affect prices, opening hours, order dates, checkout, account pages or ERP.
+The public homepage, catalogue, tyre detail pages and store browsing banner use the visitor’s device clock converted to Sri Lanka time. An open page rolls over at Colombo midnight and checks again when a tab returns to the foreground. The page shows its regular design between events. The calendar does not affect prices, opening hours, order dates, checkout, account pages or financial records.
+
+### Manage the calendar
+
+Open `/erp/#settings/seasons` and choose the **Manager** demo workspace, or go to **Settings → Seasonal animations**. The main switch pauses the whole calendar. Each event also has its own switch. Both take effect immediately and preserve the schedules.
+
+1. Select a year, then use the pencil to edit an event or **Add event** to create one. Start and end dates are inclusive. Use **Repeat every year** for a fixed month and day range. For a range crossing New Year, choose an end date in the following year. Edit moving holidays individually for each year.
+2. Choose one of the eight effects and enter optional greetings in English, Sinhala and Tamil. Blank greetings use that effect’s defaults. The event name stays in the ERP. The editor previews changes before you save them.
+3. Use **Preview by date** to see which enabled event wins an overlap. Higher priority wins. The default Christmas Eve, Christmas Day and first fast have priority 60. Use 61–100 to override them. Selecting an event directly previews its artwork even when disabled. Previews leave the customer pages unchanged.
+4. Save edits to apply them. Reopen an edited built-in event to restore its defaults, or a custom event to delete it. Both operations ask for confirmation. Changes appear in the workspace history.
+
+This frontend demo stores the shared branch calendar in the current site’s browser storage. Open customer tabs on the same site and browser profile update automatically. Other devices and browser profiles keep the bundled schedule until a shared backend is connected. The Manager role check is a frontend control only.
+
+### Default calendar
 
 In `src/seasons/calendar.js`, fixed windows cover Christmas (15–31 December), New Year (1–3 January), Sinhala and Tamil New Year (1–16 April) and rain (June). Vesak and Deepavali use five-day windows centred on the listed date. Ramadan runs from the first fast until Eid, which has its own greeting. Christmas Eve and Christmas Day retain snow. The first fast takes priority over the edge of a festive window. Other dated festivals take priority over longer seasonal campaigns.
 

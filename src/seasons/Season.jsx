@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { Pause, Play, X, CloudRain } from 'lucide-react'
-import { greetings, readPreview, watchSeason } from './calendar'
+import { greetings, readPreview } from './calendar'
+import { watchStorefront } from './storefront'
 import { Ornaments } from './Ornaments'
 import { startWeather } from './weather'
 import './season.css'
@@ -13,31 +14,37 @@ const labels = {
   exit: ['Return to automatic theme', 'ස්වයංක්‍රීය තේමාවට යන්න', 'தானியங்கி கருப்பொருளுக்குத் திரும்பு'],
 }
 
-function Scene({ season, placement, preview, exit }) {
+export function Scene({ season, placement, preview, exit, messages, language }) {
+  const studio = placement === 'studio'
   const ref = useRef()
   const [visible, show] = useState(false)
   const [reduce, setReduce] = useState(true)
   const [paused, setPaused] = useState(() => {
     try {
-      return localStorage.getItem(preference) === 'yes'
+      return !studio && localStorage.getItem(preference) === 'yes'
     } catch {
       return false
     }
   })
-  const [lang] = useState(() => {
+  const [visitorLang] = useState(() => {
     try {
       return { si: 1, ta: 2 }[localStorage.getItem('hmtp:lang')] || 0
     } catch {
       return 0
     }
   })
+  const lang = language ?? visitorLang
   const running = visible && !paused && !reduce
   useEffect(() => {
     const mq = matchMedia('(prefers-reduced-motion: reduce)')
     let onscreen = false
     const update = () => {
       setReduce(mq.matches)
-      show(onscreen && !document.hidden && !document.querySelector('dialog[open]'))
+      show(
+        onscreen &&
+          !document.hidden &&
+          (!document.querySelector('dialog[open]') || !!ref.current?.closest('dialog[open]')),
+      )
     }
     const io = new IntersectionObserver(([entry]) => {
       onscreen = entry.isIntersecting
@@ -70,6 +77,7 @@ function Scene({ season, placement, preview, exit }) {
   }, [season, running])
   function toggle() {
     setPaused(!paused)
+    if (studio) return
     try {
       localStorage.setItem(preference, paused ? 'no' : 'yes')
     } catch {}
@@ -85,7 +93,7 @@ function Scene({ season, placement, preview, exit }) {
           <Ornaments season={season} />
         )}
         <div className="hm-wish">
-          <span>{greetings[season][lang]}</span>
+          <span>{messages?.[lang]?.trim() || greetings[season][lang]}</span>
           {!reduce && (
             <button type="button" title={caption} aria-label={caption} onClick={toggle}>
               {paused ? <Play /> : <Pause />}
@@ -116,7 +124,7 @@ export function Season({ placement = 'hero' }) {
   useEffect(() => {
     const sync = () => setPreview(readPreview(location.search))
     sync()
-    const stop = watchSeason(setAutomatic)
+    const stop = watchStorefront(setAutomatic)
     window.addEventListener('popstate', sync)
     return () => {
       stop()
@@ -129,6 +137,12 @@ export function Season({ placement = 'hero' }) {
     history.replaceState(history.state, '', url)
     setPreview(null)
   }
-  const season = preview || automatic
-  return season ? <Scene key={season} {...{ season, placement, preview, exit }} /> : null
+  const season = preview || automatic?.theme
+  return season ? (
+    <Scene
+      key={season}
+      messages={preview ? undefined : automatic.messages}
+      {...{ season, placement, preview, exit }}
+    />
+  ) : null
 }

@@ -9,6 +9,7 @@ import {
   agentProfiles,
   Provider,
   signIn,
+  staffLanding,
   signOut,
   readSession,
 } from './context'
@@ -200,12 +201,14 @@ function Root() {
   const route = location.pathname.split('/')[1]
   const u = readSession()
   if (route === 'login' && u) {
-    location.replace(staff(u) ? '/erp/' : '/account/')
+    location.replace(staff(u) ? staffLanding(u) : '/account/')
     return null
   }
   if (route === 'login') return <Login />
   if ((route === 'account' || route === 'erp') && !u) {
-    location.replace('/login/')
+    location.replace(
+      route === 'erp' && location.hash === '#settings/seasons' ? '/login/?next=seasons' : '/login/',
+    )
     return null
   }
   if (route === 'erp' && !staff(u))

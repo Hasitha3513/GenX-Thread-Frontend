@@ -367,6 +367,7 @@ function Lookup() {
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
   const modules = sections
     .flatMap(([, links]) => links)
+    .concat([['settings/seasons', 'Seasonal animations', Settings]])
     .filter(([key, title]) => canOpen(user.role, key, db) && match(title))
     .slice(0, 6)
   const products = (canOpen(user.role, 'inventory') ? db.products : [])
@@ -440,7 +441,7 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, selected, notices, period, setPeriod }) {
+function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
   const { db } = useApp()
   switch (page) {
     case 'serials':
@@ -528,7 +529,7 @@ function MainView({ page, selected, notices, period, setPeriod }) {
     case 'reports':
       return <Reports />
     case 'settings':
-      return <Preferences />
+      return <Preferences seasonal={seasonal} />
     case 'notifications':
       return <Notifications {...notices} />
     case 'history':
@@ -555,7 +556,8 @@ function BackOffice() {
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
-  const route = hash.startsWith('ledgers/') ? 'ledgers' : hash
+  const seasonal = hash === 'settings/seasons'
+  const route = seasonal ? 'settings' : hash.startsWith('ledgers/') ? 'ledgers' : hash
   const selected =
     route === 'ledgers'
       ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''
@@ -785,6 +787,7 @@ function BackOffice() {
           <MainView
             key={page}
             page={page}
+            seasonal={seasonal}
             selected={selected}
             period={period}
             setPeriod={setPeriod}

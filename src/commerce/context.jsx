@@ -1,3 +1,4 @@
+import { workspaceKey as key } from '../seasons/storefront.js'
 import { atBranch, updateBranch, branches } from './suite/management.js'
 import { storeData } from './suite/crm.js'
 import { dateKey } from './domain.js'
@@ -17,8 +18,7 @@ import { transact, seed, staff, profile, label } from './domain'
 import { upgrade } from './schema.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
-const key = 'hmtp:commerce:1',
-  session = 'hmtp:session'
+const session = 'hmtp:session'
 const currentBranch = () => sessionStorage.getItem('hmtp:branch') || 'HQ'
 function activeDB() {
   return atBranch(load(), currentBranch())
@@ -71,6 +71,11 @@ export function signOut() {
   sessionStorage.removeItem(session)
   location.assign('/login/')
 }
+export function staffLanding(user) {
+  return user?.role === 'Manager' && new URLSearchParams(location.search).get('next') === 'seasons'
+    ? '/erp/#settings/seasons'
+    : '/erp/'
+}
 export function signIn(id) {
   sessionStorage.setItem(session, id)
   const requested = new URLSearchParams(location.search).get('request')
@@ -80,7 +85,7 @@ export function signIn(id) {
   }
   location.replace(
     staff(readSession())
-      ? '/erp/'
+      ? staffLanding(readSession())
       : new URLSearchParams(location.search).get('next') === 'checkout'
         ? '/store/#checkout'
         : '/account/',
@@ -157,7 +162,7 @@ export function Provider({ children }) {
         setDB(current)
         throw Error('Data changed in another tab. Review and try again.')
       }
-      const branch = atBranch(current, currentBranch())
+      const branch = a.type === 'seasonSettings' ? current : atBranch(current, currentBranch())
       result = transact(branch, user, a)
       result.db = updateBranch(current, branch, result.db)
       localStorage.setItem(key, JSON.stringify(result.db))

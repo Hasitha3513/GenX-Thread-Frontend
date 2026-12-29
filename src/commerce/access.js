@@ -28,6 +28,7 @@ export const grants = {
       'plan',
       'payout',
       'settings',
+      'seasonSettings',
       'taxRule',
       'rewardPlan',
       'period',
