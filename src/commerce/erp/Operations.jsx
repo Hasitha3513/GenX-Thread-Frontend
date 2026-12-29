@@ -1,3 +1,4 @@
+import { adjustment as returnAmounts } from '../billing.js'
 import React, { useState } from 'react'
 import { ArrowRightLeft, Plus, SlidersHorizontal, PackagePlus, Pencil } from 'lucide-react'
 import { useApp, Form, Grid, Photo, Field, Badge } from '../context'
@@ -659,7 +660,7 @@ export function People({ supplier }) {
 function Review({ r }) {
   const { db, run, user } = useApp()
   const replacement = item(db, r.exchange)
-  const adjustment = ((replacement?.price || 0) - r.price) * r.qty
+  const adjustment = r.status === 'Pending' ? returnAmounts(db, r, replacement).delta : r.delta
   const pending = r.status === 'Pending' && permit(user, 'resolve')
   const [restock, toggle] = useState(false)
   return (

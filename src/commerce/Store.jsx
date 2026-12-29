@@ -16,7 +16,8 @@ import {
 } from 'lucide-react'
 import { label, stock, sellable, sum, total, money, item, staff } from './domain'
 import { useApp, Logo, useHash, useLocal, Field, Photo, Badge, SearchBox, Empty, signOut } from './context'
-import { ContactForm, showDoc } from './Documents'
+import { bill } from './billing.js'
+import { Charges, ContactForm, showDoc } from './Documents'
 import { groupPatterns, filterMatches, product, sizes, unknown } from '../catalogue'
 import { variantPath } from '../routes'
 import './store.css'
@@ -339,6 +340,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
     return !sellable(p) || stock(p) < l.qty
   })
   const [card, choose] = useState(false)
+  const invoice = bill(lines, db.taxes)
   const fee = delivery === 'Pickup' ? 0 : db.settings.fee
   function submit(e) {
     e.preventDefault()
@@ -351,6 +353,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
       {
         type: 'checkout',
         deal: dealId,
+        expectedTotal: invoice.grand + fee,
         lines,
         delivery,
         ...data,
@@ -517,13 +520,14 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
           <div className="between">
             Subtotal <b>{money(total(lines))}</b>
           </div>
+          <Charges invoice={invoice} />
           <div className="between">
             Delivery <b>{checkout ? money(fee) : 'At checkout'}</b>
           </div>
           <div className="rule" />
           <div className="between">
             <h3>Total</h3>
-            <h2>{money(total(lines) + fee)}</h2>
+            <h2>{money(invoice.grand + fee)}</h2>
           </div>
           <button disabled={invalid} className="btn gold">
             {checkout ? 'Place demo order' : user ? 'Checkout' : 'Sign in to check out'}

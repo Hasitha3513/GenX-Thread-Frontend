@@ -1,3 +1,4 @@
+import { TaxSettings } from './Taxes'
 import React, { useState } from 'react'
 import { Plus, Download } from 'lucide-react'
 import { sum, money, summary, dateKey, methods } from '../domain'
@@ -311,6 +312,7 @@ export function Settings() {
           <button className="btn gold">Save settings</button>
         </form>
       </div>
+      <TaxSettings />
       <div className="panel stack settings">
         <h2>Workspace roles</h2>
         <p>

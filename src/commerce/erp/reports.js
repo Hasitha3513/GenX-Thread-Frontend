@@ -1,3 +1,4 @@
+import { lineShare } from '../billing.js'
 import { batchValue } from '../batches.js'
 import { sum, summary, openBalance, label, stock, alerts, stockState } from '../domain.js'
 export function reports(db, from, to) {
@@ -12,13 +13,17 @@ export function reports(db, from, to) {
   const products = db.products
   const byItem = products
     .map((p) => {
-      const rows = sales.flatMap((d) => d.lines.filter((l) => l.id === p.id))
+      const rows = sales.flatMap((d) =>
+        d.lines
+          .filter((l) => l.id === p.id)
+          .map((l) => ({ ...l, discount: lineShare(d, l, d.bill?.discount || 0) })),
+      )
       return [
         label(p),
         sum(rows, (l) => l.qty),
-        sum(rows, (l) => l.qty * l.price),
+        sum(rows, (l) => l.qty * l.price - l.discount),
         sum(rows, (l) => l.issueCost ?? l.cost * l.qty),
-        sum(rows, (l) => l.qty * l.price - (l.issueCost ?? l.qty * l.cost)),
+        sum(rows, (l) => l.qty * l.price - l.discount - (l.issueCost ?? l.qty * l.cost)),
       ]
     })
     .filter((r) => r[1])

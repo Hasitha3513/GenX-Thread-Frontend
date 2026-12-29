@@ -43,3 +43,47 @@ test('accounts scope and per-record visibility are independent of sidebar links'
     'accounts',
   )
 })
+import { taxRegister, bill } from '../src/commerce/billing.js'
+import { profit } from '../src/commerce/profit.js'
+function activate(post, id, rate, base = 100) {
+  return post('taxRule', { id, name: id, rate, base, enabled: true })
+}
+test('tax snapshots, levy treatment, whole-LKR split returns and non-retroactive rule edits', () => {
+  const { p, post, doc, db } = setup()
+  activate(post, 'VAT', 18)
+  activate(post, 'SSCL', 2.5, 50)
+  const before = profit(db(), dateKey(), dateKey()).net
+  const id = post('Sale', { party: 'customer', method: 'Cash', lines: [{ id: p.id, qty: 3, price: 1003 }] })
+  const invoice = doc(id)
+  assert.equal(invoice.total, 3009 + 542)
+  assert.equal(invoice.bill.levy, 38)
+  assert.equal(profit(db(), dateKey(), dateKey()).net - before, 3009 - 38 - invoice.lines[0].issueCost)
+  activate(post, 'VAT', 15)
+  assert.equal(doc(id).bill.tax, 542)
+  for (let i = 0; i < 3; i++) {
+    const r = post('return', { id, sku: p.id, qty: 1, reason: 'Wrong fit' })
+    post('resolve', { id: r, approve: true, restock: true })
+  }
+  assert.equal(profit(db(), dateKey(), dateKey()).net, before)
+  assert.equal(
+    taxRegister(db()).reduce((s, r) => s + r.amount, 0),
+    0,
+  )
+  assert.throws(() => activate(post, 'SVAT', 5), /read-only/)
+  assert.throws(() => post('taxRule', { name: 's vat', kind: 'Sale', rate: 4, base: 100 }), /unique/)
+})
+test('custom tax scope, quote conversion, PO input and invalid checkout totals', () => {
+  const { p, post, db, doc, checkout } = setup()
+  const line = { id: p.id, qty: 1, price: 10000 }
+  post('taxRule', { name: 'Sample', kind: 'Sale', rate: 2, base: 100, enabled: true })
+  const quote = post('Quote', { party: 'customer', expiry: dateKey(1), lines: [line] })
+  activate(post, 'VAT', 18)
+  assert.equal(doc(post('convert', { id: quote, method: 'Cash' })).total, 10200)
+  assert.throws(() => checkout({ expectedTotal: p.price }), /total changed/)
+  const id = post('Purchase', { party: db().suppliers[0].id, lines: [line] })
+  post('order', { id })
+  post('receive', { id, receipt: { [p.id]: 1 } })
+  assert.equal(doc(id).total, 11800)
+  assert.equal(taxRegister(db()).find((x) => x.ref === id).kind, 'Input')
+  assert.equal(bill([line], db().taxes, false, 1000).grand, 10800)
+})

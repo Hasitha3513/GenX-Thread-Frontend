@@ -1,3 +1,4 @@
+import { initialTaxes } from './billing.js'
 // Opening balances also migrate old browser databases without inventing receipt dates.
 export function upgrade(db) {
   db.agents ??= [
@@ -5,6 +6,7 @@ export function upgrade(db) {
     { id: 'agent2', name: 'Anu Fernando', phone: '077 000 0022', areas: ['Kandy', 'Matale'], active: true },
     { id: 'agent3', name: 'Dilan Perera', phone: '077 000 0023', areas: ['Galle', 'Matara'], active: true },
   ]
+  db.taxes ??= initialTaxes()
   db.settings.capital ??= 10000000
   db.deals ??= []
   db.payouts ??= []

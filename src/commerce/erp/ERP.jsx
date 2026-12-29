@@ -5,6 +5,7 @@ import {
   Boxes,
   Layers,
   Truck,
+  Calculator,
   MessagesSquare,
   Target,
   MapPinned,
@@ -42,6 +43,7 @@ import { Cheques } from './Cheques'
 import { Dispatch, AgentPortal } from './Dispatch'
 import { Performance } from './Performance'
 import { Requests } from '../Negotiation'
+import { Taxes } from './Taxes'
 import './erp.css'
 
 const sections = [
@@ -81,6 +83,7 @@ const sections = [
     [
       ['performance', 'Agent incentives', Target],
       ['profit', 'Profit & ROI', TrendingUp],
+      ['taxes', 'Tax register', Calculator],
       ['finance', 'Income & expenses', Wallet],
       ['reports', 'Reports', ChartNoAxesCombined],
       ['history', 'Activity log', History],
@@ -410,6 +413,8 @@ function MainView({ page, notices, period, setPeriod }) {
       return <Performance />
     case 'profit':
       return <Profit period={period} />
+    case 'taxes':
+      return <Taxes />
     case 'finance':
       return <Finance />
     case 'reports':

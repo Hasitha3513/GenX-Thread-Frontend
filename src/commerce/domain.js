@@ -2,6 +2,7 @@ import { inventory, unknown, machines } from '../catalogue.js'
 
 import { authorize } from './access.js'
 export { permit } from './access.js'
+import { bill, adjustment, configureTax } from './billing.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
 import { allocate, sliceParts, costOf, batchValue } from './batches.js'
@@ -173,7 +174,10 @@ function post(db, u, a, day) {
       date = day
     const delivery = online && src.delivery === 'Delivery'
     const fee = delivery ? db.settings.fee : 0
-    const amount = number(total(lines) + fee, 1, 1000000000000)
+    const invoice = type === 'convert' ? src.bill || bill(lines, []) : bill(lines, db.taxes, buy)
+    const amount = number(invoice.grand + fee, 1, 1000000000000)
+    if (online && src.expectedTotal != null)
+      check(src.expectedTotal === amount, 'The total changed. Review the order.')
     const party = buy
       ? locate(db.suppliers, src.party)
       : online
@@ -213,6 +217,7 @@ function post(db, u, a, day) {
       name: party.name,
       date,
       fee,
+      bill: invoice,
       total: amount,
       paid,
       method,
@@ -527,6 +532,9 @@ function post(db, u, a, day) {
       required(a.category),
     )
     event = sign === 1 ? 'Income recorded' : 'Expense recorded'
+  } else if (type === 'taxRule') {
+    ref = configureTax(db, a, next)
+    event = 'Tax settings updated'
   } else if (type === 'settings') {
     db.settings = {
       name: required(a.name),
@@ -558,7 +566,7 @@ function post(db, u, a, day) {
       r.returnCost = restore ? costOf(restore) : line.cost * r.qty
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
-      r.delta = ((swap ? swap.price : 0) - r.price) * r.qty
+      Object.assign(r, adjustment(db, r, swap))
       cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
       r.resolved = day
     }
@@ -689,6 +697,7 @@ function post(db, u, a, day) {
       }
       check(count, 'Enter at least one received unit.')
       d.status = d.lines.every((l) => l.qty === l.received) ? 'Received' : 'Partial'
+      if (d.status === 'Received') d.receivedOn = day
       event = 'Goods received'
     } else if (['paySale', 'payPO'].includes(type)) {
       check(

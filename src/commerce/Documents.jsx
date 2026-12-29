@@ -1,11 +1,11 @@
 import { canReadDoc, canOpen } from './access'
+import { bill } from './billing.js'
 import React, { useState } from 'react'
 import { Plus, Trash2, FileText } from 'lucide-react'
 import { useApp, Photo, Grid, Field, Form, Badge, Print, Logo, SearchBox } from './context'
 import {
   money,
   stock,
-  total,
   item,
   label,
   openBalance,
@@ -91,12 +91,36 @@ function Payment({ account = false, purchase = false }) {
     </>
   )
 }
+export function Charges({ invoice }) {
+  if (!invoice) return null
+  return (
+    <>
+      {invoice.discount > 0 && (
+        <div className="between">
+          <span>Points discount</span>
+          <strong>−{money(invoice.discount)}</strong>
+        </div>
+      )}
+      {invoice.charges
+        .filter((c) => c.kind !== 'Levy')
+        .map((c) => (
+          <div className="between" key={c.id}>
+            <span>
+              {c.name} · {c.rate}%{c.base !== 100 ? ' on ' + c.base + '%' : ''}
+            </span>
+            <strong>{money(c.amount)}</strong>
+          </div>
+        ))}
+    </>
+  )
+}
 export function CreateDoc({ kind, initial }) {
   const { db, run, show } = useApp()
   const purchase = kind === 'Purchase',
     sale = kind === 'Sale'
   const make = (p) => ({ id: p.id, qty: 1, price: purchase ? p.cost : p.price })
   const [lines, set] = useState(initial ? [make(initial)] : [])
+  const invoice = bill(lines, db.taxes, purchase)
   const modify = (id, part) => set(lines.map((l) => (l.id === id ? { ...l, ...part } : l)))
   const action = sale ? 'Create invoice' : purchase ? 'Save purchase order' : 'Generate quotation'
   return (
@@ -179,8 +203,13 @@ export function CreateDoc({ kind, initial }) {
       ))}
       <Field title="Notes" name="note" placeholder="Optional terms or instructions" maxLength={260} />
       <div className="between">
+        <strong>Merchandise</strong>
+        <b>{money(invoice.base)}</b>
+      </div>
+      <Charges invoice={invoice} />
+      <div className="between">
         <strong>Total (LKR)</strong>
-        <h2>{money(total(lines))}</h2>
+        <h2>{money(invoice.grand)}</h2>
       </div>
     </Form>
   )
@@ -410,6 +439,11 @@ export function Document({ id }) {
           Delivery <b>{money(d.fee)}</b>
         </div>
       )}
+      <div className="between">
+        <b>Merchandise</b>
+        <b>{money(d.bill?.base ?? d.total - d.fee)}</b>
+      </div>
+      <Charges invoice={d.bill} />
       <div className="between">
         <b>Total</b>
         <h2>{money(d.total)}</h2>
