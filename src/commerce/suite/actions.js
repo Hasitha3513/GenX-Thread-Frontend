@@ -6,7 +6,9 @@ import { workshopActions } from './garage.js'
 import { crmActions } from './crm.js'
 import { managementActions } from './management.js'
 import { sharedActions } from '../advanced/shared.js'
+import { sourcingActions } from '../advanced/sourcing.js'
 const operations = {
+  ...sourcingActions,
   ...sharedActions,
   ...managementActions,
   ...crmActions,

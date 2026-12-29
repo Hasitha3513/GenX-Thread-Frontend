@@ -67,6 +67,7 @@ import { Insights } from './Insights'
 import './erp.css'
 
 import { Shared } from '../advanced/Shared'
+import { Sourcing } from '../advanced/Sourcing'
 const sections = [
   [
     'Workspace',
@@ -143,6 +144,7 @@ const sections = [
       ['reports', 'Reports', ChartNoAxesCombined],
       ['history', 'Activity log', History],
       ['shared', 'Workspace controls', Layers],
+      ['sourcing', 'Supply desk', Layers],
       ['settings', 'Settings', Settings],
     ],
   ],
@@ -533,6 +535,8 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
       return <Reports />
     case 'shared':
       return <Shared key={page} />
+    case 'sourcing':
+      return <Sourcing key={page} />
     case 'settings':
       return <Preferences seasonal={seasonal} />
     case 'notifications':

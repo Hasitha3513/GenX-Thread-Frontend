@@ -218,3 +218,5 @@ To review artwork, open `/?previewSeason=christmas`, replacing the last value wi
 ### Operations expansion · frontend only
 
 **Workspace controls (G06–10)** provides a till retry and conflict simulation, branch-local employee logins (Demo123), a before/after history for the last 100 actions, three branch recovery snapshots with isolated restore checks, and simulated card settlement and refund reconciliation. Use fictional records only. Browser storage has a finite quota. Sessions, permissions, event history, snapshots, and duplicate prevention are demonstrations, with no server enforcement or device synchronization. No external payments or messages are sent.
+
+**Supply desk (G11–15)** compares bids, creates purchase drafts, checks partial receipts against supplier bills and allocates prepaid container costs by weight or value. Assign warehouse bins by lot. Managers dispatch and receive branch transfers from Colombo. Short quantities stay in transit.
