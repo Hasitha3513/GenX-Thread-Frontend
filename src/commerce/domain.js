@@ -1,3 +1,4 @@
+import { refreshHolds } from './advanced/service.js'
 import { conflict } from './advanced/offline.js'
 import { bulkCheckout } from './advanced/engagement.js'
 import { remaining, trip, refreshCode } from './advanced/trade.js'
@@ -20,6 +21,7 @@ import {
   configureTenders,
   track,
   paymentChoices,
+  terms,
   pickupBlock,
   canConvertPickup,
   creditDue,
@@ -736,7 +738,37 @@ function post(db, u, a, day, approved = false) {
         orig.paid += r.credit
         if (orig.paid === orig.total) orig.settled = day
       }
-      cash(r.delta + (r.credit || 0), swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
+      const settlement = r.delta + (r.credit || 0)
+      if (settlement < 0) {
+        check(
+          u.role === 'Manager' || (r.requestedBy !== user && orig.user !== user),
+          'Independent refund review required.',
+        )
+        let due = -settlement
+        const before = db.returns.filter((x) => x.doc === orig.id && x.id !== r.id && x.status === 'Approved')
+        const sources = db.cash.filter((c) => c.ref === orig.id && c.category === 'Sales' && c.amount > 0)
+        const methods = [...new Set(sources.map((c) => c.method))]
+        for (const method of methods) {
+          const cap =
+            sum(
+              sources.filter((c) => c.method === method),
+              (c) => c.amount,
+            ) +
+            sum(
+              db.cash.filter(
+                (c) => before.some((x) => x.id === c.ref) && c.method === method && c.amount < 0,
+              ),
+              (c) => c.amount,
+            )
+          const n = Math.min(due, Math.max(0, cap))
+          if (n) {
+            cash(-n, swap ? 'Exchange' : 'Refund', r.id, method, r.doc)
+            due -= n
+          }
+        }
+        if (due) cash(-due, swap ? 'Exchange' : 'Refund', r.id, 'Cash', r.doc)
+      } else cash(settlement, 'Exchange', r.id, a.method || 'Cash', r.doc)
+      r.reviewedBy = user
       r.resolved = day
     } else r.status = 'Rejected'
     event = 'Return ' + r.status.toLowerCase()
@@ -746,6 +778,17 @@ function post(db, u, a, day, approved = false) {
     const sale = d.type === 'Sale',
       purchase = d.type === 'Purchase'
     if (!staff(u)) check(sale && d.party === user, 'This order belongs to another customer.')
+    if (
+      (type === 'fulfil' && d.status === 'Ready') ||
+      (type === 'route' && ['Dispatch', 'Part', 'Deliver'].includes(a.step))
+    )
+      if (type === 'route' && d.dueDate && openBalance(d) > 0) {
+        const t = terms(db, d.party, day)
+        check(
+          t.enabled && !t.overdue && t.used <= t.limit,
+          'Credit hold. Collect payment or review credit terms before dispatch.',
+        )
+      }
     if (
       (type === 'fulfil' && d.status === 'Ready') ||
       (type === 'route' && ['Dispatch', 'Part', 'Deliver'].includes(a.step))
@@ -933,6 +976,11 @@ function post(db, u, a, day, approved = false) {
           sale ? db.tenders.receipts.includes(a.method) : methods.includes(a.method),
           'Select a valid payment method.',
         )
+      if (purchase)
+        check(
+          !db.ops.some((x) => x.kind === 'supplierBill' && x.po === d.id && x.variance),
+          'Resolve supplier bill disputes before payment.',
+        )
       const amt = number(a.amount, 1, payable(db, d))
       d.originalMethod ??= d.method
       d.method = a.method
@@ -967,6 +1015,7 @@ function post(db, u, a, day, approved = false) {
         price: l.price,
         exchange: a.exchange || '',
         reason: required(a.reason),
+        requestedBy: user,
         status: 'Pending',
       })
       event = 'Return requested'
@@ -1012,6 +1061,7 @@ export function transact(db, user, action, day = dateKey()) {
       { id: requestId, user: user.id, body: JSON.stringify(body), ref },
       ...(db.requests || []),
     ].slice(0, 50)
+  if (!next.branchId) refreshHolds(next)
   trace(db, next, user, day, action, ref)
   next.revision++
   return { db: next, ref }

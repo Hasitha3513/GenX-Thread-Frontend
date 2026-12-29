@@ -154,7 +154,11 @@ export const sharedActions = {
             ? doc.total
             : total(
                 db.returns.filter((x) => x.doc === doc.id && x.status === 'Approved'),
-                (x) => Math.max(0, -x.delta - (x.credit || 0)),
+                (x) =>
+                  -total(
+                    db.cash.filter((c) => c.ref === x.id && c.method === 'Card demo' && c.amount < 0),
+                    'amount',
+                  ),
               )
         ensure(refunded + value <= credit, 'Match a cancellation or approved refund first.')
       }

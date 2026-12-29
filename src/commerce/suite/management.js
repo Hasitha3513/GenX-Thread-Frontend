@@ -16,6 +16,7 @@ import { month } from './finance.js'
 import { earnings } from '../performance.js'
 import { addDays } from '../orders.js'
 import { batchValue } from '../batches.js'
+import { refreshHolds } from '../advanced/service.js'
 import { upgrade } from '../schema.js'
 export function branches(root) {
   return [root, ...(root.branches || [])]
@@ -27,6 +28,7 @@ export function updateBranch(root, active, result) {
   if (active === root) return result
   const updated = structuredClone(root)
   updated.branches[updated.branches.findIndex((b) => b.branchId === active.branchId)] = result
+  refreshHolds(updated)
   updated.revision++
   return updated
 }

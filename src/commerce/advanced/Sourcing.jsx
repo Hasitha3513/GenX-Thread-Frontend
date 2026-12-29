@@ -102,7 +102,23 @@ function Matching() {
       <Table
         headers="ID|Invoice|PO|SKU|Matched|Disputed"
         rows={records(db, 'supplierBill').map((x) => [x.id, x.bill, x.po, x.sku, x.matched, x.variance])}
-        actions={([id, , , , , v]) => !!v && ok && <Act op="Recheck bill" params={{ id }} />}
+        actions={([id, , , , , v]) =>
+          !!v &&
+          ok && (
+            <>
+              <Act op="Recheck bill" params={{ id }} />
+              <Act
+                op="Correct supplier bill"
+                params={{ id }}
+                fields={[
+                  num('qty', 'Revised quantity', 1, 1),
+                  num('price', 'Corrected unit price', 1, 1),
+                  txt('note', 'Corrected document reference'),
+                ]}
+              />
+            </>
+          )
+        }
       />
     </>
   )

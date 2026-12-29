@@ -113,6 +113,7 @@ export const workshopActions = {
           !mounted(db, x.id),
         'Choose an unmounted, delivered tyre for this customer.',
       )
+      ensure(!get(db.batches, x.batch).recall, 'Batch recall blocks fitting.')
       ensure(
         v.size.toLowerCase() === get(db.products, x.sku).size.toLowerCase(),
         'Vehicle and tyre sizes must match.',
@@ -264,6 +265,10 @@ export const workshopActions = {
         ensure(
           x.party === party && x.status === 'Issued' && !mounted(db, x.id),
           'Check ownership and remove tyre first.',
+        )
+        ensure(
+          !rows('claim').some((c) => c.unit === x.id && c.status !== 'Declined'),
+          'Resolve warranty first.',
         )
         x.status = 'Bought back'
       }

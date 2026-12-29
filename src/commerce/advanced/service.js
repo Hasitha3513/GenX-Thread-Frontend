@@ -1,30 +1,93 @@
 import { get, choice, required, amount, ensure, selling, supply, records, total } from '../suite/core.js'
 export { wheelSlots } from '../suite/garage.js'
 import { wheelSlots } from '../suite/garage.js'
-export function affected(db, batch) {
-  return db.docs
-    .filter((d) => d.type === 'Sale' && d.status !== 'Cancelled')
-    .flatMap((d) =>
-      d.lines.flatMap((l) => {
-        const qty = total(
+function direct(db, batch) {
+  const out = []
+  for (const d of db.docs.filter((x) => x.type === 'Sale' && x.status !== 'Cancelled')) {
+    const exchanges = db.returns.filter((r) => r.doc === d.id && r.status === 'Approved' && r.exchange)
+    const replacements = records(db, 'claim').filter(
+      (c) =>
+        c.invoice === d.id &&
+        c.replacement &&
+        records(db, 'unit').some((t) => t.serial === c.replacement && t.batch === batch),
+    )
+    const qty =
+      total([...d.lines, ...exchanges], (l) =>
+        total(
           (l.parts || []).filter((x) => x.batch === batch),
           'qty',
+        ),
+      ) + replacements.length
+    if (qty) {
+      const units = records(db, 'unit').filter((t) => t.invoice === d.id && t.batch === batch)
+      const fitted = records(db, 'fit')
+        .filter((f) => !f.removed && units.some((u) => u.id === f.unit))
+        .map((f) => records(db, 'vehicle').find((v) => v.id === f.vehicle)?.name)
+      out.push({
+        id: d.id,
+        name: [d.name, ...fitted].join(' · '),
+        qty,
+        phone: d.phone,
+        serials: units.map((x) => x.serial),
+      })
+    }
+  }
+  return out
+}
+export function affected(db, batch) {
+  const remote = records(db, 'recall').find((x) => x.batch === batch)?.linked || []
+  return [...direct(db, batch), ...remote]
+}
+// A transfer creates a new local lot. Traverse receipt edges in both directions,
+// including multiple transfers and split receipts, without equating local lot IDs.
+export function refreshHolds(root) {
+  if (!root.branches?.length) return
+  const branches = [root, ...root.branches],
+    key = (b, id) => (b.branchId || 'HQ') + '/' + id,
+    edges = new Map()
+  function link(a, b) {
+    if (!edges.has(a)) edges.set(a, new Set())
+    edges.get(a).add(b)
+  }
+  for (const t of records(root, 'transfer'))
+    for (const r of t.receipts || []) {
+      const left = t.source + '/' + t.lot,
+        right = t.destination + '/' + r.batch
+      link(left, right)
+      link(right, left)
+    }
+  const lots = new Map()
+  for (const b of branches)
+    for (const l of b.batches) {
+      lots.set(key(b, l.id), [b, l])
+      if (l.inherited) {
+        delete l.inherited
+        delete l.recall
+      }
+    }
+  for (const b of branches)
+    for (const r of records(b, 'recall').filter((r) => r.status === 'Open')) {
+      const start = key(b, r.batch),
+        found = new Set([start])
+      for (const n of found) for (const x of edges.get(n) || []) found.add(x)
+      found.delete(start)
+      r.linked = []
+      for (const n of found) {
+        if (!lots.has(n)) continue
+        const [branch, lot] = lots.get(n)
+        if (!lot.recall) {
+          lot.inherited = true
+          lot.recall = (b.branchId || 'HQ') + '/' + r.id
+        }
+        r.linked.push(
+          ...direct(branch, lot.id).map((d) => ({
+            ...d,
+            id: n + '/' + d.id,
+            name: (branch.branchName || 'HQ') + ' · ' + d.name,
+          })),
         )
-        return qty
-          ? [
-              {
-                id: d.id,
-                name: d.name,
-                qty,
-                phone: d.phone,
-                serials: records(db, 'unit')
-                  .filter((x) => x.invoice === d.id && x.batch === batch)
-                  .map((x) => x.serial),
-              },
-            ]
-          : []
-      }),
-    )
+      }
+    }
 }
 export const serviceActions = {
   'Recall batch': [

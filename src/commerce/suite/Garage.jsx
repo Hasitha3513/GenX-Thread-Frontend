@@ -46,6 +46,7 @@ function Fitment({ vehicle: v, units, customer }) {
   const spare = units.filter(
     (x) =>
       x.status === 'Issued' &&
+      !db.batches.find((b) => b.id === x.batch)?.recall &&
       !mounted(db, x.id) &&
       item(db, x.sku).size.toLowerCase() === v.size.toLowerCase(),
   )

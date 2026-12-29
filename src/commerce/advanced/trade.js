@@ -1,20 +1,29 @@
 import { catalogue, unknown } from '../../catalogue.js'
 import { ensure, get, records, total, choice, required, amount, date, selling } from '../suite/core.js'
 import { free } from '../suite/crm.js'
+const mismatch = (m, p) => m.id !== p.id && p.active && !exactVariant(m, p)
+export const exactVariant = (m, p) =>
+  p?.active &&
+  ['size', 'brand', 'name', 'rating', 'construction'].every(
+    (k) => (m[k] || '').trim().toLowerCase() === (p[k] || '').trim().toLowerCase(),
+  )
 export function listing(db, model, day) {
   const key = records(db, 'mapping').find((x) => x.model === model.id)?.sku || model.id
   const p = db.products.find((p) => p.id === key)
-  const state = !p
-    ? 'Unlinked'
-    : !p.active
-      ? 'Hidden'
-      : p.verify || !p.size || !p.construction || p.construction === unknown
-        ? 'Check specifications'
-        : !(p.price > 0)
-          ? 'Missing price'
-          : free(db, p, day) < 1
-            ? 'Out of stock'
-            : 'Available'
+  const state =
+    p && mismatch(model, p)
+      ? 'Check specifications'
+      : !p
+        ? 'Unlinked'
+        : !p.active
+          ? 'Hidden'
+          : p.verify || !p.size || !p.construction || p.construction === unknown
+            ? 'Check specifications'
+            : !(p.price > 0)
+              ? 'Missing price'
+              : free(db, p, day) < 1
+                ? 'Out of stock'
+                : 'Available'
   return { p, state }
 }
 const keys = ['make', 'model', 'year', 'variant', 'axle']
@@ -65,10 +74,7 @@ export const tradeActions = {
     ({ db, a, add }) => {
       const m = get(catalogue, a.model),
         p = get(db.products, a.sku)
-      ensure(
-        m.size === p.size && m.brand === p.brand && p.active,
-        'Match the active SKU to the model brand and size.',
-      )
+      ensure(exactVariant(m, p), 'Match the active SKU to the pattern, size, construction and rating.')
       return add('mapping', { model: m.id, sku: p.id, reason: required(a.note) }, 'MAP')
     },
   ],

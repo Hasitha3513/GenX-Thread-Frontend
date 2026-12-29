@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { exactVariant } from './trade.js'
 import { catalogue } from '../../catalogue'
 import {
   Board,
@@ -31,7 +32,7 @@ function Mapping() {
       })}
       actions={([model]) => {
         const m = catalogue.find((x) => x.id === model),
-          options = db.products.filter((p) => p.active && p.size === m.size && p.brand === m.brand)
+          options = db.products.filter((p) => exactVariant(m, p))
         return options.length ? (
           <Act
             op="Map variant"
@@ -234,7 +235,11 @@ export function Trade() {
       title="Sales fulfilment"
       subtitle="Link the public catalogue to stock and follow orders to handover."
       panels={[
-        ['Catalogue', 'Match the brand and size. Unavailable variants stay on enquiry.', Mapping],
+        [
+          'Catalogue',
+          'Match the exact pattern, size, construction and rating. Unavailable variants stay on enquiry.',
+          Mapping,
+        ],
         ['Fitment', 'Only a manager can verify vehicle specifications.', Fitment],
         ['Revisions', 'A revised offer needs customer acceptance before conversion.', Versions, ['Sales']],
         [

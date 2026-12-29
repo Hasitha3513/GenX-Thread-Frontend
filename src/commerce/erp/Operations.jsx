@@ -674,7 +674,11 @@ function Review({ r, db, run, user }) {
   const replacement = item(db, r.exchange)
   const adjustment = r.status === 'Pending' ? returnAmounts(db, r, replacement).delta : r.delta
   const credit = Math.min(openBalance(db.docs.find((d) => d.id === r.doc)), Math.max(0, -adjustment))
-  const pending = r.status === 'Pending' && permit(user, 'resolve')
+  const needsOther =
+    user.role !== 'Manager' &&
+    adjustment + credit < 0 &&
+    (r.requestedBy === user.id || db.docs.find((d) => d.id === r.doc)?.user === user.id)
+  const pending = r.status === 'Pending' && permit(user, 'resolve') && !needsOther
   const [restock, toggle] = useState(false)
   const [serials, select] = useState([])
   const [scan, setScan] = useState('')
@@ -814,6 +818,7 @@ function Review({ r, db, run, user }) {
         <>
           <Badge>{r.status}</Badge>
           {!!r.serials?.length && <small>Returned serials · {r.serials.join(', ')}</small>}
+          {needsOther && r.status === 'Pending' && <p>Independent refund review required.</p>}
           {r.status === 'Approved' && (
             <p>
               {r.inspection?.status || (r.restock ? 'Restocked' : 'Kept out of sellable stock')} · Net

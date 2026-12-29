@@ -179,6 +179,17 @@ export const sourcingActions = {
       )
     },
   ],
+  'Correct supplier bill': [
+    finance,
+    ({ db, a, find, day, u }) => {
+      const b = find('supplierBill'),
+        l = get(matchRows(db), b.po + '|' + b.sku)
+      ensure(b.variance && amount(a.price) === l.price, 'Confirm the original PO price.')
+      const qty = amount(a.qty, 1, l.open + b.matched)
+      ;(b.corrections ??= []).push({ day, user: u.id, price: b.price, qty: b.qty, note: required(a.note) })
+      return Object.assign(b, { qty, price: l.price, matched: qty, variance: 0 })
+    },
+  ],
   'Recheck bill': [
     finance,
     ({ db, find }) => {
