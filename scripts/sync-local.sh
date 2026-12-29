@@ -2,7 +2,11 @@
 # One-shot by default. Watch mode never stages or commits files.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-branch=feature/accounting-loyalty
+branch=$(git branch --show-current)
+case "$branch" in
+  main|feature/accounting-loyalty) ;;
+  *) echo 'Stopped. Switch to main or feature/accounting-loyalty first.' >&2; exit 1 ;;
+esac
 watch=false
 publish=false
 for arg in "$@"; do
@@ -12,6 +16,11 @@ for arg in "$@"; do
     *) echo "Usage: bash scripts/sync-local.sh [--watch] [--push]" >&2; exit 2 ;;
   esac
 done
+
+if [[ "$branch" == main ]] && "$publish"; then
+  echo 'Main sync is pull-only. Publish reviewed changes through a feature branch.' >&2
+  exit 2
+fi
 
 verify_remote() {
   case "$1" in
@@ -33,7 +42,7 @@ check_worktree() {
     return 1
   fi
 }
-sync_feature() {
+sync_branch() {
   check_worktree || return 1
   git fetch --quiet --no-tags origin "refs/heads/$branch:refs/remotes/origin/$branch" || return 1
   check_worktree || return 1
@@ -47,6 +56,9 @@ sync_feature() {
   elif git merge-base --is-ancestor "$remote" "$local_commit"; then
     if "$publish"; then
       git push origin "$local_commit:refs/heads/$branch" || return 1
+    elif [[ "$branch" == main ]]; then
+      echo 'Main has local commits. Review them before synchronising.' >&2
+      exit 1
     else
       echo 'Local commits ahead. Use --push to publish them.' >&2
       return 1
@@ -59,9 +71,9 @@ sync_feature() {
 if "$watch"; then
   echo "Watching $branch every 60 seconds. Push committed work: $publish. Press Ctrl+C to stop."
   while true; do
-    sync_feature || echo 'Retrying in 60 seconds.' >&2
+    sync_branch || echo 'Retrying in 60 seconds.' >&2
     sleep 60
   done
 else
-  sync_feature
+  sync_branch
 fi
