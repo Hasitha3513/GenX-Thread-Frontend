@@ -1,7 +1,7 @@
-import { inventory, groupPatterns, variantList } from './catalogue.js'
+import { catalogue, groupPatterns, variantList } from './catalogue.js'
 
 export const directory = '/tyres/'
-export const models = groupPatterns(inventory).map(([p]) => p)
+export const models = groupPatterns(catalogue).map(([p]) => p)
 const slug = (text) =>
   text
     .toLowerCase()

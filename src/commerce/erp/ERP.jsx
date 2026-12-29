@@ -1,3 +1,11 @@
+import { Serials, Warehouse, Claims } from '../suite/Stock'
+import { canReviewRequest } from '../suite/finance.js'
+import { Financials, Limits } from '../suite/Finance'
+import { Garage } from '../suite/Garage'
+import { CRM } from '../suite/CRM'
+import { reminders } from '../suite/crm'
+import { Owner, Analytics, Routes, PeopleDesk, Approvals, Builder, pending } from '../suite/Management'
+import { POS, Tills, Suppliers, Bank } from '../suite/Counter'
 import { PettyCash } from './PettyCash'
 import { pettyBalance } from '../petty.js'
 import { Statements } from '../Statements.jsx'
@@ -63,7 +71,36 @@ const sections = [
     'Workspace',
     [
       ['dashboard', 'Dashboard', LayoutDashboard],
+      ['approvals', 'Approval centre', CheckCheck],
+      ['owner', 'Owner dashboard', TrendingUp],
       ['notifications', 'Notifications', Bell],
+    ],
+  ],
+  [
+    'Operations',
+    [
+      ['pos', 'Point of sale', ShoppingCart],
+      ['tills', 'Cash control', Wallet],
+      ['banking', 'Bank matching', Landmark],
+      ['serials', 'Tyre passports', Layers],
+      ['warehouse', 'Stock control', Boxes],
+      ['claims', 'Warranty claims', BookOpen],
+      ['financials', 'Financial planning', Calculator],
+      ['authorise', 'Spending limits', HandCoins],
+      ['garage', 'Fleet & workshop', Truck],
+      ['crm', 'Sales & CRM', Contact],
+
+      ['supLedger', 'Supplier ledger', BookUser],
+    ],
+  ],
+  [
+    'Management tools',
+    [
+      ['insights', 'Business insights', ChartNoAxesCombined],
+      ['routes', 'Route planning', MapPinned],
+      ['payroll', 'Team & payroll', Users],
+
+      ['builder', 'Report builder', FileText],
     ],
   ],
   [
@@ -329,13 +366,24 @@ function Lookup() {
   const { db, user, show } = useApp()
   const [q, set] = useState('')
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
+  const modules = sections
+    .flatMap(([, links]) => links)
+    .concat([['settings/seasons', 'Seasonal animations', Settings]])
+    .filter(([key, title]) => canOpen(user.role, key, db) && match(title))
+    .slice(0, 6)
   const products = (canOpen(user.role, 'inventory') ? db.products : [])
     .filter((p) => match(label(p) + ' ' + p.id))
     .slice(0, 5)
   const docs = db.docs.filter((d) => canReadDoc(user, d) && match(d.id + ' ' + d.name)).slice(0, 5)
   return (
     <div className="stack">
-      <SearchBox value={q} onChange={set} placeholder="Tyre, size, invoice, customer…" />
+      <SearchBox value={q} onChange={set} placeholder="Module, tyre, invoice, customer…" />
+      {modules.map(([key, title, Icon]) => (
+        <a key={key} className="row record" href={'#' + key}>
+          <Icon />
+          {title}
+        </a>
+      ))}
       {docs.map((d) => (
         <button className="between record" key={d.id} onClick={() => showDoc(show, d.id)}>
           <strong>
@@ -350,7 +398,7 @@ function Lookup() {
           <small>{stock(p)} in stock</small>
         </button>
       ))}
-      {!docs.length && !products.length && <Empty />}
+      {!modules.length && !docs.length && !products.length && <Empty />}
     </div>
   )
 }
@@ -394,9 +442,43 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, selected, notices, period, setPeriod }) {
+function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
   const { db } = useApp()
   switch (page) {
+    case 'serials':
+      return <Serials />
+    case 'warehouse':
+      return <Warehouse />
+    case 'claims':
+      return <Claims />
+    case 'financials':
+      return <Financials />
+    case 'authorise':
+      return <Limits />
+    case 'garage':
+      return <Garage />
+    case 'crm':
+      return <CRM />
+    case 'owner':
+      return <Owner />
+    case 'insights':
+      return <Analytics />
+    case 'routes':
+      return <Routes />
+    case 'payroll':
+      return <PeopleDesk />
+    case 'approvals':
+      return <Approvals />
+    case 'builder':
+      return <Builder />
+    case 'pos':
+      return <POS />
+    case 'tills':
+      return <Tills />
+    case 'banking':
+      return <Bank />
+    case 'supLedger':
+      return <Suppliers />
     case 'inventory':
     case 'alerts':
       return <Inventory low={page === 'alerts'} />
@@ -448,7 +530,7 @@ function MainView({ page, selected, notices, period, setPeriod }) {
     case 'reports':
       return <Reports />
     case 'settings':
-      return <Preferences />
+      return <Preferences seasonal={seasonal} />
     case 'notifications':
       return <Notifications {...notices} />
     case 'history':
@@ -475,7 +557,8 @@ function BackOffice() {
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
-  const route = hash.startsWith('ledgers/') ? 'ledgers' : hash
+  const seasonal = hash === 'settings/seasons'
+  const route = seasonal ? 'settings' : hash.startsWith('ledgers/') ? 'ledgers' : hash
   const selected =
     route === 'ledgers'
       ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''
@@ -507,6 +590,24 @@ function BackOffice() {
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
   const list = [
+    ...db.ops
+      .filter((x) => x.kind === 'approval' && canReviewRequest(user, x))
+      .map((x) => ({
+        id: x.id,
+        title: x.reason + ' approval · ' + x.id,
+        detail: 'Requested by ' + x.user + ' · ' + x.date,
+        icon: CheckCheck,
+        page: 'authorise',
+      })),
+    ...(canOpen(user.role, 'crm')
+      ? reminders(db, dateKey()).map((x) => ({
+          id: x.key,
+          title: x.type + ' · ' + x.ref,
+          detail: x.due + ' · ' + x.detail,
+          icon: Bell,
+          page: 'crm',
+        }))
+      : []),
     ...(user.role === 'Inventory'
       ? []
       : [
@@ -548,6 +649,17 @@ function BackOffice() {
             detail: r.reason,
           })),
         ]),
+    ...(canOpen(user.role, 'warehouse')
+      ? db.returns
+          .filter((r) => r.inspection?.status === 'Quarantined')
+          .map((r) => ({
+            id: 'hold-' + r.id,
+            icon: Boxes,
+            title: 'Inspect return · ' + r.id,
+            detail: r.qty + ' × ' + r.label + ' · Stock control → Quarantine',
+            page: 'warehouse',
+          }))
+      : []),
     ...(canOpen(user.role, 'petty') && db.pettyPolicy.active && pettyBalance(db) <= db.pettyPolicy.low
       ? [
           {
@@ -602,6 +714,7 @@ function BackOffice() {
   ]
   const unread = list.filter((x) => !read.includes(x.id)).length
   const counts = {
+    approvals: pending(db).length,
     offers: list.filter((n) => n.page === 'offers').length,
     notifications: unread,
     petty: list.filter((n) => n.page === 'petty').length,
@@ -681,7 +794,9 @@ function BackOffice() {
               </b>
               <div>
                 <strong>{user.name}</strong>
-                <small>Colombo · {user.role}</small>
+                <small>
+                  {db.branchName || 'Colombo'} · {user.role}
+                </small>
               </div>
             </div>
             <button className="icon" title="Sign out" aria-label="Sign out" onClick={signOut}>
@@ -693,6 +808,7 @@ function BackOffice() {
           <MainView
             key={page}
             page={page}
+            seasonal={seasonal}
             selected={selected}
             period={period}
             setPeriod={setPeriod}

@@ -1,3 +1,4 @@
+import { SeasonalSettings, SettingsTabs } from './SeasonalSettings'
 import { TenderSettings } from './TenderSettings'
 import { PettySettings } from './PettyCash'
 import { StatementSettings } from '../Statements.jsx'
@@ -273,11 +274,13 @@ export function Reports() {
     </Page>
   )
 }
-export function Settings() {
+export function Settings({ seasonal = false }) {
   const { db, run } = useApp()
   const cfg = db.settings
+  if (seasonal) return <SeasonalSettings />
   return (
     <Page title="Settings" note="Changes apply to this browser’s demo workspace.">
+      <SettingsTabs />
       <div className="panel stack settings">
         <h2>Documents & checkout</h2>
         <form

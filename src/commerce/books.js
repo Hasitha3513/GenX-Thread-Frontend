@@ -20,6 +20,8 @@ const validDay = (s) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s)
 export function journalAction(db, a, user, day, next) {
   if (a.type === 'period') {
+    if (db.yearEnd && (!a.through || a.through < db.yearEnd))
+      throw Error('A closed financial year cannot be reopened here.')
     if (a.through && (!validDay(a.through) || a.through >= day))
       throw Error('Only previous days can be closed.')
     db.closedThrough = a.through || ''
@@ -97,6 +99,8 @@ export function ledger(db, from = '', to = '9999') {
       Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
       Cancellation: advance,
       Procurement: ap,
+      Import: inventory,
+      Asset: 'Equipment',
       Expense: 'Operating expenses',
       'Other income': 'Other income',
     }[c.category]
@@ -118,10 +122,14 @@ export function ledger(db, from = '', to = '9999') {
     const date = r.resolved || r.date
     pair(date, r.id, pool, 'Sales', r.net ?? r.delta, 'Return or exchange')
     pair(date, r.id, pool, 'Output tax', r.tax, 'Return tax')
+    if (r.credit) pair(date, r.id, pool, ar, r.credit, 'Offset unpaid invoice')
     levy(date, r.id, r.levy)
     const original = db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)
     const restored = r.restock ? (r.returnCost ?? (original?.cost || 0) * r.qty) : 0
-    pair(date, r.id, 'Cost of sales', inventory, (r.issueCost || 0) - restored, 'Return cost')
+    // An exchange leaves inventory on approval. A quarantined return comes
+    // back at its original cost only on the later inspection release date.
+    pair(date, r.id, 'Cost of sales', inventory, r.issueCost || 0, 'Exchange cost')
+    pair(r.restockedOn || date, r.id, inventory, 'Cost of sales', restored, 'Return restocked')
   }
   for (const m of db.moves)
     if (m.ref === 'Adjustment' || (m.ref === m.sku && m.reason === 'Opening stock')) {
@@ -129,6 +137,13 @@ export function ledger(db, from = '', to = '9999') {
       if (m.qty < 0) pair(m.date, m.id, 'Stock write-offs', inventory, cost, m.reason)
       else pair(m.date, m.id, inventory, 'Stock clearing', cost, m.reason)
     }
+  for (const r of db.ops || [])
+    if (r.kind === 'supplierReturn') pair(r.date, r.id, ap, inventory, r.amount, r.reason)
+  for (const r of db.ops || []) {
+    if (r.kind === 'opening') pair(r.asOf, r.id, r.debit, r.credit, r.amount, r.note)
+    if (r.kind === 'depreciation')
+      pair(r.date, r.id, 'Depreciation expense', 'Accumulated depreciation', r.amount, r.asset)
+  }
   for (const j of db.journals)
     if (j.status === 'Posted') pair(j.date, j.id, j.debit, j.credit, j.amount, j.note)
   return rows.sort((a, b) => b.date.localeCompare(a.date))

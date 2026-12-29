@@ -22,6 +22,7 @@ import {
 } from '../src/fitSequence.js'
 import { rigs } from '../src/fitRigs.js'
 import { inventory } from '../src/catalogue.js'
+import { enquiryTypes } from '../src/vehicleGroups.js'
 
 test('one World section holds the globe and all five fittings before the finder', () => {
   const app = readFileSync('src/app.jsx', 'utf8')
@@ -40,7 +41,7 @@ test('one World section holds the globe and all five fittings before the finder'
   )
   for (const v of vehicles) {
     if (v.category) assert.ok(inventory.some((item) => item.category === v.category))
-    assert.ok(readFileSync('src/Request.jsx', 'utf8').includes(v.type))
+    assert.ok(enquiryTypes.includes(v.type), v.type)
   }
 })
 test('all five studios and 3D turns are packaged in WebP format', () => {

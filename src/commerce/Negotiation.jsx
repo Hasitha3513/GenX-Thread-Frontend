@@ -1,3 +1,4 @@
+import { t } from './suite/locale.js'
 import React, { useEffect, useRef, useState } from 'react'
 import { MessageCircle, Phone, Send } from 'lucide-react'
 import { useApp, Field, Form, Grid, Photo, Badge, Empty } from './context'
@@ -13,7 +14,7 @@ export function PriceButton({ p, qty = 1 }) {
       onClick={() => show('Request a better price', <Ask id={p.id} qty={qty} />)}
     >
       <MessageCircle />
-      Ask for a better price
+      {t('Ask for a better price')}
     </button>
   )
 }

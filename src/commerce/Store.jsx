@@ -1,3 +1,6 @@
+import { t } from './suite/locale.js'
+import { CRM, Backorder } from './suite/CRM'
+import { reminders } from './suite/crm'
 import { Statements } from './Statements.jsx'
 import { PriceButton, Ask, Requests } from './Negotiation'
 import { areas, dateKey } from './domain'
@@ -5,6 +8,7 @@ import { paymentChoices, terms, addDays } from './orders.js'
 import { wallet, redeemLimit, projected } from './rewards.js'
 import { MemberCard } from './MemberCard'
 import { Tracking } from './Tracking'
+import { Garage } from './suite/Garage'
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -25,10 +29,15 @@ import { bill } from './billing.js'
 import { Charges, ContactForm, showDoc } from './Documents'
 import { groupPatterns, filterMatches, product, sizes, unknown } from '../catalogue'
 import { variantPath } from '../routes'
+import { Season } from '../seasons/Season'
 import './store.css'
 
 const shopLink = '/store/'
-const qtyKey = 'hmtp:cart'
+const basketKey = () =>
+  'hmtp:cart' +
+  (sessionStorage.getItem('hmtp:branch') && sessionStorage.getItem('hmtp:branch') !== 'HQ'
+    ? ':' + sessionStorage.getItem('hmtp:branch')
+    : '')
 function Quantity({ value, max, update }) {
   return (
     <div className="qty">
@@ -72,7 +81,7 @@ function Details({ selected, add }) {
           {p.brand} {p.name}
         </h2>
         <Field
-          title="Size and ply"
+          title={t('Size and ply')}
           options={group.map((x) => [x.id, x.option || x.size])}
           value={p.id}
           onChange={(e) => {
@@ -84,16 +93,17 @@ function Details({ selected, add }) {
           <>
             <div className="between">
               <h2>{money(p.price)}</h2>
-              <Badge>{stock(p) ? 'In stock' : 'Out of stock'}</Badge>
+              <Badge>{stock(p) ? t('In stock') : t('Out of stock')}</Badge>
             </div>
             <small>
               {p.construction} · {stock(p)} available · Demo price
             </small>
+            {!stock(p) && <Backorder p={p} title={t('Backorder')} />}
             {stock(p) > 0 && (
               <>
                 <Quantity value={qty} max={Math.min(stock(p), 999)} update={update} />
                 <button disabled={qty > stock(p)} className="btn gold" onClick={() => add(p, qty)}>
-                  <ShoppingCart /> Add to cart
+                  <ShoppingCart /> {t('Add to cart')}
                 </button>
                 <PriceButton p={p} qty={qty} />
               </>
@@ -130,7 +140,7 @@ function Card({ group, add, wishes, toggle, view }) {
           <Heart fill={favourite ? 'currentColor' : 'none'} />
         </button>
         {sellable(p) && stock(p) <= p.min && (
-          <span className="tag">{stock(p) ? stock(p) + ' left' : 'Sold out'}</span>
+          <span className="tag">{stock(p) ? stock(p) + ' left' : t('Sold out')}</span>
         )}
       </div>
       <div className="product-text">
@@ -152,14 +162,18 @@ function Card({ group, add, wishes, toggle, view }) {
           {sellable(p) ? (
             <>
               <b>{money(p.price)}</b>
-              <button
-                className="btn dark"
-                aria-label={'Add ' + p.name + ' to cart'}
-                disabled={!stock(p)}
-                onClick={() => add(p, 1)}
-              >
-                <ShoppingCart /> Add
-              </button>
+              {!stock(p) ? (
+                <Backorder p={p} title={t('Backorder')} />
+              ) : (
+                <button
+                  className="btn dark"
+                  aria-label={'Add ' + p.name + ' to cart'}
+                  disabled={!stock(p)}
+                  onClick={() => add(p, 1)}
+                >
+                  <ShoppingCart /> {t('Add')}
+                </button>
+              )}
             </>
           ) : (
             <a className="link" href={variantPath(p)}>
@@ -174,16 +188,22 @@ function Card({ group, add, wishes, toggle, view }) {
 }
 function Browse({ add, wishes, toggle, saved }) {
   const { db, show, notify } = useApp()
-  const [filters, set] = useState({}),
+  const [filters, set] = useState(() => {
+      const category = new URLSearchParams(location.search).get('category')
+      return category && !saved && db.products.some((p) => p.active && p.category === category)
+        ? { category }
+        : {}
+    }),
     [sort, order] = useState('Featured'),
     [expanded, expand] = useState(false)
   const active = db.products.filter((p) => p.active)
   const update = (k, v) => set({ ...filters, [k]: v })
   function view(p) {
-    show('Tyre details', <Details selected={p.id} add={add} />, true)
+    show(t('Tyre details'), <Details selected={p.id} add={add} />, true)
   }
   useEffect(() => {
     const params = new URLSearchParams(location.search)
+    if (params.has('category')) history.replaceState(null, '', shopLink + location.hash)
     const request = params.get('request')
     const id = request || params.get('sku')
     if (id) {
@@ -207,24 +227,25 @@ function Browse({ add, wishes, toggle, saved }) {
   return (
     <>
       <div className="store-hero">
+        <Season placement="shop" />
         <div className="shop-width">
           <div className="over">Heavy Machinery Tyre Point</div>
           <h1>
-            {saved ? 'Saved' : 'Tyre'} <em>{saved ? 'tyres.' : 'store.'}</em>
+            {saved ? t('Saved') : t('Tyre')} <em>{saved ? t('tyres.') : t('store.')}</em>
           </h1>
-          <p>Find your size and choose pickup or delivery.</p>
+          <p>{t('Find your size and choose pickup or delivery.')}</p>
         </div>
       </div>
       <div className="shop-width">
         <div className="demo-strip">
-          Demo store · Sample prices and stock in LKR. No real orders or payments.
+          {t('Demo store · Sample prices and stock in LKR. No real orders or payments.')}
         </div>
         <div className="store-body">
           <aside className={expanded ? 'filters opened' : 'filters'}>
             <div className="between">
-              <h2>Filters</h2>
+              <h2>{t('Filters')}</h2>
               <button className="link" onClick={() => set({})}>
-                Clear all
+                {t('Clear all')}
               </button>
             </div>
             {[
@@ -235,22 +256,15 @@ function Browse({ add, wishes, toggle, saved }) {
             ].map(([k, title]) => (
               <Field
                 key={k}
-                title={title}
+                title={t(title)}
                 value={filters[k] || ''}
-                options={[
-                  [
-                    '',
-                    'All ' +
-                      { category: 'vehicles', brand: 'brands', size: 'sizes', construction: 'types' }[k],
-                  ],
-                  ...(k === 'size' ? sizes(active) : options(k)),
-                ]}
+                options={[['', t('All')], ...(k === 'size' ? sizes(active) : options(k))]}
                 onChange={(e) => update(k, e.target.value)}
               />
             ))}
             <Field
-              title="Maximum price (LKR)"
-              placeholder="Any price"
+              title={t('Maximum price (LKR)')}
+              placeholder={t('Any price')}
               type="number"
               min="0"
               value={max || ''}
@@ -279,26 +293,30 @@ function Browse({ add, wishes, toggle, saved }) {
               <SearchBox
                 value={filters.q || ''}
                 onChange={(v) => update('q', v)}
-                placeholder="Search by model, brand or size"
+                placeholder={t('Search by model, brand or size')}
               />
               <button
                 className="btn filter-button"
                 aria-expanded={expanded}
                 onClick={() => expand(!expanded)}
               >
-                <SlidersHorizontal /> Filters
+                <SlidersHorizontal /> {t('Filters')}
               </button>
               <select aria-label="Sort tyres" value={sort} onChange={(e) => order(e.target.value)}>
                 {['Featured', 'Price low to high', 'Price high to low'].map((s) => (
-                  <option key={s}>{s}</option>
+                  <option key={s} value={s}>
+                    {t(s)}
+                  </option>
                 ))}
               </select>
             </div>
             <div className="between count">
               <strong>
-                {groups.length} {groups.length === 1 ? 'model' : 'models'}
+                {groups.length} {t('Models')}
               </strong>
-              <small>{rows.filter((p) => sellable(p) && stock(p)).length} sizes available</small>
+              <small>
+                {rows.filter((p) => sellable(p) && stock(p)).length} {t('Available')}
+              </small>
             </div>
             <div className="cards">
               {groups.map((group) => (
@@ -377,6 +395,10 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
         if (!deal) setCart([])
         location.assign('/account/#order-' + id)
       },
+      () => {
+        if (!deal) setCart([])
+        location.assign('/account/#review')
+      },
     )
   }
   if (dealId && !deal)
@@ -391,9 +413,9 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
   if (!lines.length)
     return (
       <Empty>
-        <h1>Your cart is empty</h1>
+        <h1>{t('Your cart is empty')}</h1>
         <a className="btn gold" href={shopLink}>
-          Shop tyres
+          {t('Shop tyres')}
         </a>
       </Empty>
     )
@@ -415,14 +437,14 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
   return (
     <main className="shop-width section">
       <div className="between wrap">
-        <h1>{checkout ? 'Checkout' : 'Your cart'}</h1>
+        <h1>{checkout ? t('Checkout') : t('Your cart')}</h1>
         {deal ? (
           <a className="link" href="/account/">
             My price requests
           </a>
         ) : (
           <a className="link" href={checkout ? '#cart' : shopLink}>
-            {checkout ? 'Edit cart' : 'Continue shopping'}
+            {checkout ? t('Edit cart') : t('Continue shopping')}
           </a>
         )}
       </div>
@@ -436,12 +458,17 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
         <div className="stack">
           {checkout && (
             <div className="stack panel">
-              <h2>Contact & delivery</h2>
-              <p className="hint">Demo checkout. Please use sample details only.</p>
+              <h2>{t('Contact & delivery')}</h2>
+              <p className="hint">{t('Demo checkout. Please use sample details only.')}</p>
               <div className="two">
-                <Field title="Full name" name="name" defaultValue={customer?.name || user.name} required />
                 <Field
-                  title="Phone number"
+                  title={t('Full name')}
+                  name="name"
+                  defaultValue={customer?.name || user.name}
+                  required
+                />
+                <Field
+                  title={t('Phone number')}
                   name="phone"
                   type="tel"
                   defaultValue={customer?.phone}
@@ -449,7 +476,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
                   required
                 />
               </div>
-              <Field title="Email" name="email" type="email" defaultValue={customer?.email} />
+              <Field title={t('Email')} name="email" type="email" defaultValue={customer?.email} />
               <div className="two">
                 {['Pickup', 'Delivery'].map((v) => (
                   <button
@@ -462,30 +489,35 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
                     }}
                   >
                     {v === 'Pickup' ? <Shop /> : <Truck />}
-                    {v}
+                    {t(v)}
                   </button>
                 ))}
               </div>
               {delivery === 'Delivery' ? (
                 <>
                   <Field
-                    title="Delivery area"
+                    title={t('Delivery area')}
                     name="area"
                     required
                     options={[
-                      ['', 'Select your area'],
+                      ['', t('Select your area')],
                       ...areas(db),
                       ['Other', 'Other · arrange with the store'],
                     ]}
                   />
-                  <Field title="Delivery address" name="address" required defaultValue={customer?.address} />
+                  <Field
+                    title={t('Delivery address')}
+                    name="address"
+                    required
+                    defaultValue={customer?.address}
+                  />
                 </>
               ) : (
                 <small>Collect at {db.settings.address}.</small>
               )}
               <Field
-                title="Payment"
-                options={choices}
+                title={t('Payment')}
+                options={choices.map(([k, v]) => [k, t(v)])}
                 value={method}
                 onChange={(e) => choose(e.target.value)}
               />
@@ -552,9 +584,9 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
           })}
         </div>
         <aside className="panel stack">
-          <h2>Order summary</h2>
+          <h2>{t('Order summary')}</h2>
           <div className="between">
-            Subtotal <b>{money(total(lines))}</b>
+            {t('Subtotal')} <b>{money(total(lines))}</b>
           </div>
           {checkout && db.rewardPlan.active && (
             <div className="redeem-box stack">
@@ -600,11 +632,11 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
           )}
           <Charges invoice={invoice} />
           <div className="between">
-            Delivery <b>{checkout ? money(fee) : 'At checkout'}</b>
+            Delivery <b>{checkout ? money(fee) : t('At checkout')}</b>
           </div>
           <div className="rule" />
           <div className="between">
-            <h3>Total</h3>
+            <h3>{t('Total')}</h3>
             <h2>{money(invoice.grand + fee)}</h2>
           </div>
           <button
@@ -615,9 +647,9 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
             }
             className="btn gold"
           >
-            {checkout ? 'Place demo order' : user ? 'Checkout' : 'Sign in to check out'}
+            {checkout ? t('Place demo order') : user ? t('Checkout') : t('Sign in to check out')}
           </button>
-          <small>Demo only. No payment or order will be sent.</small>
+          <small>{t('Demo only. No payment or order will be sent.')}</small>
         </aside>
       </form>
     </main>
@@ -625,7 +657,19 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
 }
 
 function Account({ current, cart, setCart }) {
-  const { user, db, show } = useApp()
+  const { user, db, show, run } = useApp()
+  if (current === 'services')
+    return (
+      <main className="shop-width section">
+        <CRM />
+      </main>
+    )
+  if (current === 'garage')
+    return (
+      <main className="shop-width section">
+        <Garage />
+      </main>
+    )
   if (current === 'statement' && db.statements.customer)
     return (
       <main className="shop-width section">
@@ -646,19 +690,56 @@ function Account({ current, cart, setCart }) {
       <div className="between wrap">
         <h1>Hi, {person?.name || user.name}</h1>
         <div className="row wrap">
+          <a className="btn" href="#services">
+            {t('Customer services')} ·{' '}
+            {reminders(db, dateKey()).filter((x) => x.party === user.id && x.type !== 'Follow-up').length}
+          </a>
+          <a className="btn" href="#garage">
+            {t('My garage')}
+          </a>
           {db.statements.customer && (
             <a href="#statement" className="btn dark">
-              My statement
+              {t('My statement')}
             </a>
           )}
           <button className="btn" onClick={() => show('My profile', <ContactForm row={person || user} />)}>
-            Edit profile
+            {t('Edit profile')}
           </button>
         </div>
       </div>
       <p>
         Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
       </p>
+      {db.ops
+        .filter(
+          (x) =>
+            x.kind === 'approval' &&
+            x.action.type === 'checkout' &&
+            x.user === user.id &&
+            ['Pending', 'Rejected'].includes(x.status),
+        )
+        .map((x) => (
+          <div className="panel stack" key={x.id}>
+            <b>
+              {x.id} · {money(x.margin.total)} ·{' '}
+              {x.status === 'Pending' ? 'Awaiting store review' : 'Checkout declined'}
+            </b>
+            <small>
+              {x.date} · {x.margin.lines.map((l) => l.qty + ' × ' + l.sku).join(', ')} · No stock reserved or
+              payment posted.
+            </small>
+            {x.status === 'Pending' && (
+              <button
+                className="btn"
+                onClick={() =>
+                  run({ type: 'operation', op: 'Withdraw checkout', id: x.id }, 'Checkout withdrawn')
+                }
+              >
+                Withdraw checkout
+              </button>
+            )}
+          </div>
+        ))}
       <MemberCard />
       <Requests current={current} />
       <Tracking {...{ orders, current, cart, setCart }} />
@@ -704,7 +785,7 @@ function Account({ current, cart, setCart }) {
 export default function Store({ account }) {
   const { db, user, notify, close } = useApp()
   const current = useHash('shop')
-  const [cart, setCart] = useLocal(qtyKey, [])
+  const [cart, setCart] = useLocal(basketKey(), [])
   const [wishes, save] = useLocal('hmtp:wishes:' + (user?.id || 'guest'), [])
   function add(p, n) {
     const prev = cart.find((x) => x.id === p.id)
@@ -720,30 +801,48 @@ export default function Store({ account }) {
   const count = sum(cart, (l) => l.qty)
   const toggle = (id) => save(wishes.includes(id) ? wishes.filter((x) => x !== id) : [...wishes, id])
   return (
-    <div className="shop">
+    <div className="shop" lang={localStorage.getItem('hmtp:lang') || 'en'}>
+      {db.branchName && (
+        <div className="shop-width demo-strip">
+          {db.branchName} · {db.settings.address}
+        </div>
+      )}
       <header>
         <div className="shop-width between">
           <div className="row">
             <Logo />
             <nav className="row">
               <a className={account ? '' : 'current'} href="/store/">
-                Store
+                {t('Store')}
               </a>
-              <a href="/tyres/">Catalogue</a>
-              <a href="/">HMTP home</a>
+              <a href="/tyres/">{t('Catalogue')}</a>
+              <a href="/">{t('HMTP home')}</a>
             </nav>
           </div>
           <div className="row actions">
+            <select
+              className="shop-language"
+              aria-label="Language"
+              value={localStorage.getItem('hmtp:lang') || 'en'}
+              onChange={(e) => {
+                localStorage.setItem('hmtp:lang', e.target.value)
+                location.reload()
+              }}
+            >
+              <option value="en">EN</option>
+              <option value="si">සිං</option>
+              <option value="ta">தமிழ்</option>
+            </select>
             <a className="icon" href="/store/#saved" aria-label={'Saved tyres, ' + wishes.length}>
               <Heart fill={wishes.length ? 'currentColor' : 'none'} />
             </a>
             <a
               className="login-link"
               href={user ? (staff(user) ? '/erp/' : '/account/') : '/login/'}
-              aria-label={user ? 'My account' : 'Sign in'}
+              aria-label={user ? t('My account') : t('Sign in')}
             >
               <UserRound />
-              <span>{user ? (staff(user) ? 'ERP' : 'My account') : 'Sign in'}</span>
+              <span>{user ? (staff(user) ? 'ERP' : t('My account')) : t('Sign in')}</span>
             </a>
             {user && (
               <button className="icon" aria-label="Sign out" title="Sign out" onClick={signOut}>
@@ -777,16 +876,16 @@ export default function Store({ account }) {
       </div>
       <footer className="shop-width between wrap">
         <a className="link" href="/">
-          HMTP home
+          {t('HMTP home')}
         </a>
         <a className="link" href="/store/">
-          Online store
+          {t('Online store')}
         </a>
         <a className="link" href="/tyres/">
-          Tyre catalogue
+          {t('Tyre catalogue')}
         </a>
         <a className="link" href="/login/">
-          Account
+          {t('Account')}
         </a>
         <small>Frontend preview · Colombo, Sri Lanka</small>
       </footer>

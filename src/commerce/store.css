@@ -623,3 +623,41 @@
     border-top: 1px solid #ffffff25;
   }
 }
+.shop .shop-language {
+  width: 78px;
+  background: #22252a;
+  border: 1px solid #666;
+  color: white;
+  padding: 6px;
+  font-size: 1rem;
+}
+.shop:is([lang='si'], [lang='ta']) .store-hero h1 {
+  font-size: clamp(2rem, 4vw, 4rem);
+  line-height: 1.5;
+}
+.shop:not([lang='en']) .cart-item,
+.shop:not([lang='en']) .buy-row {
+  flex-wrap: wrap;
+}
+@media (max-width: 650px) {
+  .shop .actions {
+    gap: 6px;
+  }
+  .shop .shop-language {
+    width: 54px;
+    font-size: 0.9rem;
+  }
+  .shop header .mark img {
+    width: 75px;
+    height: auto;
+  }
+  .shop header .btn.gold {
+    padding: 9px;
+  }
+  .shop header .shop-width {
+    width: 96%;
+  }
+  .shop header .row {
+    gap: 5px;
+  }
+}

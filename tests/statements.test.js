@@ -27,8 +27,9 @@ function fixture() {
   }
 }
 test('issued invoices reconcile with all customers and customer-specific running balances', () => {
-  const { sale, post, db, detail } = fixture()
+  const { party, sale, post, db, detail } = fixture()
   sale('Cash')
+  post('credit', { id: party, limit: 8000, days: 7, enabled: true })
   const ref = sale('On account')
   post('paySale', { id: ref, amount: 2000, method: 'Cash' }, 1, accounts)
   post('paySale', { id: ref, amount: 3000, method: 'Bank transfer' }, 2, accounts)
@@ -114,7 +115,8 @@ test('a cancelled prepaid order unwinds on cancellation day and excludes unrelat
   )
 })
 test('a held cheque leaves the balance open until clearance', () => {
-  const { post, detail, sale, db } = fixture()
+  const { party, post, detail, sale, db } = fixture()
+  post('credit', { id: party, limit: 8000, days: 7, enabled: true })
   const id = sale('On account')
   post('paySale', { id, method: 'Cheque', amount: 8000, bank: 'Demo', chequeNo: '777777', due: dateKey() })
   assert.equal(detail().closing, 8000)

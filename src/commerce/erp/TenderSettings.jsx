@@ -23,7 +23,6 @@ export function TenderSettings() {
               online: data.getAll('online'),
               counter: data.getAll('counter'),
               receipts: data.getAll('receipts'),
-              checkCounterCredit: data.has('checkCounterCredit'),
             },
             'Payment options saved',
           )
@@ -46,14 +45,14 @@ export function TenderSettings() {
             </div>
           ))}
         </div>
-        <label className="row">
-          <input type="checkbox" name="checkCounterCredit" defaultChecked={cfg.checkCounterCredit} />
-          Require approved credit limits and terms on new counter credit sales
-        </label>
+        <div className="hint">
+          All credit sales require an active limit and no overdue invoices. This includes quotations converted
+          to credit. Only Accounts or Manager can move a cash pickup balance to credit.
+        </div>
         <small>
-          Online credit always requires approval. Manage each limit and due period in Customer credit. Keep a
-          non-credit method for both delivery and pickup. Bank transfers at checkout require bank receipts.
-          Accounts and Manager can still verify transfers on existing orders.
+          Manage limits and due dates in Customer credit. Keep a non-credit method for both delivery and
+          pickup. Bank transfers at checkout require bank receipts. Accounts and Manager can still verify
+          transfers on existing orders.
         </small>
         <button className="btn gold">Save payment options</button>
       </form>

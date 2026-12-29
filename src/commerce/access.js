@@ -17,7 +17,17 @@ const sales = [
   'customer',
 ]
 const stock = ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO']
-const finance = ['petty', 'entry', 'paySale', 'payPO', 'cheque', 'journal', 'reviewJournal', 'credit']
+const finance = [
+  'petty',
+  'entry',
+  'paySale',
+  'payPO',
+  'pickupCredit',
+  'cheque',
+  'journal',
+  'reviewJournal',
+  'credit',
+]
 export const grants = {
   Manager: [
     ...new Set([
@@ -28,6 +38,7 @@ export const grants = {
       'plan',
       'payout',
       'settings',
+      'seasonSettings',
       'taxRule',
       'rewardPlan',
       'period',
@@ -44,8 +55,17 @@ export const grants = {
   Agent: ['route'],
   Customer: ['ask', 'chat', 'accept', 'withdraw', 'checkout', 'cancelOrder', 'request', 'customer'],
 }
+for (const role of ['Manager', 'Sales', 'Accounts', 'Inventory', 'Customer']) grants[role].push('operation')
 const pages = {
   Accounts: [
+    'builder',
+    'payroll',
+    'insights',
+    'authorise',
+    'financials',
+    'tills',
+    'banking',
+    'supLedger',
     'petty',
     'ledgers',
     'dashboard',
@@ -61,6 +81,15 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'routes',
+    'insights',
+    'crm',
+    'garage',
+    'authorise',
+    'claims',
+    'serials',
+    'pos',
+    'tills',
     'ledgers',
     'dashboard',
     'notifications',
@@ -76,6 +105,11 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'insights',
+    'authorise',
+    'claims',
+    'warehouse',
+    'serials',
     'dashboard',
     'notifications',
     'inventory',

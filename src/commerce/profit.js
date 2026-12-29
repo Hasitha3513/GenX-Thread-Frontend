@@ -13,11 +13,13 @@ export function profit(db, from, to) {
   const changes = sum(returns, (r) => r.net ?? r.delta)
   const levy = sum(invoices, (d) => d.bill?.levy || 0) + sum(returns, (r) => r.levy || 0)
   const cost = sum(invoices, (d) => sum(d.lines, (l) => l.issueCost ?? l.cost * l.qty))
-  const reversed = sum(returns, (r) =>
-    r.restock
-      ? (r.returnCost ??
-        (db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)?.cost || 0) * r.qty)
-      : 0,
+  const reversed = sum(
+    db.returns.filter(
+      (r) => r.status === 'Approved' && r.restock && within(r.restockedOn || r.resolved || r.date),
+    ),
+    (r) =>
+      r.returnCost ??
+      (db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)?.cost || 0) * r.qty,
   )
   const replacements = sum(returns, (r) => r.issueCost ?? 0)
   const writeoffs = sum(
@@ -33,7 +35,12 @@ export function profit(db, from, to) {
     cash.filter((c) => c.category === 'Expense'),
     (c) => c.amount,
   )
-  const journals = journalImpact(db, from, to)
+  const journals =
+    journalImpact(db, from, to) -
+    sum(
+      (db.ops || []).filter((x) => x.kind === 'depreciation' && within(x.date)),
+      (x) => x.amount,
+    )
   const net = gross + other - expenses - writeoffs - levy + journals
   const capital = db.settings.capital
   return {

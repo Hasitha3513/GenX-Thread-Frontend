@@ -21,7 +21,7 @@ import {
   storeNumber,
   itemLabel,
   filterMatches,
-  inventory,
+  catalogue,
   product,
   quoteText,
   variantList,
@@ -50,8 +50,7 @@ export function Modal({ children, title, close, kind }) {
       onClick={(e) => {
         if (e.target === ref.current) {
           const r = e.currentTarget.getBoundingClientRect()
-          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-            close()
+          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close()
         }
       }}
     >
@@ -69,8 +68,8 @@ export function Notice() {
   return (
     <p className="notice">
       <Info />
-      Check the equipment manual and confirm the rim, axle load, speed and site conditions with a qualified
-      tyre specialist before fitting.
+      Check the vehicle or equipment manual and confirm the rim, axle load, speed and site conditions with a
+      qualified tyre specialist before fitting.
     </p>
   )
 }
@@ -81,7 +80,11 @@ export function Detail({ p, showProduct, toggle, compare, add, listed }) {
     <div className="detail-view">
       <div className="illustration">
         <Picture index={p.picture} alt={imageText(p)} />
-        <small>HMTP catalogue photo. Tread appearance may vary by size.</small>
+        <small>
+          {p.reference
+            ? 'Reference photo. Confirm fitment, price and availability with HMTP.'
+            : 'HMTP catalogue photo. Tread appearance may vary by size.'}
+        </small>
       </div>
       <div>
         <div className="meta">
@@ -115,7 +118,7 @@ export function Detail({ p, showProduct, toggle, compare, add, listed }) {
           ))}
         </dl>
         <a className="link source" href={p.source} target="_blank" rel="noopener noreferrer">
-          <BookOpen /> View original HMTP listing
+          <BookOpen /> {p.reference ? 'View tyre source' : 'View original HMTP listing'}
         </a>
         <Notice />
         <p className="price-note">Request current pricing and availability in LKR.</p>
@@ -202,12 +205,12 @@ export function Comparison({ compare, add, toggle, showProduct, shop }) {
           label="Add a tyre"
           blank="Select brand, pattern and size"
           value=""
-          options={inventory
+          options={catalogue
             .filter((p) => !compare.includes(p.id))
             .map((p) => itemLabel(p))
             .sort()}
           change={(value) => {
-            const p = inventory.find((t) => itemLabel(t) === value)
+            const p = catalogue.find((t) => itemLabel(t) === value)
             if (p) toggle(p.id)
           }}
         />
@@ -221,11 +224,7 @@ export function Comparison({ compare, add, toggle, showProduct, shop }) {
                   <td></td>
                   {list.map((p) => (
                     <th key={p.id} scope="col">
-                      <button
-                        className="remove"
-                        onClick={() => toggle(p.id)}
-                        aria-label={'Remove ' + p.name}
-                      >
+                      <button className="remove" onClick={() => toggle(p.id)} aria-label={'Remove ' + p.name}>
                         <X />
                       </button>
                       <button onClick={() => showProduct(p.id)} className="tablepic">
@@ -301,12 +300,12 @@ export function Quote({ items, setItems, shop, add }) {
         label="Add a tyre"
         value=""
         blank="Choose a model and size"
-        options={inventory
+        options={catalogue
           .filter((p) => !items.some((i) => i.id === p.id))
           .map((p) => itemLabel(p))
           .sort()}
         change={(v) => {
-          const p = inventory.find((p) => v === itemLabel(p))
+          const p = catalogue.find((p) => v === itemLabel(p))
           if (p) add(p.id)
         }}
       />

@@ -1,3 +1,4 @@
+import { useCopy } from './PublicLanguage'
 import React, { useRef } from 'react'
 import { PlayButton, useClock } from './Motion'
 import { ArrowUpRight, MapPin, Phone, MessageCircle } from 'lucide-react'
@@ -108,12 +109,7 @@ function Scene({ index }) {
         <path d="M60 312H231L251 343H30Z" fill="#312831" />
         <Wheel x={87} y={336} r={31} />
         <Wheel x={203} y={336} r={31} />
-        <path
-          d="M37 266Q37 253 48 253H212L236 290V311H37Z"
-          fill="#ffb92b"
-          stroke="#46292a"
-          strokeWidth="5"
-        />
+        <path d="M37 266Q37 253 48 253H212L236 290V311H37Z" fill="#ffb92b" stroke="#46292a" strokeWidth="5" />
         <path d="M54 275H107M54 283H107M54 291H107" stroke="#382830" strokeWidth="4" />
         <path d="M130 208H190L212 256V294H130Z" fill="#302b30" stroke="#ffcf55" strokeWidth="7" />
         <path d="M138 217H184L200 251H138Z" fill="#8dacaf" />
@@ -213,6 +209,7 @@ export function Quarry({ shop }) {
   )
 }
 export function Contact() {
+  const { lang, word } = useCopy()
   return (
     <section id="about" className="about-shop">
       <div className="wrap">
@@ -227,16 +224,18 @@ export function Contact() {
             <em>Tyre Point.</em>
           </h2>
           <p>
-            We import and distribute tyres, tubes and flaps for construction, agriculture, industry and road
-            transport. Send us your machine model and a photo of the tyre sidewall for help finding a match.
+            {lang !== 'en' ? (
+              word('About HMTP')
+            ) : (
+              <>
+                We import and distribute tyres, tubes and flaps for construction, agriculture, industry and
+                road transport. Send us your machine model and a photo of the tyre sidewall for help finding a
+                match.
+              </>
+            )}
           </p>
           <div className="actions">
-            <a
-              className="btn primary"
-              href={'https://wa.me/' + storeNumber}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a className="btn primary" href={'https://wa.me/' + storeNumber} target="_blank" rel="noreferrer">
               <MessageCircle />
               WhatsApp HMTP
             </a>

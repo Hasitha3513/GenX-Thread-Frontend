@@ -1,3 +1,7 @@
+import { workspaceKey as key } from '../seasons/storefront.js'
+import { atBranch, updateBranch, branches } from './suite/management.js'
+import { storeData } from './suite/crm.js'
+import { dateKey } from './domain.js'
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react'
 import {
   X,
@@ -14,11 +18,37 @@ import { transact, seed, staff, profile, label } from './domain'
 import { upgrade } from './schema.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
-const key = 'hmtp:commerce:1',
-  session = 'hmtp:session'
+const session = 'hmtp:session'
+const currentBranch = () => sessionStorage.getItem('hmtp:branch') || 'HQ'
+function activeDB() {
+  return atBranch(load(), currentBranch())
+}
+export function changeBranch(id) {
+  sessionStorage.setItem('hmtp:branch', id)
+  location.reload()
+}
+export function BranchSelector() {
+  const root = load()
+  if (!root.branches?.length) return null
+  return (
+    <label className="field">
+      Branch
+      <select value={currentBranch()} onChange={(e) => changeBranch(e.target.value)}>
+        {branches(root).map((x) => (
+          <option value={x.branchId || 'HQ'} key={x.branchId || 'HQ'}>
+            {x.branchName || 'Colombo'}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+export function buyerProfiles() {
+  return activeDB().customers.filter((c) => c.id.startsWith('CUS-'))
+}
 export function agentProfiles() {
   return Object.fromEntries(
-    load()
+    activeDB()
       .agents.filter((x) => x.active)
       .map((x) => [x.id, { role: 'Agent', name: x.name }]),
   )
@@ -26,6 +56,10 @@ export function agentProfiles() {
 export function readSession() {
   const id = sessionStorage.getItem(session)
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
+  if (id?.startsWith('CUS-')) {
+    const person = activeDB().customers.find((c) => c.id === id)
+    return person ? { id, role: 'Customer', name: person.name } : null
+  }
   if (id?.startsWith('agent')) {
     const a = agentProfiles()[id]
     return a ? { id, ...a } : null
@@ -37,6 +71,11 @@ export function signOut() {
   sessionStorage.removeItem(session)
   location.assign('/login/')
 }
+export function staffLanding(user) {
+  return user?.role === 'Manager' && new URLSearchParams(location.search).get('next') === 'seasons'
+    ? '/erp/#settings/seasons'
+    : '/erp/'
+}
 export function signIn(id) {
   sessionStorage.setItem(session, id)
   const requested = new URLSearchParams(location.search).get('request')
@@ -46,7 +85,7 @@ export function signIn(id) {
   }
   location.replace(
     staff(readSession())
-      ? '/erp/'
+      ? staffLanding(readSession())
       : new URLSearchParams(location.search).get('next') === 'checkout'
         ? '/store/#checkout'
         : '/account/',
@@ -81,7 +120,8 @@ function load() {
   return db
 }
 export function Provider({ children }) {
-  const [db, setDB] = useState(load),
+  const [root, setDB] = useState(load),
+    db = atBranch(root, currentBranch()),
     user = readSession()
   const [modal, open] = useState(null),
     [message, set] = useState(null)
@@ -114,15 +154,18 @@ export function Provider({ children }) {
       clearTimeout(timer.current)
     }
   }, [])
-  function run(a, success = 'Saved', callback) {
-    let result
+  function run(a, success = 'Saved', callback, onApproval) {
+    let result, request
     try {
       const current = load()
-      if (db.revision !== current.revision) {
+      if (root.revision !== current.revision) {
         setDB(current)
         throw Error('Data changed in another tab. Review and try again.')
       }
-      result = transact(current, user, a)
+      const branch = a.type === 'seasonSettings' ? current : atBranch(current, currentBranch())
+      result = transact(branch, user, a)
+      request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
+      result.db = updateBranch(current, branch, result.db)
       localStorage.setItem(key, JSON.stringify(result.db))
       setDB(result.db)
     } catch (error) {
@@ -130,6 +173,16 @@ export function Provider({ children }) {
       return false
     }
     close()
+    if (request?.status === 'Pending') {
+      const reviewer = request.role === 'Manager' ? 'Accounts' : 'manager'
+      notify('Sent to ' + reviewer + ' for review · ' + result.ref + ' · No transaction posted')
+      onApproval?.(result.ref)
+      return true
+    }
+    if (request) {
+      notify([request.id, request.status, request.ref].filter(Boolean).join(' · '))
+      return true
+    }
     if (callback) callback(result.ref)
     if (success) notify(success)
     return true
@@ -144,7 +197,18 @@ export function Provider({ children }) {
     </div>
   )
   return (
-    <Context.Provider value={{ db, user, run, show, close, notify }}>
+    <Context.Provider
+      value={{
+        root,
+        changeBranch,
+        db: location.pathname.split('/')[1] === 'store' ? storeData(db, user?.id, dateKey()) : db,
+        user,
+        run,
+        show,
+        close,
+        notify,
+      }}
+    >
       {children}
       {modal ? (
         <Dialog key={modal.title} {...modal} close={close}>

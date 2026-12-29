@@ -17,11 +17,45 @@ This is a frontend demonstration. Sample stock, people, LKR prices, order histor
 | `customer` | `Demo123` | Store, price requests, order history, profile and returns |
 | `agent`, `agent2`, `agent3` | `Demo123` | Assigned deliveries and monthly performance |
 
-The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. The cart is shared within the same browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
+The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. Each branch has its own cart in the current browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
 
 ### Local sync
 
-Use `main` for the reviewed release or `feature/accounting-loyalty` for development. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. On the feature branch, add `--push` only to publish **all** locally committed work when ahead. On `main`, sync is pull-only. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
+Use `main` for the reviewed release or `feature/hmtp-operations-suite` for the six-phase operations preview. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. On the feature branch, add `--push` only to publish **all** locally committed work when ahead. On `main`, sync is pull-only. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
+
+### Operations preview guide
+
+Open `/login/` and choose **Manager** to explore all six phases. Use **Customer** in a separate tab of the same browser and branch to see the customer side. Sign out before switching roles in a single tab. The following menu names match the ERP sidebar. The numbers refer to the 50 requested features.
+
+| Phase | Features | Menu or page | What to try |
+| --- | --- | --- | --- |
+| 1 | 3 | Point of sale | Scan or enter a SKU or serial. Hold a bill, resume it, split the tender and print the invoice. |
+| 1 | 4, 10 | Cash control | Count a shift, review differences and settle agent COD collections in parts. |
+| 1 | 5 | Bank matching | Paste a statement with date, reference and signed amount. Match, review or reverse a match. |
+| 1 | 6 | Supplier ledger | Trace received orders, payments, returns and the running balance. |
+| 2 | 1, 2 | Tyre passports and Warranty claims | Link a serial and DOT week to a batch or delivered invoice. Print a QR, open a claim, inspect the tyre and handle replacement and recovery. |
+| 2 | 8, 9, 30 | Stock control | Count by serial, review a variance, receive a prepaid import at landed cost and check stock ageing. |
+| 3 | 7 | Returns & exchanges and Supplier ledger | Review customer credits and supplier debits under Financial planning. A credit return offsets outstanding debt before a cash refund. |
+| 3 | 11–17, 19 | Financial planning | Review the balance sheet, payable ageing, fixed assets and depreciation, department budgets, cash forecasts, margin breakdowns and year-end balances. |
+| 3 | 18, 20 | Spending limits | Set expense and purchase thresholds and minimum margin. Try an above-limit request from another staff role. |
+| 4 | 21–29 | Fleet & workshop and `/account/#garage` | Register vehicles, choose axle positions, fit serials, log readings and inspections, review cost per km or operating hour, record retreads, book workshop or mobile jobs and issue a buyback credit for the POS. |
+| 5 | 31–39 | Sales & CRM and `/account/#services` | Track leads and follow-ups, manage company buyers, dealer and contract prices, reminders, backorders, quotation reservations, support tickets and referral points. |
+| 5 | 40 | Homepage, store and customer account | Choose English, Sinhala or Tamil for the main shopping journey. Product specifications, some detailed forms, messages and staff screens remain in English. |
+| 6 | 41, 48 | Owner dashboard | Add a branch from Colombo, switch to it and compare results across branches. New branches copy the catalogue, contacts and initial settings with zero stock and no transactions. |
+| 6 | 42–45 | Business insights | Review demand estimates, slow stock, supplier performance and sales by territory. |
+| 6 | 46 | Team & payroll | Record attendance, leave, overtime and commission. Review and post the monthly payout once. |
+| 6 | 47 | Route planning | Select an agent, suggest a stop order, reorder it and save the run for that agent. |
+| 6 | 49 | Report builder | Save a selection of columns, filters and grouping, inspect the chart and download a CSV. |
+| 6 | 50 | Approval centre | Review pending spending, purchases, discounts, returns, stock counts, shifts, journals and petty cash requests. |
+
+For a quick workshop demo, open **Fleet & workshop → Vehicles** on the original branch. Pick a sample customer with a completed tyre sale and no vehicle, then use **Try sample fitment**. This adds a vehicle and links a tyre from the demo invoice. Select its wheel to inspect the history. This changes local demo records.
+
+#### Demo assumptions
+
+- QR codes carry a serial. A keyboard-style scanner or manual input works in the search field. Card, bank and payroll actions record sample entries locally. Bank import expects plain three-column rows without embedded commas.
+- Reminders are shown in the app. Route suggestions use approximate area locations and a simple nearest-stop calculation. No road network, traffic, live GPS or external messaging service is connected.
+- Review opening balances and policy settings before assessing the sample accounts. Year end records a snapshot and carries cumulative balances. Payroll illustrates staff payouts without statutory calculations. Use fictional data throughout.
+- Run `npm test` for business rules and route rendering. Run `npm run build` to build the application, generate the catalogue and validate the static HTML.
 
 ### Working across roles
 
@@ -38,11 +72,29 @@ Open two separate tabs at `/login/` on the same origin and browser profile. Choo
 
 - **Accounts → Accounting.** Filter debit and credit activity by period. Drill into a trial balance account, export CSV or open outstanding invoices. Period activity excludes opening balances. Sales post at handover, earlier cash is an advance and purchases post on full receipt. Submit a manual journal as Accounts and review it as Manager. The author cannot review it. Managers can close earlier dates or reopen them.
 - **Manager → Settings → Tax settings.** Rules start off. Set percentages and liable shares or add a sales, input, combined or shop levy rule. The preview uses whole LKR, tax-exclusive prices and merchandise after discounts, excluding freight. Issued quotations, invoices and purchase orders retain their calculations. Returns reverse the original shares. Replacements use current rates. The monthly Tax register separates output, input and shop levies. The sample VAT and SSCL settings need business-specific review. SVAT is historical. These controls do not calculate a statutory return or file it.
-- **Customer credit.** Accounts or Manager can set a customer limit and term. The sample customer starts at LKR 500,000 for 30 days. New accounts start without credit. Online checkout checks unpaid balances, overdue credit and the available limit. Managers can require the same approved limits and terms at the counter in Payment options. The option is initially off for compatibility with earlier counter sales. Choose cash at pickup, cash on delivery, eligible credit, a transfer reference pending verification or a simulated card. Accounts or Manager verifies each bank transfer against received funds before handover. Part payments keep the order pending. Delivery agents collect no cash for bank orders. Cancellation reverses each collected receipt using its original method and withdraws pending cheques.
+- **Customer credit.** Accounts or Manager can set a customer limit and term. The sample customer and Southern Haulage start at LKR 500,000 each for 30 days in new demos. New accounts start without credit. Online checkout checks unpaid balances, overdue credit and the available limit. The same checks apply to new on-account counter sales and converted quotes, including workspaces with the old optional check turned off. Payment options still controls which tenders are offered. POS split tender is paid in full. Choose cash at pickup, cash on delivery, eligible credit, a transfer reference pending verification or a simulated card. Accounts or Manager verifies each bank transfer against received funds before handover. Part payments keep the order pending. Delivery agents collect no cash for bank orders. Cancellation reverses each collected receipt using its original method and withdraws pending cheques.
 - **My account.** Review order progress, tyre batches and points. Reorder at current prices and availability. Completed and fully settled orders earn points. Defaults are 1 point per LKR 100, LKR 1 per redeemed point, a 100-point minimum and a 20% discount cap. Tiers use lifetime earned points adjusted for returns. Silver starts at 5,000 and Gold at 15,000. Managers can edit thresholds, bonuses, limits and free Gold delivery under Customer loyalty. Cancellations and returns adjust points. Older browser sales keep their history without retroactive awards.
 - **Dashboard.** Choose 7, 14 or 30 days, change the daily trend metric, inspect receipts by method and open category invoices. Business levies reduce profit. Collected sales tax is excluded from revenue.
 
 IRD references for the demo settings include [VAT](https://www.ird.gov.lk/en/type%20of%20taxes/sitepages/value%20added%20tax%20(vat).aspx), [SSCL](https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Social%20Security%20Contribution%20Levy%20(SSCL).aspx) and the [SVAT transition notice](https://www.ird.gov.lk/en/Lists/Latest%20News%20%20Notices/Attachments/718/PN_SVAT_2025-01_22092025_E.pdf).
+
+### Pickup and credit controls (G01–G02)
+
+In Online orders, confirm a cash pickup and mark it ready. Record payment in full before handover. Pending or deposited cheques do not count as cleared funds. For a credit exception, Accounts (Sales & invoices) or Manager opens the ready order and uses **Approve pickup credit**. This requires counter credit to be enabled, a reason and capacity for the exact remaining balance. It records the operator, original terms, balance and due date without booking a receipt. Sales can complete the handover once credit is valid. An overdue, disabled or over-limit account must be settled or reviewed first.
+
+### Final margin review (G03)
+
+In **Spending limits**, set a minimum line margin from 1 to 99 percent (0 turns the check off). POS, Sales & invoices, converted quotations and store checkout compare each final merchandise line with the actual FIFO cost. Prices include any dealer or negotiated reduction, then allocated points or trade-in discounts. Sales taxes and freight are excluded. A request below the floor waits for review with no payment, stock reservation or points change. The customer can withdraw a pending checkout in My account.
+
+Manager reviews staff and customer requests. Accounts uses Spending limits to review a manager’s own low-margin or discount request. The requester cannot decide it. Approval repeats validation as the original operator. A changed floor, total, line cost, assigned serial or POS till requires rejection and resubmission. A quote or offer uses an estimated discount check before sale, followed by the final invoice check.
+
+### Exact returns (G04)
+
+In **Returns & exchanges** or **Approval centre**, review the return. Scan the tyre QR with a keyboard scanner or select each serial on the physical tyres. Mixed invoice lines require explicit confirmation of any untagged quantity. Fitted tyres, tyres under an open claim, wrong or repeated serials and already returned units cannot be released. Only the selected original lots and costs are restored. The issued invoice retains the original serials and lists the returned tags separately.
+
+### Return quarantine (G05)
+
+An approved return marked inspected and resaleable goes straight back to the showroom. Leave that box clear to quarantine the entire return, including untagged tyres. **Stock control → Quarantine** shows held quantities, original costs and serials. Inventory or Manager records a single decision with inspection findings. Release restores the original batches at the chosen location, and recognizes the cost recovery on the release date. Scrap and supplier dispatch leave stock unchanged. Dispatch records a supplier and reference only, with no automatic supplier credit. Show history lists the reviewer, date and outcome. Previously processed returns are left as recorded.
 
 ### Customer ledgers and petty cash
 
@@ -70,16 +122,20 @@ Without configuration, the Google button displays a clearly labelled local custo
 2. Sign out, open the Manager demo in the same browser and find that invoice under Online orders. Record a payment for pay-later orders. Confirm, prepare and complete pickup orders. Use Area deliveries for delivery orders. The matching customer can now request a return or exchange.
 3. In Returns & exchanges, review a request. Approving it records a refund or exchange difference. Only checked, resaleable tyres go back into stock.
 4. In Inventory, choose a tyre to edit its price or threshold, adjust quantity, transfer between locations or reorder. Procurement supports draft orders, partial receipts and final settlement. A receipt updates the stock count and last unit cost.
-5. Generate a quotation, print it or save it as PDF and convert it once into an invoice. A quote does not reserve inventory. Issuing a sale deducts units from the showroom first, then the warehouse. Cancelling an open order restores the original allocations.
+5. Generate a quotation, print it or save it as PDF and convert it once into an invoice. To hold inventory for an open quotation, use Sales & CRM → Reservations before conversion. Issuing a sale deducts units from the showroom first, then the warehouse. Cancelling an open order restores the original allocations.
 6. Inspect cash movements, invoice balances, low stock and notifications. Reports include sales by item, cash flow, stock valuation, payable and receivable balances, and CSV export. Gross sales include open orders. Refunds and exchanges have separate reports. Cash flow is based on recorded payments.
 
 The transaction rules and fixtures live in `src/commerce/domain.js`, with reporting in `src/commerce/erp/reports.js`. Run `npm test` for the application scenarios and `npm run build` for the production HTML checks.
 
 ## Catalogue and contact data
 
+The public Tyre Finder covers 32 vehicle types. The 20 additional categories have 42 reference models and 119 selected variants in `src/vehicleTyres.js`. Each record links to the manufacturer's or supplier's product page. The corresponding WebP images in `public/products/reference/` are product photos from those sources. Model families are browsing examples. Check the exact vehicle, axle, sidewall, load and speed specification with HMTP before placing an order.
+
+Reference tyres can be compared and quoted. They carry no price, quantity or stock promise and never create ERP seed inventory. If the current branch publishes its own product for one of these categories, a filtered catalogue view includes a link to shop that category. The ERP continues to use its previous product IDs, orders and opening balances.
+
 The 37 entries in `src/listings.js` use the five product directories on https://hmtp.lk/ and their linked detail pages. Rows contain the product image key, model name, index into the machine list, source page and the size records. Preserve the model key, size and ply to keep links stable. The HMTP product photos and marks are under `public/products` and `public/brands`. The shop logo is the supplied WebP. Business details come from HMTP's home and about pages.
 
-The catalogue contains 125 distinct model, size and rating combinations plus one enquiry-only model. Repeated identical records were collapsed. The Annaite 302 entry uses its matching title link. The GRI Grip EX R410 listing has no linked specifications. Ascenso SSB330 shows an unusual size on HMTP's detail page, so the site asks for confirmation. Ask the supplier to verify product marks, matching rim, ply and fitment. Machine groupings are browsing aids. Construction and rim fields are interpreted from the listed markings.
+The original HMTP listings contain 125 distinct model, size and rating combinations plus one enquiry-only model. Repeated identical records were collapsed. The Annaite 302 entry uses its matching title link. The GRI Grip EX R410 listing has no linked specifications. Ascenso SSB330 shows an unusual size on HMTP's detail page, so the site asks for confirmation. Ask the supplier to verify product marks, matching rim, ply and fitment. Machine groupings are browsing aids. Construction and rim fields are interpreted from the listed markings.
 
 The animated catalogue uses the shop’s enquiry process. The separate demonstration checkout uses sample stock and prices. HMTP's WhatsApp number is in `src/catalogue.js`. The buyer chooses to open WhatsApp and confirms sending there. Product selections and comparisons are stored locally in the visitor's browser. Extra notes live only in the open draft.
 
@@ -129,3 +185,32 @@ The shared studio stays still behind the five moving silhouettes. In `src/fitRig
 The production build renders the homepage, the complete catalogue at `/tyres/` and one HTML page per model. Each model has a single canonical URL. A shared link with a `?variant=` parameter selects a specific size and ply. Previous `#tyre/` links still open quick view. The build generates `sitemap.xml`, `robots.txt` and a 404 page, then checks internal links, images, metadata and catalogue coverage in `scripts/check-pages.mjs`. Update the expected page count in that test when adding or removing models.
 
 If the public domain changes, update `origin` in `scripts/metadata.mjs` before rebuilding. Inspect the result using `npm run preview`. The site does not add visitor tracking.
+
+## Customer seasonal animations
+
+The public homepage, catalogue, tyre detail pages and store browsing banner use the visitor’s device clock converted to Sri Lanka time. An open page rolls over at Colombo midnight and checks again when a tab returns to the foreground. The page shows its regular design between events. The calendar does not affect prices, opening hours, order dates, checkout, account pages or financial records.
+
+### Manage the calendar
+
+Open `/erp/#settings/seasons` and choose the **Manager** demo workspace, or go to **Settings → Seasonal animations**. The main switch pauses the whole calendar. Each event also has its own switch. Both take effect immediately and preserve the schedules.
+
+1. Select a year, then use the pencil to edit an event or **Add event** to create one. Start and end dates are inclusive. Use **Repeat every year** for a fixed month and day range. For a range crossing New Year, choose an end date in the following year. Edit moving holidays individually for each year.
+2. Choose a theme and select a design from the illustrated thumbnails. Enter optional greetings in English, Sinhala and Tamil. Blank greetings use the theme defaults. The event name stays in the ERP. The editor previews changes before you save them.
+3. Use **Preview by date** to see which enabled event wins an overlap. Higher priority wins. The default Christmas Eve, Christmas Day and first fast have priority 60. Use 61–100 to override them. Selecting an event directly previews its artwork even when disabled. Previews leave the customer pages unchanged.
+4. Save edits to apply them. Reopen an edited built-in event to restore its defaults, or a custom event to delete it. Both operations ask for confirmation. Changes appear in the workspace history.
+
+This frontend demo stores the shared branch calendar in the current site’s browser storage. Open customer tabs on the same site and browser profile update automatically. Other devices and browser profiles keep the bundled schedule until a shared backend is connected. The Manager role check is a frontend control only.
+
+### Change the animation design
+
+Select an event in the list or preview its date. Choose a thumbnail in **Website preview** to try the animation. **Full preview** opens the artwork on the homepage with the default greeting. **Save design** applies only the artwork to that event, preserving dates, enablement, priority and greetings. **Cancel** discards the preview. The same design picker appears in the event editor, where **Save event** saves the entire draft. Existing events keep their original artwork unless changed.
+
+Christmas includes classic snowfall, a twinkling pine, a moonlit sleigh, snow crystals and golden bells. Each of the other seven themes has three designs. For example, share `/?previewSeason=christmas&previewDesign=sleigh` to demonstrate the sleigh without changing the calendar. The available IDs are in `src/seasons/designs.js`.
+
+### Default calendar
+
+In `src/seasons/calendar.js`, fixed windows cover Christmas (15–31 December), New Year (1–3 January), Sinhala and Tamil New Year (1–16 April) and rain (June). Vesak and Deepavali use five-day windows centred on the listed date. Ramadan runs from the first fast until Eid, which has its own greeting. Christmas Eve and Christmas Day retain snow. The first fast takes priority over the edge of a festive window. Other dated festivals take priority over longer seasonal campaigns.
+
+The moving dates cover 2026–2035. Review the two date lists against the annual Sri Lankan holiday calendar and local moon sightings. Extend the lists for later years. An unlisted year keeps fixed campaigns without repeating the previous year’s moving holidays. References include the [2026 Vesak week notice](https://documents.gov.lk/api/content-file-proxy?file=%2Fextra-gazette-content%2F2485-14_E_1784568143.pdf), [2027 bank holidays](https://www.cbsl.gov.lk/en/about/about-the-bank/bank-holidays-2027), [Ramadan in Sri Lanka](https://www.timeanddate.com/holidays/sri-lanka/ramadan-begins) and [mission holidays](https://www.emb-berlin.gov.lk/zh/mission-holidays). The 2027 first fast is provisional. Later planning dates use [Vesak projections](https://manyfaithscalender.com/festivals/vesak-buddha-purnima/), [Diwali tables](https://www.calendarandpanchang.com/festivals/2029/diwali?loc=colombo) and the Umm al-Qura calendar.
+
+To review artwork, open `/?previewSeason=christmas`, replacing the last value with `deepavali`, `ramadan`, `eid`, `avurudu`, `vesak`, `newyear` or `rain`. Close the preview to restore automatic selection. The setting affects only the current URL. The animation control remembers the visitor’s pause choice on that browser. Reduced-motion mode keeps a still greeting. No scheduler, external API or tracking is required.

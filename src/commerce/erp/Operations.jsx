@@ -1,3 +1,4 @@
+import { returnOptions } from '../suite/returnUnits.js'
 import { saleTerms } from '../statements.js'
 import { LedgerLink } from '../Statements.jsx'
 import { adjustment as returnAmounts } from '../billing.js'
@@ -18,7 +19,8 @@ import {
   dateKey,
 } from '../domain'
 import { batchValue } from '../batches.js'
-import { unknown, machines } from '../../catalogue'
+import { unknown } from '../../catalogue'
+import { vehicleTypes } from '../../vehicleGroups'
 import { DocButton, CreateDoc, ContactForm, ReturnForm, showDoc } from '../Documents'
 
 export function Page({ title, note, actions, children }) {
@@ -101,7 +103,7 @@ function ProductForm({ id }) {
             <Field title="Tyre size" name="size" required placeholder="15.5X25" />
             <Field title="Ply rating" name="rating" placeholder="12 PR" />
           </div>
-          <Field title="Vehicle type" name="category" options={machines} />
+          <Field title="Vehicle type" name="category" options={vehicleTypes} />
           <Field title="Construction" name="construction" options={['Radial', 'Bias']} />
           <Field
             title="Illustration"
@@ -445,7 +447,7 @@ export function Inventory({ low }) {
             </select>
             <select aria-label="Vehicle type" value={category} onChange={(e) => filter(e.target.value)}>
               <option value="">All vehicles</option>
-              {machines.map((v) => (
+              {vehicleTypes.map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>
@@ -662,12 +664,29 @@ export function People({ supplier }) {
     </Page>
   )
 }
-function Review({ r }) {
+export function ReturnReview({ id }) {
   const { db, run, user } = useApp()
+  const r = db.returns.find((x) => x.id === id)
+  if (!r) return <p>Return no longer available.</p>
+  return <Review key={r.id} r={r} db={db} run={run} user={user} />
+}
+function Review({ r, db, run, user }) {
   const replacement = item(db, r.exchange)
   const adjustment = r.status === 'Pending' ? returnAmounts(db, r, replacement).delta : r.delta
+  const credit = Math.min(openBalance(db.docs.find((d) => d.id === r.doc)), Math.max(0, -adjustment))
   const pending = r.status === 'Pending' && permit(user, 'resolve')
   const [restock, toggle] = useState(false)
+  const [serials, select] = useState([])
+  const [scan, setScan] = useState('')
+  const [confirmed, confirm] = useState(false)
+  const options = pending && returnOptions(db, r.doc, r.sku)
+  const untagged = r.qty - serials.length
+  const tracked = !!options.tags?.length
+  const ready = !tracked || (!scan.trim() && (!untagged || (untagged <= options.loose && confirmed)))
+  const toggleTag = (code) => {
+    select(serials.includes(code) ? serials.filter((x) => x !== code) : [...serials, code])
+    confirm(false)
+  }
   return (
     <div className="stack">
       <h3>
@@ -687,12 +706,89 @@ function Review({ r }) {
         <>
           <div className="hint">
             {adjustment > 0 ? 'Collect ' : 'Refund '}
-            {money(Math.abs(adjustment))} on approval. This records a demo cash entry.
+            {money(Math.abs(adjustment) - credit)} on approval.{' '}
+            {credit > 0 && 'Invoice credit ' + money(credit)}
           </div>
+          {tracked && (
+            <div className="tile stack">
+              <strong>
+                Returned tyres · {serials.length} of {r.qty} selected
+              </strong>
+              <small>Scan a QR label using a keyboard scanner or select the serial on the tyre.</small>
+              <form
+                className="row wrap"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const code = scan.trim().toUpperCase()
+                  const input = e.currentTarget.elements.scan
+                  const error = serials.includes(code)
+                    ? 'Already selected.'
+                    : !options.issued.some((x) => x.serial === code)
+                      ? 'No matching serial on this invoice.'
+                      : !untagged
+                        ? 'Return quantity reached.'
+                        : ''
+                  if (error) {
+                    input.setCustomValidity(error)
+                    input.reportValidity()
+                    return
+                  }
+                  toggleTag(code)
+                  setScan('')
+                  input.focus()
+                }}
+              >
+                <input
+                  className="input"
+                  aria-label="Scan tyre serial"
+                  name="scan"
+                  value={scan}
+                  placeholder="Scan or enter serial"
+                  maxLength={45}
+                  onChange={(e) => {
+                    e.target.setCustomValidity('')
+                    setScan(e.target.value)
+                  }}
+                />
+                <button className="btn sm" disabled={!scan.trim()}>
+                  Add serial
+                </button>
+              </form>
+              <div className="row wrap">
+                {options.issued.map((unit) => (
+                  <button
+                    key={unit.id}
+                    type="button"
+                    aria-pressed={serials.includes(unit.serial)}
+                    className={'btn sm ' + (serials.includes(unit.serial) ? 'gold' : '')}
+                    disabled={!untagged && !serials.includes(unit.serial)}
+                    onClick={() => toggleTag(unit.serial)}
+                  >
+                    {serials.includes(unit.serial) && '✓ '}
+                    {unit.serial}
+                  </button>
+                ))}
+              </div>
+              {untagged > 0 && options.loose >= untagged && (
+                <label className="row">
+                  <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} />I
+                  checked {untagged} untagged tyre(s)
+                </label>
+              )}
+              {options.issued.length + options.loose < r.qty && (
+                <small>Warranty replacements cannot be returned on this invoice.</small>
+              )}
+            </div>
+          )}
           <label className="row">
             <input type="checkbox" checked={restock} onChange={(e) => toggle(e.target.checked)} /> Inspected
             and suitable for resale
           </label>
+          {!restock && (
+            <small role="status">
+              Approval places these tyres in Stock control → Quarantine. They cannot be sold until released.
+            </small>
+          )}
           <div className="row end">
             <button
               className="btn"
@@ -702,7 +798,13 @@ function Review({ r }) {
             </button>
             <button
               className="btn gold"
-              onClick={() => run({ type: 'resolve', id: r.id, approve: true, restock }, 'Return processed')}
+              disabled={!ready}
+              onClick={() =>
+                run(
+                  { type: 'resolve', id: r.id, approve: true, restock, serials, untagged },
+                  'Return processed',
+                )
+              }
             >
               Approve
             </button>
@@ -711,9 +813,16 @@ function Review({ r }) {
       ) : (
         <>
           <Badge>{r.status}</Badge>
+          {!!r.serials?.length && <small>Returned serials · {r.serials.join(', ')}</small>}
           {r.status === 'Approved' && (
             <p>
-              {r.restock ? 'Restocked' : 'Kept out of sellable stock'} · Net adjustment {money(r.delta)}
+              {r.inspection?.status || (r.restock ? 'Restocked' : 'Kept out of sellable stock')} · Net
+              adjustment {money(r.delta)}
+              {r.inspection?.note && (
+                <small>
+                  {r.inspection.day} · {r.inspection.reviewedBy} · {r.inspection.note}
+                </small>
+              )}
             </p>
           )}
         </>
@@ -723,11 +832,11 @@ function Review({ r }) {
 }
 export function Returns() {
   const { db, show } = useApp()
-  const valid = db.docs.filter((d) => d.type === 'Sale' && d.status === 'Completed' && !openBalance(d))
+  const valid = db.docs.filter((d) => d.type === 'Sale' && d.status === 'Completed')
   return (
     <Page
       title="Returns & exchanges"
-      note="Review a refund or replacement against a paid invoice."
+      note="Credits reduce the unpaid balance first. Exchanges require a settled invoice."
       actions={
         <button
           className="btn gold"
@@ -763,8 +872,8 @@ export function Returns() {
           r.name,
           r.exchange ? 'Exchange' : 'Refund',
           r.qty,
-          <Badge>{r.status}</Badge>,
-          <button className="btn sm" onClick={() => show(r.id, <Review r={r} />)}>
+          <Badge>{r.inspection?.status || r.status}</Badge>,
+          <button className="btn sm" onClick={() => show(r.id, <ReturnReview id={r.id} />)}>
             Review
           </button>,
         ]}

@@ -1,0 +1,32 @@
+import { records, ensure, get } from './core.js'
+import { counterActions } from './counter.js'
+import { inventoryActions } from './stock.js'
+import { financeActions } from './finance.js'
+import { workshopActions } from './garage.js'
+import { crmActions } from './crm.js'
+import { managementActions } from './management.js'
+const operations = {
+  ...managementActions,
+  ...crmActions,
+  ...workshopActions,
+  ...financeActions,
+  ...inventoryActions,
+  ...counterActions,
+}
+export function operation(ctx) {
+  const { db, u, a, day, next } = ctx
+  const entry = Object.hasOwn(operations, a.op) && operations[a.op]
+  ensure(
+    entry && (u.role === 'Manager' || entry[0].includes(u.role)),
+    'This action is unavailable for your role.',
+  )
+  const rows = (kind) => records(db, kind)
+  const find = (kind, id = a.id) => get(rows(kind), id)
+  const add = (kind, data, prefix = 'OP') => {
+    const row = { ...data, id: next(prefix), date: day, user: u.id, kind }
+    db.ops.unshift(row)
+    return row
+  }
+  const result = entry[1]({ ...ctx, rows, find, add })
+  return { ref: result.id, event: a.op }
+}

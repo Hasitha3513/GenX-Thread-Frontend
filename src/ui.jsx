@@ -1,3 +1,4 @@
+import { Language, useCopy } from './PublicLanguage'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   UserRound,
@@ -14,10 +15,14 @@ import {
   Check,
   Disc3,
   Tractor,
+  Car,
+  Bike,
+  LayoutGrid,
   Tags,
   ListFilter,
 } from 'lucide-react'
-import { unknown, machines, brands, sizes, filterMatches, inventory, groupPatterns, codes } from './catalogue'
+import { unknown, brands, filterMatches, groupPatterns, byVehicle, finderOptions } from './catalogue'
+import { vehicleGroups, branchStoreLink, enquiryTypes } from './vehicleGroups'
 import { directory, variantPath, imageText, modelName } from './routes'
 
 export function Logo() {
@@ -59,19 +64,30 @@ export function SectionTitle({ children }) {
     </h2>
   )
 }
-export function Select({ label, value, change, options, blank, icon: Icon }) {
+export function Select({ label, value, change, options, groups, blank, icon: Icon }) {
+  const { word } = useCopy()
   return (
     <label className="select">
-      <span>{label}</span>
+      <span>{word(label)}</span>
       <div>
         {Icon && <Icon />}
-        <select aria-label={label} value={value || ''} onChange={(e) => change(e.target.value)}>
-          <option value="">{blank}</option>
-          {options.map((x) => (
-            <option key={x} value={x}>
-              {x}
-            </option>
-          ))}
+        <select aria-label={word(label)} value={value || ''} onChange={(e) => change(e.target.value)}>
+          <option value="">{word(blank)}</option>
+          {groups
+            ? groups.map((group) => (
+                <optgroup key={group.id} label={word(group.label)}>
+                  {group.items.map((type) => (
+                    <option value={type} key={type}>
+                      {word(type)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))
+            : options.map((x) => (
+                <option key={x} value={x}>
+                  {word(x)}
+                </option>
+              ))}
         </select>
         <ChevronDown className="chev" />
       </div>
@@ -79,6 +95,7 @@ export function Select({ label, value, change, options, blank, icon: Icon }) {
   )
 }
 export function Header({ open, shop, compareCount, qty, home }) {
+  const { word, lang } = useCopy()
   const [atTop, top] = useState(true)
   const [menu, set] = useState('')
   const ref = useRef()
@@ -116,7 +133,7 @@ export function Header({ open, shop, compareCount, qty, home }) {
         </div>
         <nav className={menu === 'mobile' ? 'expanded' : ''} aria-label="Main">
           <a href="/#home" data-home className={current === 'home' ? 'active' : ''} onClick={() => set('')}>
-            Home
+            {word('Home')}
           </a>
           <div className="drop">
             <button
@@ -128,53 +145,53 @@ export function Header({ open, shop, compareCount, qty, home }) {
                   : set(menu === 'tyres' ? '' : 'tyres')
               }
             >
-              Tyres <ChevronDown />
+              {word('Tyres')} <ChevronDown />
             </button>
             {menu === 'tyres' && (
               <div className="dropdown">
                 <a href={directory} onClick={() => set('')}>
-                  All tyres
+                  {word('All tyres')}
                 </a>
-                <button onClick={() => go(() => open('request'))}>Request any tyre</button>
+                <button onClick={() => go(() => open('request'))}>{word('Request any tyre')}</button>
                 <a href="/#finder" onClick={() => set('')}>
-                  Tyre finder
+                  {word('Tyre finder')}
                 </a>
                 {['Radial', 'Bias'].map((construction) => (
                   <button key={construction} onClick={() => go(() => shop({ construction }))}>
                     {construction} tyres
                   </button>
                 ))}
-                <button onClick={() => go(() => open('guide'))}>Tyre guide</button>
-                <button onClick={() => go(() => open('compare'))}>Compare tyres</button>
+                <button onClick={() => go(() => open('guide'))}>{word('Tyre guide')}</button>
+                <button onClick={() => go(() => open('compare'))}>{word('Compare tyres')}</button>
               </div>
             )}
           </div>
           <a href="/#machinery" className={current === 'machinery' ? 'active' : ''} onClick={() => set('')}>
-            Machinery
+            {word('Machinery')}
           </a>
           <a href="/#guide" className={current === 'guide' ? 'active' : ''} onClick={() => set('')}>
-            3D view
+            {word('3D view')}
           </a>
           <a href="/#brands" className={current === 'brands' ? 'active' : ''} onClick={() => set('')}>
-            Brands
+            {word('Brands')}
           </a>
           <a href="/#about" className={current === 'about' ? 'active' : ''} onClick={() => set('')}>
-            About
+            {word('About')}
           </a>
           <a className="mobile" href="/login/">
-            Sign in / My account
+            {word('Sign in / My account')}
           </a>
           <button className="mobile" onClick={() => go(() => open('search'))}>
-            Search catalogue
+            {word('Search catalogue')}
           </button>
           <a href="/#finder" className="mobile" onClick={() => set('')}>
-            Tyre finder
+            {word('Tyre finder')}
           </a>
           <a href="/#world" className="mobile" onClick={() => set('')}>
             Explore tyres
           </a>
           <button className="mobile" onClick={() => go(() => open('request'))}>
-            Request any tyre
+            {word('Request any tyre')}
           </button>
           <button className="mobile" onClick={() => go(() => open('guide'))}>
             Tyre Guide
@@ -184,8 +201,9 @@ export function Header({ open, shop, compareCount, qty, home }) {
           </button>
         </nav>
         <div className="header-tools">
+          <Language lang={lang} />
           <a className="btn primary store-link" href="/store/">
-            <ShoppingCart /> Store
+            <ShoppingCart /> {word('Store')}
           </a>
           <a
             className="icon login-link"
@@ -213,7 +231,7 @@ export function Header({ open, shop, compareCount, qty, home }) {
             onClick={() => go(() => open('quote'))}
           >
             <ClipboardList />
-            <span>Get a Quote</span>
+            <span>{word('Get a Quote')}</span>
             {qty > 0 && <b>{qty}</b>}
           </button>
           <button
@@ -230,11 +248,17 @@ export function Header({ open, shop, compareCount, qty, home }) {
   )
 }
 
+function enquiryContext(filters) {
+  return {
+    mark: filters.size || filters.q,
+    type: enquiryTypes.includes(filters.category) ? filters.category : undefined,
+  }
+}
 export function Finder({ shop, open }) {
+  const { word } = useCopy()
   const [choice, pick] = useState({})
-  const change = (k, v) => pick((x) => ({ ...x, [k]: v }))
-  const options = (k) => filterMatches({ ...choice, [k]: '' })
-  const values = (k) => new Set(options(k).map((t) => t[k]))
+  const change = (k, v) => pick((x) => (k === 'category' ? byVehicle(x, v) : { ...x, [k]: v }))
+  const options = finderOptions(choice)
   return (
     <div className="wrap finder-container" id="finder">
       <form
@@ -253,12 +277,12 @@ export function Finder({ shop, open }) {
           </strong>
         </div>
         <Select
-          label="Machine Type"
-          blank="All machines"
+          label="Vehicle type"
+          blank="All vehicles"
           icon={Tractor}
           value={choice.category}
           change={(v) => change('category', v)}
-          options={machines.filter((m) => values('category').has(m))}
+          groups={vehicleGroups}
         />
         <Select
           label="Tyre Size"
@@ -266,7 +290,7 @@ export function Finder({ shop, open }) {
           icon={Disc3}
           value={choice.size}
           change={(v) => change('size', v)}
-          options={sizes(options('size'))}
+          options={options.sizes}
         />
         <Select
           label="Brand"
@@ -274,26 +298,58 @@ export function Finder({ shop, open }) {
           icon={Tags}
           value={choice.brand}
           change={(v) => change('brand', v)}
-          options={brands.filter((m) => values('brand').has(m))}
+          options={options.brands}
         />
         <button className="btn primary" type="submit">
           <Search />
-          Find Tyres
+          {word('Find Tyres')}
         </button>
       </form>
       <p className="more-sizes">
-        Can’t find your size?{' '}
-        <button onClick={() => open('request', { mark: choice.size })}>Request any tyre</button>
+        {word('Can’t find your size?')}{' '}
+        <button onClick={() => open('request', enquiryContext(choice))}>{word('Request any tyre')}</button>
       </p>
     </div>
   )
 }
+function TukTuk() {
+  return (
+    <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 16v-4l3-2 2-6h12l2 2v10h-1M8 16h7M5 10h5V4M10 10v4h5V7h6M3 12h2" />
+      <circle cx="5" cy="17.5" r="2.5" />
+      <circle cx="17.5" cy="17.5" r="2.5" />
+    </svg>
+  )
+}
+const vehicleIcons = { heavy: Tractor, light: Car, two: Bike, three: TukTuk, other: LayoutGrid }
+
+function VehicleImage({ row, column }) {
+  // The 1536 × 1024 sheet has small variations in its gutters. Use a 304 × 256 window.
+  const x = [10, 320, 619, 922, 1232][column]
+  const y = [6, 264, 534, 792][row]
+  return (
+    <span
+      className="picture vehicle-picture"
+      aria-hidden="true"
+      style={{ backgroundPosition: (x / (1536 - 304)) * 100 + '% ' + (y / (1024 - 256)) * 100 + '%' }}
+    />
+  )
+}
+
 export function Machinery({ shop }) {
+  const { word } = useCopy()
+  const [active, choose] = useState(0)
+  const tabs = useRef(null)
   const rail = useRef(null)
   const [ends, set] = useState([true, false])
   useEffect(() => {
     const el = rail.current
-    const check = () => set([el.scrollLeft < 2, el.scrollLeft >= el.scrollWidth - el.clientWidth - 2])
+    const check = () => {
+      const left = el.scrollLeft < 2
+      const right = el.scrollLeft >= el.scrollWidth - el.clientWidth - 2
+      set((old) => (old[0] === left && old[1] === right ? old : [left, right]))
+    }
+    check()
     const resize = new ResizeObserver(check)
     resize.observe(el)
     el.addEventListener('scroll', check)
@@ -301,39 +357,98 @@ export function Machinery({ shop }) {
       resize.disconnect()
       el.removeEventListener('scroll', check)
     }
-  }, [])
+  }, [active])
   function scroll(n) {
     const el = rail.current
+    if (el.children.length < 2) return
     el.scrollBy({
       left:
         n *
         (el.children[1].offsetLeft - el.children[0].offsetLeft) *
         Math.max(1, Math.floor(el.clientWidth / el.children[0].clientWidth / 2)),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
+  }
+  function navigate(event) {
+    const length = vehicleGroups.length
+    const index = {
+      ArrowLeft: (active + length - 1) % length,
+      ArrowRight: (active + 1) % length,
+      Home: 0,
+      End: length - 1,
+    }[event.key]
+    if (index === undefined) return
+    event.preventDefault()
+    choose(index)
+    tabs.current.children[index].focus({ preventScroll: true })
   }
   return (
     <section className="wrap machine-section" id="machinery">
       <div className="heading">
-        <SectionTitle>Shop by Machinery</SectionTitle>
-        <div className="stepper">
-          <button aria-label="Previous machines" disabled={ends[0]} onClick={() => scroll(-1)}>
-            <ChevronLeft />
-          </button>
-          <button disabled={ends[1]} aria-label="More machines" onClick={() => scroll(1)}>
-            <ChevronRight />
-          </button>
-        </div>
+        <SectionTitle>{word('Shop by Machinery')}</SectionTitle>
+        {!(ends[0] && ends[1]) && (
+          <div className="stepper">
+            <button aria-label={word('Previous vehicles')} disabled={ends[0]} onClick={() => scroll(-1)}>
+              <ChevronLeft />
+            </button>
+            <button disabled={ends[1]} aria-label={word('More vehicles')} onClick={() => scroll(1)}>
+              <ChevronRight />
+            </button>
+          </div>
+        )}
       </div>
-      <div className="rail" ref={rail}>
-        {machines.map((category, i) => (
-          <button key={category} onClick={() => shop({ category })}>
-            <div>
-              <Picture machine index={i} />
+      <div
+        className="vehicle-tabs"
+        ref={tabs}
+        role="tablist"
+        aria-label={word('Vehicle type')}
+        onKeyDown={navigate}
+      >
+        {vehicleGroups.map(({ id, label, short }, i) => {
+          const Icon = vehicleIcons[id]
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={'vehicle-tab-' + id}
+              aria-label={word(label)}
+              aria-controls={'vehicle-panel-' + id}
+              aria-selected={active === i}
+              tabIndex={active === i ? 0 : -1}
+              onClick={() => choose(i)}
+            >
+              <span aria-hidden="true">
+                <Icon />
+              </span>
+              <span className="vehicle-wide">{word(label)}</span>
+              <span className="vehicle-short">{word(short)}</span>
+            </button>
+          )
+        })}
+      </div>
+      {vehicleGroups.map(({ id, items }, row) => (
+        <div
+          role="tabpanel"
+          key={id}
+          id={'vehicle-panel-' + id}
+          aria-labelledby={'vehicle-tab-' + id}
+          hidden={active !== row}
+        >
+          {active === row && (
+            <div className="rail" ref={rail}>
+              {items.map((category, i) => (
+                <button key={category} type="button" onClick={() => shop({ category })}>
+                  <div>
+                    {row === 0 ? <Picture machine index={i} /> : <VehicleImage row={row - 1} column={i} />}
+                  </div>
+                  {word(category)}
+                </button>
+              ))}
             </div>
-            {category}
-          </button>
-        ))}
-      </div>
+          )}
+        </div>
+      ))}
     </section>
   )
 }
@@ -351,18 +466,79 @@ export function Brands({ shop }) {
   )
 }
 
+function ReferenceNote({ category, open, filters }) {
+  const { word } = useCopy()
+  const [store, setStore] = useState('')
+  useEffect(() => {
+    function update() {
+      try {
+        setStore(
+          category
+            ? branchStoreLink(
+                category,
+                JSON.parse(localStorage.getItem('hmtp:commerce:1')),
+                sessionStorage.getItem('hmtp:branch'),
+              )
+            : '',
+        )
+      } catch {
+        setStore('')
+      }
+    }
+    update()
+    window.addEventListener('storage', update)
+    return () => window.removeEventListener('storage', update)
+  }, [category])
+  return (
+    <div className="reference-note">
+      <span>{word('Confirm fitment and availability with HMTP before ordering.')}</span>
+      {store && (
+        <a className="link" href={store}>
+          {word('Shop tyres')}
+        </a>
+      )}
+      {category && (
+        <button className="link" onClick={() => open('request', enquiryContext(filters))}>
+          {word('Ask about tyres')}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function Catalogue({ full = false, open, filters, setFilters, shop, showProduct, toggle, compare }) {
+  const { word } = useCopy()
   const [expanded, more] = useState(false)
   const [showFilters, show] = useState(false)
   const [order, sort] = useState('Featured')
   const matches = filterMatches(filters)
+  const options = finderOptions(filters)
   const rows = groupPatterns(matches)
+  const facet = (key) =>
+    [
+      ...new Set(
+        filterMatches({ ...filters, [key]: '' })
+          .map((t) => t[key])
+          .filter((v) => v && v !== unknown),
+      ),
+    ].sort()
+  const hasReferences = matches.some((t) => t.reference)
+  const currentCodes = showFilters ? facet('code') : []
   const listed = matches.filter((t) => t.size !== unknown).length
   const update = (k, v) => {
-    setFilters({ ...filters, [k]: v })
+    setFilters(k === 'category' ? byVehicle(filters, v) : { ...filters, [k]: v })
     more(false)
   }
   const active = Object.entries(filters).filter(([, val]) => val)
+  if (order === 'Featured' && !active.length) {
+    // Show one of each new group beside the first four HMTP models.
+    const preview = vehicleGroups
+      .slice(1)
+      .map((group) => rows.find(([p]) => p.category === group.items[0]))
+      .filter(Boolean)
+    for (const item of preview) rows.splice(rows.indexOf(item), 1)
+    rows.splice(4, 0, ...preview)
+  }
   if (order !== 'Featured')
     rows.sort(([a], [b]) =>
       order === 'Brand A–Z'
@@ -376,10 +552,10 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
         {full ? (
           <h1 className="sectitle">
             <i className="slant" />
-            Tyre Catalogue
+            {word('Tyre Catalogue')}
           </h1>
         ) : (
-          <SectionTitle>Tyre Catalogue</SectionTitle>
+          <SectionTitle>{word('Tyre Catalogue')}</SectionTitle>
         )}
         <div className="actions">
           <button
@@ -388,7 +564,7 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
             onClick={() => show(!showFilters)}
           >
             <SlidersHorizontal />
-            Filters
+            {word('Filters')}
           </button>
           <div className="sort">
             <ListFilter />
@@ -404,45 +580,47 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
       {showFilters && (
         <div className="filter-grid">
           <Select
-            label="Machine"
-            blank="All machinery"
-            options={machines}
+            label="Vehicle type"
+            blank="All vehicles"
+            groups={vehicleGroups}
             value={filters.category}
             change={(v) => update('category', v)}
           />
           <Select
             label="Size"
             blank="All sizes"
-            options={sizes(inventory)}
+            options={options.sizes}
             value={filters.size}
             change={(v) => update('size', v)}
           />
           <Select
             label="Brand"
             blank="All brands"
-            options={brands}
+            options={options.brands}
             value={filters.brand}
             change={(v) => update('brand', v)}
           />
           <Select
             label="Construction"
             blank="All types"
-            options={['Radial', 'Bias']}
+            options={facet('construction')}
             value={filters.construction}
             change={(v) => update('construction', v)}
           />
-          <Select
-            label="Tread code"
-            blank="All codes"
-            options={codes}
-            value={filters.code}
-            change={(v) => update('code', v)}
-          />
+          {(currentCodes.length > 0 || filters.code) && (
+            <Select
+              label="Tread code"
+              blank="All codes"
+              options={currentCodes}
+              value={filters.code}
+              change={(v) => update('code', v)}
+            />
+          )}
         </div>
       )}
       {full && (
         <p className="range-intro">
-          Filter by machine, size or brand. Select a tyre to compare specifications or request a quote.
+          Filter by vehicle, size or brand. Select a tyre to compare specifications or request a quote.
         </p>
       )}
       <div className="results">
@@ -457,7 +635,7 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
         )}
         {active.map(([k, val]) => (
           <button key={k} className="chip" onClick={() => update(k, '')}>
-            {val} <X />
+            {word(val)} <X />
           </button>
         ))}
         {!!active.length && (
@@ -466,12 +644,13 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
           </button>
         )}
       </div>
+      {hasReferences && <ReferenceNote category={filters.category} filters={filters} open={open} />}
       {rows.length === 0 ? (
         <div className="empty">
           <Search />
           <h3>No matching tyres</h3>
           <p>Ask HMTP about this size or try a different search.</p>
-          <button className="btn ink" onClick={() => open('request', { mark: filters.q || filters.size })}>
+          <button className="btn ink" onClick={() => open('request', enquiryContext(filters))}>
             Request this tyre
           </button>
           <button className="btn primary" onClick={() => shop({})}>
@@ -481,10 +660,13 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
       ) : (
         <div className="cards">
           {rows.slice(0, expanded || full ? rows.length : 8).map((group) => {
-            const p = group.find((t) => selections[t.name] === t.id) || group[0]
+            const p = group.find((t) => selections[modelName(t)] === t.id) || group[0]
             const picked = compare.includes(p.id)
+            const positions = [...new Set(group.map((t) => t.details['Wheel position']))]
+            const spec =
+              p.code || p.details.ETRTO || (p.reference && p.construction === unknown ? '' : p.construction)
             return (
-              <article className="product" key={p.brand + p.name}>
+              <article className={'product' + (p.reference ? ' reference-product' : '')} key={modelName(p)}>
                 <button
                   className="cardphoto"
                   onClick={() => showProduct(p.id)}
@@ -504,38 +686,54 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
                 <div className="cardinfo">
                   <div className="meta">
                     {p.brand}
-                    <span>{p.category}</span>
+                    <span>{word(p.category)}</span>
                   </div>
                   <h3>
                     <a href={variantPath(p)}>{p.name}</a>
                   </h3>
+                  {p.reference && <div className="reference-caption">{word('By enquiry')}</div>}
                   <div className="size-row">
                     {group.length === 1 ? (
-                      <strong>{p.size}</strong>
+                      <strong>{p.reference ? p.size : p.option}</strong>
                     ) : (
                       <div className="sort">
                         <select
                           value={p.id}
                           aria-label={'Size for ' + p.name}
-                          onChange={(e) => choose({ ...selections, [p.name]: e.target.value })}
+                          onChange={(e) => choose({ ...selections, [modelName(p)]: e.target.value })}
                         >
-                          {group.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.option}
-                            </option>
-                          ))}
+                          {positions.map((position) => {
+                            const options = group
+                              .filter((t) => t.details['Wheel position'] === position)
+                              .map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {position ? t.size : t.option}
+                                </option>
+                              ))
+                            return position ? (
+                              <optgroup key={position} label={word(position)}>
+                                {options}
+                              </optgroup>
+                            ) : (
+                              options
+                            )
+                          })}
                         </select>
                         <ChevronDown />
                       </div>
                     )}
-                    <span>{p.code || p.construction}</span>
+                    <span>
+                      {[p.details['Wheel position'] && word(p.details['Wheel position']), spec]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
                   </div>
                   <a
                     className="btn border"
                     href={variantPath(p)}
                     aria-label={'View details for ' + modelName(p)}
                   >
-                    View Details
+                    {word('View Details')}
                   </a>
                 </div>
               </article>

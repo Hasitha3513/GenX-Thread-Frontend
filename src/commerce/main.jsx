@@ -2,7 +2,17 @@ import React, { lazy, Suspense, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Eye, EyeOff, ShoppingCart, UserRound, Warehouse } from 'lucide-react'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
-import { Logo, agentProfiles, Provider, signIn, signOut, readSession } from './context'
+import {
+  BranchSelector,
+  Logo,
+  buyerProfiles,
+  agentProfiles,
+  Provider,
+  signIn,
+  staffLanding,
+  signOut,
+  readSession,
+} from './context'
 import { profile, staff, matchesDemo } from './domain'
 import './base.css'
 const Store = lazy(() => import('./Store'))
@@ -81,6 +91,8 @@ function Google({ error }) {
 }
 function Login() {
   const agents = agentProfiles()
+  const buyers = buyerProfiles()
+  const [buyer, pickBuyer] = useState(buyers[0]?.id)
   const [name, set] = useState(''),
     [pwd, pass] = useState(''),
     [error, warn] = useState(''),
@@ -109,6 +121,7 @@ function Login() {
           <ShoppingCart /> Back to store
         </a>
         <h1>Sign in</h1>
+        <BranchSelector />
         <p>Customers can track orders. Staff go directly to their ERP workspace.</p>
         <form className="stack" onSubmit={submit} autoComplete="off">
           <label className="field">
@@ -150,6 +163,23 @@ function Login() {
           )}
           <button className="btn gold">Sign in</button>
           <Google error={warn} />
+          {buyers.length > 0 && (
+            <details>
+              <summary>Other demo customers & corporate buyers</summary>
+              <div className="stack">
+                <select aria-label="Demo buyer" value={buyer} onChange={(e) => pickBuyer(e.target.value)}>
+                  {buyers.map((x) => (
+                    <option value={x.id} key={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn" onClick={() => signIn(buyer)}>
+                  Open customer account
+                </button>
+              </div>
+            </details>
+          )}
           <div className="hint">
             <strong>Try a demo account</strong>
             <p>Open a sample workspace below. Use demo details only.</p>
@@ -171,12 +201,14 @@ function Root() {
   const route = location.pathname.split('/')[1]
   const u = readSession()
   if (route === 'login' && u) {
-    location.replace(staff(u) ? '/erp/' : '/account/')
+    location.replace(staff(u) ? staffLanding(u) : '/account/')
     return null
   }
   if (route === 'login') return <Login />
   if ((route === 'account' || route === 'erp') && !u) {
-    location.replace('/login/')
+    location.replace(
+      route === 'erp' && location.hash === '#settings/seasons' ? '/login/?next=seasons' : '/login/',
+    )
     return null
   }
   if (route === 'erp' && !staff(u))

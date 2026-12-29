@@ -1,7 +1,9 @@
+import { useCopy } from './PublicLanguage'
 import React, { useState, useEffect, useRef } from 'react'
 import { ArrowUpRight, ArrowRight, ArrowLeft, ArrowDown, Film, Mouse, Pause, Play } from 'lucide-react'
 import { machines } from './catalogue'
 import { Reel } from './Films'
+import { Season } from './seasons/Season'
 import { films, nextIndex, thumbnailPath } from './filmLibrary'
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -84,6 +86,8 @@ export function Hero({ shop, open }) {
     touch = useRef()
   const { index, paused, pause, pick, playing } = useClock(ref, films.length, 8500)
   const current = films[index]
+  const { word, film } = useCopy(),
+    translated = film(current.id)
   const {
     tag,
     title: [a, b],
@@ -157,29 +161,29 @@ export function Hero({ shop, open }) {
                 </span>
                 <span className="film-title">
                   <span>
-                    <b>{a}</b>
+                    <b>{translated?.a || a}</b>
                   </span>{' '}
                   <span>
-                    <em>{b}</em>
+                    <em>{translated?.b || b}</em>
                   </span>
                 </span>
               </h1>
-              <p>{desc}</p>
+              <p>{translated?.desc || desc}</p>
             </div>
             <div className="actions">
               {current.id === 0 ? (
                 <a className="btn primary" href="/tyres/">
-                  {cta}
+                  {translated ? word(current.id === 0 ? 'Browse tyres' : 'Ask about tyres') : cta}
                 </a>
               ) : (
                 <button className="btn primary" onClick={enquire}>
-                  {cta}
+                  {translated ? word(current.id === 0 ? 'Browse tyres' : 'Ask about tyres') : cta}
                   <ArrowUpRight />
                 </button>
               )}
               <button className="btn outline" onClick={() => open('film', index)}>
                 <Film />
-                Watch film
+                {word('Watch film')}
               </button>
             </div>
           </div>
@@ -222,6 +226,7 @@ export function Hero({ shop, open }) {
             </div>
           </div>
         </div>
+        <Season />
       </section>
     </div>
   )

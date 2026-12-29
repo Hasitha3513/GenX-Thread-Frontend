@@ -1,3 +1,10 @@
+import { priceFor, syncCRM, companyFor } from './suite/crm.js'
+import { saveCalendar } from '../seasons/calendar.js'
+import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
+import { receiveUnits, cancelUnits } from './suite/returnUnits.js'
+import { issueUnits, validateUnits } from './suite/stock.js'
+import { operation } from './suite/actions.js'
+import { drawer } from './suite/counter.js'
 import { inventory, unknown, machines } from '../catalogue.js'
 
 import { authorize, canVerifyTransfer } from './access.js'
@@ -9,8 +16,9 @@ import {
   configureTenders,
   track,
   paymentChoices,
-  terms,
-  addDays,
+  pickupBlock,
+  canConvertPickup,
+  creditDue,
   collectAtDoor,
 } from './orders.js'
 import { pettyAction } from './petty.js'
@@ -19,7 +27,7 @@ import { journalAction } from './books.js'
 import { wallet, redeemLimit, configurePlan, syncRewards } from './rewards.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
-import { allocate, sliceParts, costOf, batchValue } from './batches.js'
+import { allocate, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
 export const dateKey = (offset = 0) =>
   new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
@@ -83,15 +91,69 @@ const locate = (arr, id) => {
 }
 const prefix = { Purchase: 'PO', Quote: 'QT', Sale: 'INV' }
 // Mutate only a new seed or a transaction-local copy. Failed operations never publish partial changes.
-function post(db, u, a, day) {
+function submitApproval(db, u, a, day, reason, margin) {
+  const duplicate = db.ops.some(
+    (x) =>
+      x.kind === 'approval' &&
+      x.status === 'Pending' &&
+      x.user === u.id &&
+      JSON.stringify(x.action) === JSON.stringify(a),
+  )
+  check(!duplicate, 'This request is already awaiting review.')
+  const id = 'AUTH-' + ++db.sequence
+  db.ops.unshift({
+    id,
+    date: day,
+    user: u.id,
+    role: u.role,
+    kind: 'approval',
+    reason,
+    status: 'Pending',
+    action: structuredClone(a),
+    margin,
+  })
+  db.history.unshift({
+    id: 'LOG-' + ++db.sequence,
+    event: reason + ' submitted',
+    ref: id,
+    date: day,
+    user: u.id,
+  })
+  return id
+}
+function post(db, u, a, day, approved = false) {
   upgrade(db)
   const type = a.type
   authorize(db, u, a)
-  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
+  // A website change has no accounting date, inventory mutation or loyalty posting.
+  if (type === 'seasonSettings') {
+    check(!db.branchId, 'The customer website uses the shared workspace calendar.')
+    const { calendar, event, ref } = saveCalendar(db.seasonCalendar, a, next)
+    db.seasonCalendar = calendar
+    db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
+    return ref
+  }
+  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
+  const reason = !approved && gate(db, u, a)
+  if (reason) return submitApproval(db, u, a, day, reason)
+
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
-    if (amount) db.cash.unshift({ id: next('TX'), date: day, amount, category, ref, method, note, user })
+    if (amount) {
+      const shift = method === 'Cash' && !note.startsWith('Collected on delivery') && drawer(db, user)
+      db.cash.unshift({
+        id: next('TX'),
+        date: day,
+        amount,
+        category,
+        ref,
+        method,
+        note,
+        user,
+        ...(shift ? { shift: shift.id } : {}),
+      })
+    }
   }
   function addCheque(d, amount, data) {
     const bank = required(data.bank),
@@ -155,6 +217,7 @@ function post(db, u, a, day) {
       buy = kind === 'Purchase'
     const deal = online && src.deal ? locate(db.deals, src.deal) : null
     if (deal) {
+      if (deal.company) check(companyFor(db, user)?.id === deal.company, 'Company membership changed.')
       check(
         deal.party === user && deal.status === 'Accepted' && deal.expiry >= day,
         'Agreement is unavailable or expired.',
@@ -173,7 +236,7 @@ function post(db, u, a, day) {
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
       if (online)
         check(
-          l.price === (deal ? Math.min(deal.price, p.price) : p.price),
+          l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day)),
           'A price changed. Review your basket.',
         )
       return {
@@ -192,7 +255,15 @@ function post(db, u, a, day) {
     const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
     check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
     const fee = delivery && !member.free ? db.settings.fee : 0
-    const invoice = type === 'convert' ? src.bill || bill(lines, []) : bill(lines, db.taxes, buy, redeemed)
+    const invoice =
+      type === 'convert'
+        ? src.bill || bill(lines, [])
+        : bill(
+            lines,
+            db.taxes,
+            buy,
+            redeemed + (type === 'operation' && a.op === 'POS sale' ? src.tradeIn || 0 : 0),
+          )
     const amount = number(invoice.grand + fee, 1, 1000000000000)
     if (online && src.expectedTotal != null)
       check(src.expectedTotal === amount, 'The total changed. Review the order.')
@@ -250,14 +321,7 @@ function post(db, u, a, day) {
       source: src.source || '',
     }
     if (online) {
-      if (method === 'Credit') {
-        const policy = terms(db, user, day)
-        check(
-          amount <= policy.available,
-          'Credit unavailable or limit exceeded. Select another payment method.',
-        )
-        doc.dueDate = addDays(day, policy.days)
-      }
+      if (method === 'Credit') doc.dueDate = creditDue(db, user, amount, day)
       if (method === 'Transfer pending') doc.bankReference = required(src.bankReference)
       track(doc, day)
     }
@@ -271,12 +335,9 @@ function post(db, u, a, day) {
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       if (!online) {
         check(db.tenders.counter.includes(method), 'Invalid sale method.')
-        if (method === 'On account' && db.tenders.checkCounterCredit) {
-          const policy = terms(db, party.id, day)
-          check(amount <= policy.available, 'Credit unavailable or limit exceeded.')
-          doc.dueDate = addDays(day, policy.days)
-        }
+        if (method === 'On account') doc.dueDate = creditDue(db, party.id, amount, day)
       }
+      issueUnits(db, doc, a.op === 'POS sale' ? a.lines : [])
       if (method === 'Cheque') addCheque(doc, amount, src)
       if (delivery) {
         doc.area = src.area || 'Other'
@@ -289,7 +350,7 @@ function post(db, u, a, day) {
         doc.agent = rep.id
       }
       if (status === 'Completed') doc.completed = day
-      cash(paid, 'Sales', id, method)
+      if (type !== 'operation' || a.op !== 'POS sale') cash(paid, 'Sales', id, method)
     }
     if (deal) {
       deal.status = 'Ordered'
@@ -307,7 +368,24 @@ function post(db, u, a, day) {
   }
   let ref = '',
     event = type
-  if (['petty', 'pettyReview', 'pettyReverse', 'pettySettings'].includes(type)) {
+  if (type === 'operation') {
+    const result = operation({
+      db,
+      u,
+      a,
+      day,
+      next,
+      cash,
+      make,
+      move,
+      take,
+      // Replay a reviewed request under the original operator, including their till.
+      execute: (action, request) =>
+        post(db, request?.role ? { id: request.user, role: request.role } : u, action, day, !!request),
+    })
+    ref = result.ref
+    event = result.event
+  } else if (['petty', 'pettyReview', 'pettyReverse', 'pettySettings'].includes(type)) {
     const action = pettyAction(db, a, u, day, next, cash)
     ref = action.ref
     event = action.event
@@ -621,7 +699,6 @@ function post(db, u, a, day) {
     const r = locate(db.returns, a.id)
     check(r.status === 'Pending', 'Request already processed.')
     ref = r.id
-    r.status = a.approve ? 'Approved' : 'Rejected'
     if (a.approve) {
       const old = item(db, r.sku),
         swap = r.exchange && item(db, r.exchange)
@@ -630,18 +707,24 @@ function post(db, u, a, day) {
         take(swap, r.qty, 'Exchange issued', r.id, r)
       }
       const line = locate(locate(db.docs, r.doc).lines, r.sku)
-      const skip = sum(
-        db.returns.filter((x) => x !== r && x.doc === r.doc && x.sku === r.sku && x.status === 'Approved'),
-        (x) => x.qty,
-      )
-      const restore = line.parts ? sliceParts(line.parts, skip, r.qty) : null
+      const restore = receiveUnits(db, r, a)
+      r.status = 'Approved'
       r.returnCost = restore ? costOf(restore) : line.cost * r.qty
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
+      if (!r.restock) r.inspection = { status: 'Quarantined', receivedBy: user, received: day }
       Object.assign(r, adjustment(db, r, swap))
-      cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
+      const orig = locate(db.docs, r.doc)
+      if (openBalance(orig) > 0) {
+        check(payable(db, orig) === openBalance(orig), 'Resolve pending cheques first.')
+        r.credit = Math.min(openBalance(orig), Math.max(0, -r.delta))
+        orig.returnCredit = (orig.returnCredit || 0) + r.credit
+        orig.paid += r.credit
+        if (orig.paid === orig.total) orig.settled = day
+      }
+      cash(r.delta + (r.credit || 0), swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
       r.resolved = day
-    }
+    } else r.status = 'Rejected'
     event = 'Return ' + r.status.toLowerCase()
   } else {
     const d = locate(db.docs, a.id)
@@ -711,13 +794,22 @@ function post(db, u, a, day) {
       d.invoice = inv.id
       ref = inv.id
       event = 'Quotation invoiced'
+    } else if (type === 'pickupCredit') {
+      check(canConvertPickup(db, d), 'Choose an unpaid cash pickup that is ready for collection.')
+      check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')
+      const balance = openBalance(d)
+      check(Number(a.balance) === balance, 'Balance changed. Review the pickup again.')
+      d.dueDate = creditDue(db, d.party, balance, day)
+      d.pickupApproval = { user, day, balance, reason: required(a.reason), dueDate: d.dueDate }
+      event = 'Pickup balance approved for credit'
     } else if (type === 'fulfil') {
       check(sale && stages.includes(d.status) && d.status !== 'Completed', 'Order cannot advance.')
       check(
         d.delivery !== 'Delivery' || d.status !== 'Ready',
         'Use Area deliveries for dispatch and handover.',
       )
-      check(d.status !== 'Ready' || !awaitingTransfer(d), 'Verify the transfer before pickup.')
+      const blocked = pickupBlock(db, d, day)
+      check(!blocked, blocked)
       d.status = stages[stages.indexOf(d.status) + 1]
       if (d.status === 'Completed') d.completed = day
       event = 'Order ' + d.status.toLowerCase()
@@ -730,6 +822,7 @@ function post(db, u, a, day) {
           'Only outstanding orders can be cancelled.',
         )
         for (const l of d.lines) {
+          cancelUnits(db, d.id, l.id)
           for (const [place, qty] of Object.entries(l.issued || { shop: l.qty })) {
             if (qty)
               move(item(db, l.id), qty, 'Order cancelled', d.id, place, {
@@ -811,7 +904,7 @@ function post(db, u, a, day) {
       }
     } else if (type === 'request' || type === 'return') {
       check(
-        sale && d.status === 'Completed' && d.paid === d.total,
+        sale && d.status === 'Completed' && (d.paid === d.total || (type === 'return' && !a.exchange)),
         'Complete the sale and its payment before returning items.',
       )
       const l = locate(d.lines, a.sku)
@@ -837,13 +930,27 @@ function post(db, u, a, day) {
     } else throw Error('Unknown action.')
     if (sale) track(d, day)
   }
+  validateUnits(db)
   syncRewards(db, day)
+  syncCRM(db, day)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref
 }
 export function transact(db, user, action, day = dateKey()) {
-  const next = structuredClone(db)
-  const ref = post(next, user, action, day)
+  let next = structuredClone(db)
+  let ref = post(next, user, action, day)
+  const isSale =
+    ['Sale', 'checkout', 'convert'].includes(action.type) ||
+    (action.type === 'operation' && action.op === 'POS sale')
+  if (isSale && policies(next).margin) {
+    const margin = marginSnapshot(next, locate(next.docs, ref))
+    if (belowFloor(margin)) {
+      // Discard all simulated mutations. Review never holds stock, funds or points.
+      next = structuredClone(db)
+      upgrade(next)
+      ref = submitApproval(next, user, action, day, 'Margin', margin)
+    }
+  }
   next.revision++
   return { db: next, ref }
 }
@@ -866,6 +973,7 @@ export function seed() {
       address: ['Colombo', 'Kandy', 'Galle', 'Anuradhapura', 'Kelaniya', 'Negombo'][i],
     }))
   const db = {
+    credit: ['customer', 'CUS-103'].map((id) => ({ id, limit: 500000, days: 30, enabled: true })),
     revision: 0,
     sequence: 1000,
     docs: [],

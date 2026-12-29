@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { MessageCircle, Copy, Check } from 'lucide-react'
+import { enquiryTypes } from './vehicleGroups'
 import { storeNumber } from './catalogue'
 import { Select } from './ui'
 import { enquiryText } from './enquiry'
@@ -29,21 +30,7 @@ export function Request({ context = {} }) {
         Ask HMTP about any tyre, including sizes outside the catalogue. Enter a size or tell us what you
         drive.
       </p>
-      <Select
-        label="Vehicle type"
-        blank="Any vehicle"
-        options={[
-          'Motorcycle or scooter',
-          'Car, van or SUV',
-          'Bus or road truck',
-          'Farm tractor or implement',
-          'Heavy machinery',
-          'Forklift or industrial',
-          'Other',
-        ]}
-        value={type}
-        change={pick}
-      />
+      <Select label="Vehicle type" blank="Any vehicle" options={enquiryTypes} value={type} change={pick} />
       <div className="ask-line">
         <label>
           Tyre size or model
