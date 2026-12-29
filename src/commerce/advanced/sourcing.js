@@ -13,7 +13,7 @@ import {
 import { branches } from '../suite/management.js'
 import { currentUnits, validateUnits } from '../suite/stock.js'
 import { allocate } from '../batches.js'
-import { syncCRM } from '../suite/crm.js'
+import { syncCRM, recallDeficits } from '../suite/crm.js'
 export const branchKey = (x) => x.branchId || 'HQ'
 export const branchName = (x) => x.branchName || 'Colombo'
 export function parseRows(raw, n) {
@@ -243,7 +243,7 @@ export const sourcingActions = {
       ensure(
         lot.bin === required(a.bin).toUpperCase() &&
           lot.depot &&
-          db.batches.find((b) => b.sku === lot.sku && b.depot)?.id === lot.id,
+          db.batches.find((b) => b.sku === lot.sku && b.depot && !b.recall)?.id === lot.id,
         'Scan the FIFO warehouse bin.',
       )
       const tags = currentUnits(db, lot.id)
@@ -264,6 +264,7 @@ export const sourcingActions = {
         lot = get(from.batches, a.lot),
         p = get(from.products, lot.sku)
       get(dest.products, p.id)
+      const shortage = recallDeficits(from, day)
       const qty = amount(a.qty, 1, lot.depot),
         tags = currentUnits(from, lot.id).slice(0, qty)
       const x = add(
@@ -284,7 +285,7 @@ export const sourcingActions = {
       moveBranch(from, p, lot, -qty, x.id, day, u.id)
       for (const tag of tags) tag.status = 'In transit'
       validateUnits(from)
-      syncCRM(from, day)
+      syncCRM(from, day, shortage)
       return x
     },
   ],
@@ -296,6 +297,10 @@ export const sourcingActions = {
         to = branch(db, x.destination),
         p = get(to.products, x.sku)
       ensure(!db.branchId && x.received < x.qty, 'Transfer closed.')
+      ensure(
+        !get(from.batches, x.lot).recall,
+        'Recall hold at origin. Keep these units in transit until reviewed.',
+      )
       const qty = amount(a.qty, 1, x.qty - x.received)
       const batch = moveBranch(to, p, x, qty, x.id, day, u.id)
       for (const serial of x.serials.slice(x.received, x.received + qty)) {

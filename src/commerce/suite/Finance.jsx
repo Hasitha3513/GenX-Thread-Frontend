@@ -78,6 +78,8 @@ export function approvalText(db, x) {
     const d = db.docs.find((d) => d.id === a.id)
     return [d.id, d.name, money(d.total)].join(' · ')
   }
+  if (a.op === 'Issue revision')
+    return [a.id, a.qty + ' × ' + a.sku + ' at ' + money(a.price), a.note].join(' · ')
   if (a.type === 'offer') return a.id + ' · ' + money(a.price) + ' per tyre'
   return [
     a.type,

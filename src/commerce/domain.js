@@ -1,8 +1,8 @@
 import { conflict } from './advanced/offline.js'
 import { bulkCheckout } from './advanced/engagement.js'
-import { remaining, trip } from './advanced/trade.js'
+import { remaining, trip, refreshCode } from './advanced/trade.js'
 import { checkOperator, trace } from './advanced/shared.js'
-import { priceFor, syncCRM, companyFor } from './suite/crm.js'
+import { priceFor, syncCRM, companyFor, recallDeficits } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
 import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
 import { receiveUnits, cancelUnits } from './suite/returnUnits.js'
@@ -128,6 +128,7 @@ function submitApproval(db, u, a, day, reason, margin) {
 function post(db, u, a, day, approved = false) {
   upgrade(db)
   const type = a.type
+  if (approved) checkOperator(db, u)
   authorize(db, u, a)
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
@@ -140,6 +141,7 @@ function post(db, u, a, day, approved = false) {
     return ref
   }
   check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
+  const shortage = recallDeficits(db, day)
   const reason = !approved && gate(db, u, a)
   if (reason) return submitApproval(db, u, a, day, reason)
 
@@ -777,6 +779,7 @@ function post(db, u, a, day, approved = false) {
         else if (d.route === 'On road' && a.step === 'Fail') {
           d.route = 'Failed'
           d.failure = required(a.note)
+          refreshCode(d)
         } else if (d.route === 'On road' && a.step === 'Part') {
           const l = locate(d.lines, a.sku)
           check(
@@ -784,6 +787,7 @@ function post(db, u, a, day, approved = false) {
             'Use final delivery for the last units or verify payment.',
           )
           trip(d, l, a.qty, u, day, a, 0, 0)
+          refreshCode(d)
           d.route = 'Assigned'
         } else if (d.route === 'On road' && a.step === 'Deliver') {
           if (a.offline) {
@@ -808,6 +812,7 @@ function post(db, u, a, day, approved = false) {
           d.status = 'Completed'
           d.completed = day
           d.route = 'Delivered'
+          delete d.code
         } else throw Error('Delivery stage already changed.')
       }
       event = (type === 'assign' ? 'Assigned' : a.step) + ' · ' + d.agent
@@ -970,7 +975,10 @@ function post(db, u, a, day, approved = false) {
   }
   validateUnits(db)
   syncRewards(db, day)
-  syncCRM(db, day)
+  // A new recall may cover already reserved stock. Preserve the promise but never
+  // let subsequent operations increase the shortfall.
+  const recalling = type === 'operation' && a.op === 'Recall batch'
+  syncCRM(db, day, recalling ? recallDeficits(db, day) : shortage)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref
 }

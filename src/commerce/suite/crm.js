@@ -39,17 +39,26 @@ export function storeData(db, id, day) {
     products: db.products.map((p) => ({
       ...p,
       price: priceFor(db, p, id, day),
-      shop: free(db, p, day),
+      shop: Math.max(0, free(db, p, day)),
       depot: 0,
     })),
   }
 }
-export function syncCRM(db, day) {
+export function recallDeficits(db, day) {
+  const deficit = new Map()
+  for (const lot of db.batches || []) {
+    if (!lot.recall || deficit.has(lot.sku)) continue
+    const balance = free(db, get(db.products, lot.sku), day)
+    if (balance < 0) deficit.set(lot.sku, balance)
+  }
+  return deficit
+}
+export function syncCRM(db, day, deficit = new Map()) {
   for (const d of db.docs)
     if (d.type === 'Quote' && d.status === 'Open' && d.reservedUntil >= day)
       for (const l of d.lines)
         ensure(
-          free(db, get(db.products, l.id), day) >= 0,
+          free(db, get(db.products, l.id), day) >= (deficit.get(l.id) ?? 0),
           'Stock reserved for a quotation. Release it or reduce the quantity.',
         )
   for (const x of records(db, 'backorder')) {

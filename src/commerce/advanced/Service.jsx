@@ -1,8 +1,11 @@
 import React from 'react'
 import { Board, Entry, Actions, Table, Act, num, txt, select, useApp, records, money, note } from './Board'
+import { recallDeficits } from '../suite/crm'
+import { dateKey } from '../domain'
 import { affected, wheelSlots } from './service'
 function Recalls() {
   const { db, user } = useApp()
+  const shortages = recallDeficits(db, dateKey())
   return (
     <>
       <Actions>
@@ -21,6 +24,7 @@ function Recalls() {
       </Actions>
       {records(db, 'recall').map((x) => {
         const b = db.batches.find((b) => b.id === x.batch)
+        const deficit = x.status === 'Open' && shortages.get(b.sku)
         return (
           <div className="panel stack" key={x.id}>
             <h3>
@@ -29,6 +33,11 @@ function Recalls() {
             <p>
               {x.note} · {x.status === 'Open' ? b.shop + b.depot + ' units blocked' : x.decision}
             </p>
+            {deficit < 0 && (
+              <p className="hint">
+                Reserved stock shortage · {-deficit} units for this SKU. Existing holds remain in place.
+              </p>
+            )}
             <Table
               headers="Invoice|Name|Phone|Qty|Serials|Response"
               rows={affected(db, x.batch).map((d) => [

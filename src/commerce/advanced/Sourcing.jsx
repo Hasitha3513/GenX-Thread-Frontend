@@ -23,7 +23,7 @@ import {
 } from './Board'
 import { branchKey, branchName, matchRows, containerCost } from './sourcing'
 import { branches } from '../suite/management'
-const lotFields = (db) => db.batches.filter((x) => x.depot)
+const lotFields = (db) => db.batches.filter((x) => x.depot && !x.recall)
 const lotName = (db, b) => b.code + ' · ' + b.sku + ' · ' + b.depot + ' units'
 function Bids() {
   const { db } = useApp()

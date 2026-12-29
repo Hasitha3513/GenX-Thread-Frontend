@@ -173,7 +173,7 @@ export const treasuryActions = {
   ],
   'Apply deposit': [
     finance,
-    ({ db, a, find, add }) => {
+    ({ db, a, find, add, day }) => {
       const r = find('deposit'),
         d = get(invoices(db), a.doc)
       ensure(d.party === r.party, 'Select the same customer.')
@@ -183,6 +183,7 @@ export const treasuryActions = {
       )
       const n = amount(a.amount, 1, Math.min(r.left, d.total - d.paid - held))
       d.paid += n
+      if (d.paid === d.total) d.settled = day
       r.left -= n
       return add('allocation', { deposit: r.id, party: d.party, doc: d.id, amount: n }, 'APL')
     },

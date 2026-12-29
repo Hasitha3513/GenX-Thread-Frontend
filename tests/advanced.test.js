@@ -238,11 +238,16 @@ test('G24-G25 partial trip, failed handover, retry and final COD settle once', (
   assert.equal(remaining(s.doc(id), s.doc(id).lines[0]), 2)
   assert.throws(() => s.post({ type: 'void', id }))
   route('Dispatch')
+  const nextCode = s.doc(id).code
+  assert.notEqual(nextCode, code)
+  assert.throws(() => route('Deliver', { code, collected: s.doc(id).total }), /Incorrect/)
   route('Fail')
+  assert.notEqual(s.doc(id).code, nextCode)
   s.op('Plan retry', { id, agent: s.doc(id).agent, day: dateKey(), time: '15:00' })
   route('Dispatch')
-  const deliver = () => route('Deliver', { code, collected: s.doc(id).total })
+  const deliver = () => route('Deliver', { code: s.doc(id).code, collected: s.doc(id).total })
   deliver()
+  assert.equal(s.doc(id).code, undefined)
   assert.throws(deliver)
   assert.equal(s.doc(id).trips[1].qty, 2)
   assert.equal(s.db.cash.filter((c) => c.ref === id).length, 1)
@@ -473,4 +478,96 @@ test('G40 offline queue rejects reassignment or changed stop, retry cannot credi
   s.post(a, agent)
   assert.equal(s.db.cash.filter((c) => c.ref === id).length, 1)
   assert.equal(conflict(s.db, agent, a), 'Already synced')
+})
+
+test('A recall takes priority over an existing reservation without releasing it or allowing new holds', () => {
+  const s = setup(),
+    batch = 'OPEN-' + s.p.id,
+    day = dateKey()
+  const quote = () => s.post({ type: 'Quote', lines: s.lines, party: s.party, expiry: dateKey(7) })
+  const id = quote()
+  s.op('Reserve stock', { id, until: dateKey(3) })
+  const rc = s.op('Recall batch', { batch, note: 'supplier notice' })
+  assert.equal(s.doc(id).reservedUntil, dateKey(3))
+  assert.equal(storeData(s.db, s.party, day).products[0].shop, 0)
+  const next = quote()
+  assert.throws(() => s.op('Reserve stock', { id: next, until: dateKey(2) }), /reserved/)
+  assert.throws(() => s.post({ type: 'convert', id, method: 'Cash' }), /recall/)
+  s.op('Close recall', { id: rc, note: 'Inspected' })
+  assert.equal(storeData(s.db, s.party, day).products[0].shop, stock(s.p) - 1)
+})
+import { storeData } from '../src/commerce/suite/crm.js'
+test('Warehouse pick skips a recalled bin and stops a shipment recalled in transit', () => {
+  const s = setup(),
+    lot = 'OPEN-' + s.p.id
+  s.op('Locate lot', { id: lot, bin: 'A' })
+  const destination = s.op('Add branch', { name: 'South', address: 'Depot', capital: 0 })
+  const id = s.op('Dispatch transfer', { lot, source: 'HQ', destination, qty: 1 })
+  s.post({ type: 'stock', id: s.p.id, place: 'depot', qty: 2, cost: s.p.cost, code: 'NEXT', note: 'new' })
+  const next = s.db.batches.at(-1).id
+  s.op('Locate lot', { id: next, bin: 'B' })
+  s.op('Recall batch', { batch: lot, note: 'Stop pick' })
+  assert.throws(() => s.op('Verify pick', { id: lot, bin: 'A' }), /FIFO/)
+  s.op('Verify pick', { id: next, bin: 'B' })
+  assert.throws(() => s.op('Receive transfer', { id, qty: 1 }), /recall/i)
+  assert.equal(s.db.branches[0].products[0].depot, 0)
+})
+test('A revoked employee request cannot post via approval, but a reviewer may reject it', () => {
+  const s = setup()
+  const employee = s.op('Add employee login', {
+    login: 'clerk',
+    name: 'Clerk',
+    role: 'Sales',
+    mode: 'Read and write',
+  })
+  s.op('Set limits', { margin: 10, expense: 100000, purchase: 0, terms: 30 })
+  const id = s.post(
+    { type: 'Sale', party: s.party, method: 'Cash', lines: [{ id: s.p.id, qty: 1, price: s.p.cost }] },
+    { id: 'staff-clerk', role: 'Sales' },
+  )
+  assert.equal(s.rows('approval')[0].id, id)
+  s.op('Change employee access', { id: employee, state: 'Disabled', role: 'Sales', mode: 'Read and write' })
+  const before = s.db.docs.length
+  assert.throws(() => s.op('Review request', { id, approve: true }), /access changed/)
+  assert.equal(s.rows('approval')[0].status, 'Pending')
+  s.op('Review request', { id, approve: false })
+  assert.equal(s.db.docs.length, before)
+})
+test('A discounted revision keeps the previous quote open until independent review', () => {
+  const s = setup()
+  const q = s.post({ type: 'Quote', party: s.party, lines: s.lines, expiry: dateKey(7) })
+  s.op('Set limits', { margin: 10, expense: 100000, purchase: 0, terms: 30 })
+  assert.throws(
+    () =>
+      s.op(
+        'Issue revision',
+        { id: q, sku: s.p.id, price: s.p.cost, qty: 1, expiry: dateKey(4), note: 'request' },
+        'customer',
+      ),
+    /role/,
+  )
+  assert.equal(s.rows('approval').length, 0)
+  const id = s.op(
+    'Issue revision',
+    { id: q, sku: s.p.id, price: s.p.cost, qty: 1, note: 'reprice', expiry: dateKey(4) },
+    'sales',
+  )
+  assert.match(id, /^AUTH-/)
+  assert.equal(s.doc(q).status, 'Open')
+  s.op('Review request', { id, approve: true })
+  assert.equal(s.doc(q).status, 'Superseded')
+  assert.equal(s.doc(s.doc(q).nextVersion).lines[0].price, s.p.cost)
+})
+test('Final settlement by advance belongs to the payment day without a second receipt', () => {
+  const s = setup(),
+    doc = s.sale({ method: 'On account' }),
+    amount = s.doc(doc).total,
+    party = s.party
+  const id = s.op('Receive deposit', { amount, party, reference: 'ADV002', method: 'Cash' })
+  const count = s.db.cash.length
+  s.op('Apply deposit', { id, doc, amount: amount - 1 }, 'accounts', 1)
+  assert.equal(s.doc(doc).settled, undefined)
+  s.op('Apply deposit', { id, doc, amount: 1 }, 'accounts', 2)
+  assert.equal(s.doc(doc).settled, dateKey(2))
+  assert.equal(s.db.cash.length, count)
 })

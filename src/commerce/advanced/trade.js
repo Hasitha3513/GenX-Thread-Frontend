@@ -30,10 +30,20 @@ export const remaining = (d, l) =>
     (d.trips || []).filter((x) => x.sku === l.id),
     'qty',
   )
+// Local demo only. A consumed or failed code cannot authorize the next stop.
+export function refreshCode(d) {
+  if (d.confirmation !== 'OTP') {
+    delete d.code
+    return
+  }
+  const previous = d.code
+  const code = 100000 + Math.floor(Math.random() * 900000)
+  d.code = String(code) === previous ? String(code === 999999 ? 100000 : code + 1) : String(code)
+}
 export function trip(d, l, n, u, day, a, fee, paid) {
   const left = remaining(d, l),
     qty = amount(n, 1, left)
-  if (d.confirmation === 'OTP') ensure(a.code === d.code, 'Incorrect delivery code.')
+  if (d.confirmation === 'OTP') ensure(d.code && a.code === d.code, 'Incorrect delivery code.')
   if (d.confirmation === 'Signature')
     ensure(required(a.signature).length >= 3, 'Enter the recipient signature.')
   ;(d.trips ??= []).push({
@@ -149,7 +159,7 @@ export const tradeActions = {
         'Choose a delivery before dispatch.',
       )
       d.confirmation = choice(a.method, ['Signature', 'OTP'])
-      d.code = d.confirmation === 'OTP' ? String(Math.floor(100000 + Math.random() * 900000)) : ''
+      refreshCode(d)
       return d
     },
   ],

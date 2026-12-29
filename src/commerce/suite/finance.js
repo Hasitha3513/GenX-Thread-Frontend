@@ -46,7 +46,9 @@ export const policies = (db) => ({
   ...db.controls,
 })
 export function gate(db, u, a) {
-  if (u.role === 'Manager' && !['Quote', 'offer'].includes(a.type)) return
+  const revision = a.type === 'operation' && a.op === 'Issue revision'
+  if (revision) ensure(['Manager', 'Sales'].includes(u.role), 'This action is unavailable for your role.')
+  if (u.role === 'Manager' && !revision && !['Quote', 'offer'].includes(a.type)) return
   const policy = policies(db)
   if (
     a.type === 'entry' &&
@@ -56,8 +58,9 @@ export function gate(db, u, a) {
     return 'Expense'
   if (a.type === 'order' && policy.purchase && get(db.docs, a.id).total > policy.purchase) return 'Purchase'
   if (policy.margin) {
-    const lines =
-      a.type === 'Quote'
+    const lines = revision
+      ? [{ id: a.sku, price: a.price }]
+      : a.type === 'Quote'
         ? a.lines
         : a.type === 'offer'
           ? [{ id: get(db.deals, a.id).sku, price: a.price }]
