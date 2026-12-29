@@ -1,3 +1,4 @@
+import { defaultsFor, groupPath } from './tyreProfile.js'
 import vehicleTyres from './vehicleTyres.js'
 import listings from './listings.js'
 // Category assignments help people browse. Fitment must be verified separately.
@@ -106,17 +107,18 @@ export const references = vehicleTyres.flatMap((pattern) =>
   }),
 )
 export const catalogue = [...inventory, ...references]
+for (const p of catalogue) Object.assign(p, defaultsFor(p), { groupLabel: groupPath(null, p) })
 export const catalogueBrands = [...new Set(catalogue.map((t) => t.brand))].sort((a, b) => a.localeCompare(b))
-export const byVehicle = (filters, category) => {
+export const byVehicle = (filters, category, list = catalogue) => {
   const next = { ...filters, category }
   if (!category) return next
-  for (const key of ['size', 'brand', 'code', 'construction', 'q']) {
-    if (next[key] && !filterMatches({ category, [key]: next[key] }).length) delete next[key]
+  for (const key of ['size', 'brand', 'code', 'construction', 'q', 'groupLabel', 'tread', 'season']) {
+    if (next[key] && !filterMatches({ category, [key]: next[key] }, list).length) delete next[key]
   }
-  return filterMatches(next).length ? next : { category }
+  return filterMatches(next, list).length ? next : { category }
 }
-export function finderOptions(filters) {
-  const available = (key) => filterMatches({ ...filters, [key]: '' })
+export function finderOptions(filters, list = catalogue) {
+  const available = (key) => filterMatches({ ...filters, [key]: '' }, list)
   const offered = new Set(available('brand').map((p) => p.brand))
   return {
     sizes: sizes(available('size')),
@@ -126,7 +128,7 @@ export function finderOptions(filters) {
 export const itemLabel = (p) => p.brand + ' ' + p.name + ' · ' + p.option
 export const product = (id) => catalogue.find((t) => t.id === id)
 export const samePattern = (p, t) => p.brand === t.brand && p.name === t.name
-export const variantList = (p) => catalogue.filter((t) => samePattern(p, t))
+export const variantList = (p, list = catalogue) => list.filter((t) => samePattern(p, t))
 export const sizes = (list) =>
   [...new Set(list.map((p) => p.size).filter((size) => size !== unknown))].sort(
     (a, b) =>
@@ -149,6 +151,14 @@ export function filterMatches(filters, list = catalogue) {
           p.code,
           p.rating,
           p.category,
+          p.tread,
+          p.terrain,
+          p.season,
+          p.features,
+          p.groupLabel,
+          p.layout,
+          p.position,
+          p.tube,
           p.construction,
           ...Object.values(p.details || {}),
         ].join(' ')
@@ -179,6 +189,8 @@ export function specifications(p) {
   return {
     'Vehicle type': p.category,
     'Tyre size': p.size,
+    ...(p.tread ? { 'Tread pattern': p.tread } : {}),
+    ...(p.season ? { Season: p.season } : {}),
     Construction: p.construction,
     ...(!p.details.ETRTO ? { 'Rim diameter': p.rim ? p.rim + ' in' : unknown } : {}),
     ...(p.code ? { 'Tread code': p.code } : {}),

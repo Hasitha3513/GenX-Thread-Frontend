@@ -1,3 +1,4 @@
+import { batchBlocked } from '../tyreProfile.js'
 export const batchValue = (db, sku) =>
   db.batches.reduce((v, b) => v + (!sku || b.sku === sku ? (b.shop + b.depot) * b.cost : 0), 0)
 export const costOf = (parts) => parts.reduce((s, t) => s + t.qty * t.cost, 0)
@@ -20,7 +21,7 @@ export function allocate(db, p, qty, place, ref, day, next, options) {
     let need = -qty
     const result = []
     for (const b of rows) {
-      if (b.recall) continue
+      if (batchBlocked(b)) continue
       if (options.batchId && options.batchId !== b.id) continue
       const n = Math.min(b[place], need)
       if (n) {

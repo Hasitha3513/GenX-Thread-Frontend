@@ -1,3 +1,4 @@
+import { visibleGroup } from '../../tyreProfile.js'
 import { catalogue, unknown } from '../../catalogue.js'
 import { ensure, get, records, total, choice, required, amount, date, selling } from '../suite/core.js'
 import { free } from '../suite/crm.js'
@@ -15,7 +16,7 @@ export function listing(db, model, day) {
       ? 'Check specifications'
       : !p
         ? 'Unlinked'
-        : !p.active
+        : !p.active || !visibleGroup(db, p)
           ? 'Hidden'
           : p.verify || !p.size || !p.construction || p.construction === unknown
             ? 'Check specifications'

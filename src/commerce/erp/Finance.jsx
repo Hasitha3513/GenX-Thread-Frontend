@@ -281,6 +281,15 @@ export function Settings({ seasonal = false }) {
   return (
     <Page title="Settings" note="Changes apply to this browser’s demo workspace.">
       <SettingsTabs />
+      <div className="panel between wrap">
+        <div>
+          <h3>Tyre categories</h3>
+          <p>Organise stock, move SKUs and manage store visibility.</p>
+        </div>
+        <a className="btn" href="#tyre-categories">
+          Manage categories
+        </a>
+      </div>
       <div className="panel stack settings">
         <h2>Documents & checkout</h2>
         <form

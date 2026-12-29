@@ -1,3 +1,6 @@
+import { ZoomIn, ZoomOut } from 'lucide-react'
+import { belongs, groupsOf, groupPath, seasons, treads } from '../tyreProfile.js'
+import { TreadPicker, TyreBits, TyreSpecs } from '../TreadPicker'
 import { eventHit, Preferences, Pickup, BranchAvailability } from './review/Shop'
 import { BranchSelector } from './context'
 import { effectiveTaxes } from './billing.js'
@@ -69,6 +72,51 @@ function Quantity({ value, max, update }) {
     </div>
   )
 }
+function TyrePhoto({ p }) {
+  const [zoom, toggle] = useState(false)
+  const [focus, move] = useState([50, 50])
+  function point(e) {
+    const box = e.currentTarget.getBoundingClientRect()
+    const pct = (v, n) => Math.max(0, Math.min(100, (v * 100) / n))
+    move([pct(e.clientX - box.left, box.width), pct(e.clientY - box.top, box.height)])
+  }
+  const Icon = zoom ? ZoomOut : ZoomIn
+  return (
+    <button
+      type="button"
+      className="product-image tyre-zoom"
+      aria-pressed={zoom}
+      aria-label={t('Zoom tyre photo')}
+      onClick={(e) => {
+        if (!zoom && e.detail > 0 && e.target.tagName === 'IMG') point(e)
+        else move([50, 50])
+        toggle(!zoom)
+      }}
+      onPointerMove={(e) => {
+        if (zoom && e.pointerType === 'mouse') point(e)
+      }}
+      onKeyDown={(e) => {
+        if (!zoom) return
+        const dir = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key]
+        if (dir) {
+          e.preventDefault()
+          move(focus.map((v, i) => Math.max(0, Math.min(100, v + dir[i]))))
+        }
+      }}
+    >
+      <img
+        src={p.picture}
+        alt={p.name}
+        draggable="false"
+        style={{ transformOrigin: focus.map((n) => n + '%').join(' ') }}
+      />
+      <span>
+        <Icon size={16} />
+        {t(zoom ? 'Zoom out' : 'Zoom tyre photo')}
+      </span>
+    </button>
+  )
+}
 function Details({ selected, add }) {
   const [id, set] = useState(selected)
   const { db } = useApp()
@@ -78,9 +126,7 @@ function Details({ selected, add }) {
   if (!p.active) return <Empty>This tyre has been withdrawn from sale.</Empty>
   return (
     <div className="two product-view">
-      <div className="product-image">
-        <img src={p.picture} alt={p.name} />
-      </div>
+      <TyrePhoto p={p} key={p.id} />
       <div className="stack">
         <small>
           {p.category} · {p.id}
@@ -88,6 +134,7 @@ function Details({ selected, add }) {
         <h2>
           {p.brand} {p.name}
         </h2>
+        <small>{groupPath(db, p)}</small>
         <Field
           title={t('Size and ply')}
           options={group.map((x) => [x.id, x.option || x.size])}
@@ -97,6 +144,7 @@ function Details({ selected, add }) {
             update(1)
           }}
         />
+        <TyreSpecs p={p} word={t} />
         {sellable(p) ? (
           <>
             <div className="between">
@@ -159,6 +207,7 @@ function Card({ group, add, wishes, toggle, view }) {
         <h3>
           <button onClick={() => view(p)}>{p.name}</button>
         </h3>
+        <TyreBits p={p} word={t} />
         <select aria-label={'Size of ' + p.name} value={p.id} onChange={(e) => set(e.target.value)}>
           {group.map((x) => (
             <option key={x.id} value={x.id}>
@@ -198,14 +247,21 @@ function Card({ group, add, wishes, toggle, view }) {
 function Browse({ add, wishes, toggle, saved }) {
   const { db, show, notify } = useApp()
   const [filters, set] = useState(() => {
-      const category = new URLSearchParams(location.search).get('category')
-      return category && !saved && db.products.some((p) => p.active && p.category === category)
-        ? { category }
-        : {}
+      if (saved) return {}
+      const params = new URLSearchParams(location.search)
+      const category = params.get('category'),
+        season = params.get('season'),
+        tread = params.get('tread')
+      const selection = {}
+      if (category && db.products.some((p) => p.active && p.category === category))
+        selection.category = category
+      if (seasons.includes(season)) selection.season = season
+      if (treads.includes(tread)) selection.tread = tread
+      return selection
     }),
     [sort, order] = useState('Featured'),
     [expanded, expand] = useState(false)
-  const active = db.products.filter((p) => p.active)
+  const active = db.products.filter((p) => p.active).map((p) => ({ ...p, groupLabel: groupPath(db, p) }))
   const update = (k, v) => set({ ...filters, [k]: v })
   function view(p) {
     eventHit('Product')
@@ -213,7 +269,8 @@ function Browse({ add, wishes, toggle, saved }) {
   }
   useEffect(() => {
     const params = new URLSearchParams(location.search)
-    if (params.has('category')) history.replaceState(null, '', shopLink + location.hash)
+    if (['category', 'season', 'tread'].some((key) => params.has(key)))
+      history.replaceState(null, '', shopLink + location.hash)
     const request = params.get('request')
     const id = request || params.get('sku')
     if (id) {
@@ -225,16 +282,23 @@ function Browse({ add, wishes, toggle, saved }) {
       history.replaceState(null, '', shopLink)
     }
   }, [])
-  const { available, max, ...rest } = filters
-  const rows = filterMatches(rest, active).filter(
-    (p) =>
-      (!available || (sellable(p) && stock(p))) &&
-      (!max || (sellable(p) && p.price <= Number(max))) &&
-      (!saved || wishes.includes(p.id)),
-  )
+  const { available, max, tyreGroup, tread, season, ...rest } = filters
+  const eligible = filterMatches(rest, active)
+    .filter((p) => belongs(db, p, tyreGroup))
+    .filter(
+      (p) =>
+        (!available || (sellable(p) && stock(p))) &&
+        (!max || (sellable(p) && p.price <= Number(max))) &&
+        (!saved || wishes.includes(p.id)),
+    )
+  const rows = filterMatches({ tread, season }, eligible)
+  const tree = groupsOf(db)
+    .filter((c) => active.some((p) => belongs(db, p, c.id)))
+    .map((c) => [c.id, groupPath(db, { tyreGroup: c.id })])
+    .sort((a, b) => a[1].localeCompare(b[1]))
   if (sort !== 'Featured') rows.sort((a, b) => (a.price - b.price) * (sort === 'Price high to low' ? -1 : 1))
   const groups = groupPatterns(rows)
-  const options = (k) => [...new Set(active.map((p) => p[k]))].sort()
+  const options = (k) => [...new Set(active.map((p) => p[k]).filter(Boolean))].sort()
   return (
     <>
       <div className="store-hero">
@@ -251,6 +315,7 @@ function Browse({ add, wishes, toggle, saved }) {
         <div className="demo-strip">
           {t('Demo store · Sample prices and stock in LKR. No real orders or payments.')}
         </div>
+        <TreadPicker word={t} filters={filters} rows={eligible} set={set} shop />
         <Lookup />
         <div className="store-body">
           <aside className={expanded ? 'filters opened' : 'filters'}>
@@ -260,20 +325,32 @@ function Browse({ add, wishes, toggle, saved }) {
                 {t('Clear all')}
               </button>
             </div>
+            <Field
+              title={t('Tyre category')}
+              options={[['', t('All')], ...tree]}
+              value={tyreGroup || ''}
+              onChange={(e) => update('tyreGroup', e.target.value)}
+            />
             {[
               ['category', 'Vehicle type'],
               ['brand', 'Brand'],
               ['size', 'Tyre size'],
               ['construction', 'Construction'],
-            ].map(([k, title]) => (
-              <Field
-                key={k}
-                title={t(title)}
-                value={filters[k] || ''}
-                options={[['', t('All')], ...(k === 'size' ? sizes(active) : options(k))]}
-                onChange={(e) => update(k, e.target.value)}
-              />
-            ))}
+              ['terrain', 'Surface'],
+              ['layout', 'Tread layout'],
+              ['position', 'Wheel position'],
+              ['tube', 'Tube type'],
+            ]
+              .filter(([k]) => options(k).length)
+              .map(([k, title]) => (
+                <Field
+                  key={k}
+                  title={t(title)}
+                  value={filters[k] || ''}
+                  options={[['', t('All')], ...(k === 'size' ? sizes(active) : options(k))]}
+                  onChange={(e) => update(k, e.target.value)}
+                />
+              ))}
             <Field
               title={t('Maximum price (LKR)')}
               placeholder={t('Any price')}
@@ -288,7 +365,7 @@ function Browse({ add, wishes, toggle, saved }) {
                 checked={!!available}
                 onChange={(e) => update('available', e.target.checked)}
               />{' '}
-              In stock only
+              {t('In stock only')}
             </label>
             <button className="btn gold filter-button" onClick={() => expand(false)}>
               Show {groups.length} models

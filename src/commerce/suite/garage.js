@@ -1,3 +1,4 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import { records, amount, get, ensure, choice, required, date, total, selling } from './core.js'
 import { photo } from './stock.js'
 const publicDesk = ['Sales', 'Customer']
@@ -136,7 +137,7 @@ export const workshopActions = {
           !mounted(db, x.id),
         'Choose an unmounted, delivered tyre for this customer.',
       )
-      ensure(!get(db.batches, x.batch).recall, 'Batch recall blocks fitting.')
+      ensure(!batchBlocked(get(db.batches, x.batch)), 'Batch recall or quality hold blocks fitting.')
       ensure(
         axleSize(v, a.position).toLowerCase() === get(db.products, x.sku).size.toLowerCase(),
         'Vehicle and tyre sizes must match.',

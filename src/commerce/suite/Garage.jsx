@@ -1,3 +1,4 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import React, { useState } from 'react'
 import {
   Desk,
@@ -46,7 +47,7 @@ function Fitment({ vehicle: v, units, customer }) {
   const spare = units.filter(
     (x) =>
       x.status === 'Issued' &&
-      !db.batches.find((b) => b.id === x.batch)?.recall &&
+      !batchBlocked(db.batches.find((b) => b.id === x.batch)) &&
       !mounted(db, x.id) &&
       item(db, x.sku).size.toLowerCase() === axleSize(v, pos).toLowerCase(),
   )

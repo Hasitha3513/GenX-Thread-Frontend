@@ -28,6 +28,7 @@ import {
   specifications,
 } from './catalogue'
 import { Picture, Select } from './ui'
+import { TyreSpecs, useBranchCatalogue } from './TreadPicker'
 import { imageText, variantPath } from './routes'
 
 export function Modal({ children, title, close, kind }) {
@@ -73,8 +74,11 @@ export function Notice() {
     </p>
   )
 }
-export function Detail({ p, showProduct, toggle, compare, add, listed }) {
-  const list = variantList(p)
+export function Detail({ p: original, showProduct, toggle, compare, add, listed }) {
+  const live = useBranchCatalogue(),
+    p = live.find((x) => x.id === original.id)
+  if (!p) return <p>This tyre is currently unavailable. Choose another model from the catalogue.</p>
+  const list = variantList(p, live)
   const picked = compare.includes(p.id)
   return (
     <div className="detail-view">
@@ -97,6 +101,7 @@ export function Detail({ p, showProduct, toggle, compare, add, listed }) {
           Full specifications
         </a>
         <p>{p.description}</p>
+        <TyreSpecs p={p} />
         {list.length > 1 && (
           <fieldset>
             <legend>Sizes in this catalogue</legend>

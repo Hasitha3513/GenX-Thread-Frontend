@@ -1,3 +1,4 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import React, { useState } from 'react'
 import {
   Board,
@@ -23,7 +24,7 @@ import {
 } from './Board'
 import { branchKey, branchName, matchRows, containerCost } from './sourcing'
 import { branches } from '../suite/management'
-const lotFields = (db) => db.batches.filter((x) => x.depot && !x.recall)
+const lotFields = (db) => db.batches.filter((x) => x.depot && !batchBlocked(x))
 const lotName = (db, b) => b.code + ' · ' + b.sku + ' · ' + b.depot + ' units'
 function Bids() {
   const { db } = useApp()

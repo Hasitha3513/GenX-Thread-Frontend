@@ -106,6 +106,7 @@ export const inventoryActions = {
       const b = get(db.batches, a.batch),
         serial = required(a.serial).toUpperCase(),
         made = dotDate(a.dot)
+      ensure(!b.dot || b.dot === a.dot, 'Serial DOT must match the batch manufacture week.')
       ensure(made <= day, 'Manufacture week is in the future.')
       ensure(
         !db.products.some((p) => [p.id, p.barcode, p.code].some((code) => code?.toUpperCase() === serial)),

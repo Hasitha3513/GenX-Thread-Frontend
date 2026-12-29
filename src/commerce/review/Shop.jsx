@@ -1,3 +1,4 @@
+import { visibleGroup } from '../../tyreProfile.js'
 import React, { useEffect, useState } from 'react'
 import {
   Act,
@@ -199,7 +200,7 @@ export function BranchAvailability({ p, qty }) {
     <details>
       <summary>{t('Other branches')}</summary>
       {branches(root).map((b) => {
-        const product = b.products.find((x) => x.id === p.id && x.active && !x.verify)
+        const product = b.products.find((x) => x.id === p.id && x.active && visibleGroup(b, x) && !x.verify)
         const n = product ? Math.max(0, free(b, product, dateKey(), user?.id)) : 0
         return (
           <div className="between" key={b.branchId || 'HQ'}>

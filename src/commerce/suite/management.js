@@ -40,6 +40,7 @@ export function newBranch(root, id, name, address, capital) {
     sequence: root.sequence * 1000,
     branchId: id,
     branchName: name,
+    tyreCategories: root.tyreCategories,
     settings: { ...settings, address, capital },
     products: products.map((p) => ({ ...p, shop: 0, depot: 0 })),
     suppliers,

@@ -1,3 +1,4 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import {
   get,
   ensure,
@@ -285,7 +286,7 @@ export const sourcingActions = {
       ensure(
         lot.bin === required(a.bin).toUpperCase() &&
           lot.depot &&
-          db.batches.find((b) => b.sku === lot.sku && b.depot && !b.recall)?.id === lot.id,
+          db.batches.find((b) => b.sku === lot.sku && b.depot && !batchBlocked(b))?.id === lot.id,
         'Scan the FIFO warehouse bin.',
       )
       const tags = currentUnits(db, lot.id)
@@ -340,11 +341,13 @@ export const sourcingActions = {
         p = get(to.products, x.sku)
       ensure(!db.branchId && x.received < x.qty, 'Transfer closed.')
       ensure(
-        !get(from.batches, x.lot).recall,
+        !batchBlocked(get(from.batches, x.lot)),
         'Recall hold at origin. Keep these units in transit until reviewed.',
       )
       const qty = amount(a.qty, 1, x.qty - x.received)
       const batch = moveBranch(to, p, x, qty, x.id, day, u.id)
+      const { dot, origin } = get(from.batches, x.lot)
+      Object.assign(get(to.batches, batch), { dot, origin })
       for (const serial of x.serials.slice(x.received, x.received + qty)) {
         const old = records(from, 'unit').find((t) => t.serial === serial && t.status === 'In transit')
         const existing = records(to, 'unit').find((t) => t.serial === serial)

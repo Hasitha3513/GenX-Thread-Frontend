@@ -11,3 +11,4 @@ for attempt in {1..50}; do
 done
 kill -0 "$pid"
 python3 scripts/journeys.py
+python3 scripts/tyre_journey.py

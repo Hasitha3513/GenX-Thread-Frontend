@@ -113,6 +113,7 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'tyre-categories',
     'planning',
     'treasury',
     'trade',

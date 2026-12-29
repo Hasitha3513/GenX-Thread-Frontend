@@ -91,7 +91,7 @@ export function App({ path }) {
   useEffect(() => {
     if (full) {
       const params = new URLSearchParams(location.search)
-      const keys = ['q', 'category', 'size', 'brand', 'construction', 'code']
+      const keys = ['q', 'category', 'size', 'brand', 'construction', 'code', 'tread', 'season']
       setFilters(Object.fromEntries(keys.filter((k) => params.has(k)).map((k) => [k, params.get(k)])))
     }
     function sync() {

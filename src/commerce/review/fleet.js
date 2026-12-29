@@ -1,3 +1,4 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import {
   amount,
   get,
@@ -82,13 +83,15 @@ export function packList(db, d, day) {
           serial: u?.serial || '',
           weeks,
           limit,
-          problem: lot.recall
-            ? 'Recall'
-            : limit != null && (weeks == null || weeks > limit)
-              ? 'DOT review'
-              : !lot.bin
-                ? 'Assign bin'
-                : '',
+          problem: lot.qualityHold
+            ? 'Quality hold'
+            : lot.recall
+              ? 'Recall'
+              : limit != null && (weeks == null || weeks > limit)
+                ? 'DOT review'
+                : !lot.bin
+                  ? 'Assign bin'
+                  : '',
           packed: d.packs?.find((x) => x.key === key && x.serial === (u?.serial || '') && x.bin === lot.bin),
         }
       }),
@@ -205,7 +208,7 @@ export const fleetActions = {
       ensure(
         x.status === 'Issued' &&
           !mounted(db, x.id) &&
-          !get(db.batches, x.batch).recall &&
+          !batchBlocked(get(db.batches, x.batch)) &&
           get(db.docs, x.invoice).status === 'Completed',
         'Remove a delivered, unrestricted tyre first.',
       )

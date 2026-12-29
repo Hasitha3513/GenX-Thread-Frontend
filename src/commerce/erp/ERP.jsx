@@ -1,3 +1,4 @@
+import { Categories } from '../tyres/Management'
 import { Serials, Warehouse, Claims } from '../suite/Stock'
 import { canReviewRequest } from '../suite/finance.js'
 import { Financials, Limits } from '../suite/Finance'
@@ -127,6 +128,7 @@ const sections = [
     'Supply',
     [
       ['inventory', 'Inventory', Boxes],
+      ['tyre-categories', 'Tyre categories', Layers],
       ['batches', 'Stock batches', Layers],
       ['alerts', 'Stock alerts', TriangleAlert],
       ['movements', 'Stock movements', ArrowRightLeft],
@@ -496,6 +498,8 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
     case 'inventory':
     case 'alerts':
       return <Inventory low={page === 'alerts'} />
+    case 'tyre-categories':
+      return <Categories />
     case 'batches':
       return <Batches />
     case 'movements':

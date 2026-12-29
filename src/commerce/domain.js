@@ -1,3 +1,5 @@
+import { properties, batchInfo } from './tyres/actions.js'
+import { batchBlocked, visibleGroup } from '../tyreProfile.js'
 import { checkPickup } from './review/shop.js'
 import { refreshHolds } from './advanced/service.js'
 import { conflict } from './advanced/offline.js'
@@ -220,8 +222,11 @@ function post(db, u, a, day, approved = false) {
   function take(p, qty, reason, ref, line) {
     if (waitingHold(db, p.id, day) > 0) check(qty <= free(db, p, day), 'Stock reserved for a backorder.')
     check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
-    const held = db.batches.filter((b) => b.sku === p.id && b.recall)
-    check(stock(p) - sum(held, (b) => b.shop + b.depot) >= qty, 'Batch recall blocks this quantity.')
+    const held = db.batches.filter((b) => b.sku === p.id && batchBlocked(b))
+    check(
+      stock(p) - sum(held, (b) => b.shop + b.depot) >= qty,
+      'Batch recall blocks this quantity. Check quality holds too.',
+    )
     const counter = Math.min(p.shop - sum(held, (b) => b.shop), qty)
     const parts = []
     if (counter) parts.push(...move(p, -counter, reason, ref))
@@ -266,6 +271,7 @@ function post(db, u, a, day, approved = false) {
     check(src.lines?.length, 'Add at least one tyre.')
     const lines = src.lines.map((l) => {
       const p = locate(db.products, l.id)
+      if (online) check(visibleGroup(db, p), 'This category is currently hidden from the store.')
       check(!seen.has(l.id), 'Combine duplicate tyre lines.')
       seen.add(l.id)
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
@@ -480,6 +486,8 @@ function post(db, u, a, day, approved = false) {
           'Choose a unique barcode.',
         )
       const data = {
+        ...properties(db, p, a),
+        ...(a.category ? { category: required(a.category) } : {}),
         barcode,
         price: number(a.price),
         cost: number(a.cost),
@@ -551,6 +559,7 @@ function post(db, u, a, day, approved = false) {
         code: a.code,
         cost: a.cost ? number(a.cost) : p.cost,
       })
+      if (direction > 0) Object.assign(locate(db.batches, parts[0].batch), batchInfo(db, null, a, day))
       if (direction > 0 && a.cost) p.cost = number(a.cost)
       if (type === 'move')
         move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot', { restore: parts })
@@ -572,7 +581,7 @@ function post(db, u, a, day, approved = false) {
   } else if (type === 'ask') {
     check(u.role === 'Customer', 'Sign in as a customer.')
     const p = locate(db.products, a.sku)
-    check(sellable(p) && stock(p) > 0, 'This tyre is unavailable.')
+    check(visibleGroup(db, p) && sellable(p) && free(db, p, day, user) > 0, 'This tyre is unavailable.')
     const qty = number(a.qty, 1, Math.min(stock(p), 999))
     const wanted = number(a.wanted, 1, p.price - 1)
     const phone = required(a.phone)
@@ -879,8 +888,8 @@ function post(db, u, a, day, approved = false) {
       (type === 'route' && ['Dispatch', 'Part', 'Deliver'].includes(a.step))
     )
       check(
-        !d.lines.some((l) => l.parts?.some((p) => db.batches.find((b) => b.id === p.batch)?.recall)),
-        'Recall hold on this invoice.',
+        !d.lines.some((l) => l.parts?.some((p) => batchBlocked(db.batches.find((b) => b.id === p.batch)))),
+        'Recall hold or quality hold on this invoice.',
       )
     if (type === 'assign' || type === 'route') {
       check(
@@ -1053,7 +1062,8 @@ function post(db, u, a, day, approved = false) {
         receipt.value += qty * l.price
         const p = item(db, l.id)
         p.cost = l.price
-        move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
+        const [part] = move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
+        Object.assign(locate(db.batches, part.batch), batchInfo(db, null, { ...a, supplier: d.party }, day))
       }
       check(count, 'Enter at least one received unit.')
       ;(d.receipts ??= []).push(receipt)
@@ -1124,7 +1134,8 @@ function post(db, u, a, day, approved = false) {
   syncRewards(db, day)
   // A new recall may cover already reserved stock. Preserve the promise but never
   // let subsequent operations increase the shortfall.
-  const recalling = type === 'operation' && a.op === 'Recall batch'
+  const recalling =
+    type === 'operation' && (a.op === 'Recall batch' || (a.op === 'Review batch' && a.action === 'Hold'))
   syncCRM(db, day, recalling ? recallDeficits(db, day) : shortage)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref

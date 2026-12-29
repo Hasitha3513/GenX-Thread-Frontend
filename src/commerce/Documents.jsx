@@ -1,3 +1,5 @@
+import { LotFields, CategorySelect } from './tyres/Management'
+import { belongs, groupPath } from '../tyreProfile.js'
 import { effectiveTaxes } from './billing.js'
 import { isTransferOrder, awaitingTransfer, pickupBlock, canConvertPickup, terms, addDays } from './orders.js'
 import { saleTerms } from './statements.js'
@@ -45,12 +47,19 @@ export function ContactForm({ supplier = false, row }) {
 }
 export function Pick({ products, onPick }) {
   const [q, set] = useState('')
+  const { db } = useApp()
+  const [group, choose] = useState('')
   const list = products.filter(
     (p) =>
-      label(p).toLowerCase().includes(q.trim().toLowerCase()) || p.id.toLowerCase().includes(q.toLowerCase()),
+      belongs(db, p, group) &&
+      [label(p), p.id, p.tread, p.season, p.category, groupPath(db, p)]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
   )
   return (
     <div className="picker">
+      <CategorySelect db={db} value={group} onChange={choose} />
       <SearchBox value={q} onChange={set} placeholder="Search by tyre, size or SKU" />
       <div className="pick-scroll">
         {list.map((p) => (
@@ -284,6 +293,7 @@ function Action({ d, type }) {
             ]}
           />
           <Field title="Batch code (blank for automatic)" name="code" maxLength="48" />
+          <LotFields po />
           {d.lines
             .filter((l) => l.received < l.qty)
             .map((l) => (

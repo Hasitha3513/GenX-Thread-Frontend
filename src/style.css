@@ -1838,3 +1838,24 @@ html:is([lang='si'], [lang='ta']) .head nav {
     display: none;
   }
 }
+
+.finder-container {
+  height: auto;
+}
+@media (min-width: 741px) {
+  .finder {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 991px) {
+  .finder {
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  }
+  .finder .find-label {
+    grid-row: span 2;
+    align-self: stretch;
+  }
+  .filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

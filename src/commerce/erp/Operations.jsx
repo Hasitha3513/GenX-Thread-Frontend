@@ -1,3 +1,14 @@
+import {
+  FeatureFilters,
+  ProductProperties,
+  ProductFeatures,
+  matchesFeatures,
+  LotProfile,
+  LotFields,
+  lotState,
+} from '../tyres/Management'
+import { Metrics } from '../suite/kit'
+import { groupPath } from '../../tyreProfile.js'
 import { returnOptions } from '../suite/returnUnits.js'
 import { saleTerms } from '../statements.js'
 import { LedgerLink } from '../Statements.jsx'
@@ -98,14 +109,14 @@ function ProductForm({ id }) {
         <>
           <div className="two">
             <Field title="Brand" name="brand" required />
-            <Field title="Pattern" name="name" required />
+            <Field title="Pattern / model name" name="name" required />
           </div>
           <div className="two">
             <Field title="Tyre size" name="size" required placeholder="15.5X25" />
             <Field title="Ply rating" name="rating" placeholder="12 PR" />
           </div>
-          <Field title="Vehicle type" name="category" options={vehicleTypes} />
-          <Field title="Construction" name="construction" options={['Radial', 'Bias']} />
+
+          <Field title="Construction" name="construction" options={['Radial', 'Bias', 'Solid']} />
           <Field
             title="Illustration"
             name="picture"
@@ -114,6 +125,13 @@ function ProductForm({ id }) {
           <Field title="Opening quantity" name="qty" type="number" required min="0" defaultValue="0" />
         </>
       )}
+      <Field
+        title="Vehicle type"
+        name="category"
+        defaultValue={p?.category}
+        options={[...new Set([...vehicleTypes, p?.category].filter(Boolean))]}
+      />
+      <ProductProperties p={p} />
       <div className="two">
         <Field name="barcode" title="Unique barcode (optional)" defaultValue={p?.barcode || ''} />
         <Field title="Cost (LKR)" required min="1" type="number" name="cost" defaultValue={p?.cost} />
@@ -194,6 +212,7 @@ function Inspect({ id }) {
       <small>
         {p.id} · {p.category} · {p.construction}
       </small>
+      <ProductFeatures p={p} />
       <div className="three">
         {[
           ['Showroom', p.shop],
@@ -266,19 +285,32 @@ function Inspect({ id }) {
 }
 function AddBatch() {
   const { db, run } = useApp()
-  const [id, set] = useState('')
+  const [id, set] = useState(''),
+    [features, choose] = useState({})
   const p = item(db, id)
   return (
     <Form
       button="Receive batch"
       submit={(data) => run({ ...data, type: 'stock', direction: 'Add' }, 'Batch received')}
     >
+      <div className="row wrap">
+        <FeatureFilters
+          db={db}
+          filters={features}
+          set={(v) => {
+            choose(v)
+            set('')
+          }}
+        />
+      </div>
       <Field
         title="Tyre"
         name="id"
         options={[
           ['', 'Choose a tyre'],
-          ...db.products.filter((x) => !x.verify).map((x) => [x.id, label(x)]),
+          ...db.products
+            .filter((x) => !x.verify && matchesFeatures(db, x, features))
+            .map((x) => [x.id, label(x)]),
         ]}
         required
         value={id}
@@ -311,6 +343,7 @@ function AddBatch() {
           ['depot', 'Warehouse'],
         ]}
       />
+      <LotFields />
       <Field title="Supplier / receipt reference" name="note" required />
       <small>For deliveries against a purchase order use Procurement → Receive goods instead.</small>
     </Form>
@@ -318,7 +351,10 @@ function AddBatch() {
 }
 export function Batches() {
   const { db, show } = useApp()
-  const [filter, set] = useState('All batches')
+  const [filter, set] = useState('All batches'),
+    [features, choose] = useState({}),
+    [qc, setQC] = useState('')
+
   const rows = db.batches
     .slice()
     .reverse()
@@ -327,8 +363,37 @@ export function Batches() {
         filter === 'All batches' ||
         (filter === 'Depleted' ? !stock(b) : filter === 'Showroom' ? b.shop : b.depot),
     )
-    .map((b) => ({ ...b, tyre: label(item(db, b.sku)) }))
-  const csv = (b) => [b.code, b.tyre, b.date || 'Opening', b.ref, b.shop, b.depot, b.cost, b.cost * stock(b)]
+    .filter(
+      (b) =>
+        matchesFeatures(db, item(db, b.sku), features) &&
+        (!qc || (qc === 'No DOT' ? !b.dot : lotState(b) === qc)),
+    )
+    .map((b) => {
+      const p = item(db, b.sku)
+      return {
+        ...b,
+        tyre: label(p),
+        groupName: groupPath(db, p),
+        supplierName: db.suppliers.find((x) => x.id === b.supplier)?.name || '',
+        tread: p.tread,
+      }
+    })
+  const csv = (b) => [
+    b.code,
+    b.tyre,
+    b.date || 'Opening',
+    b.ref,
+    b.shop,
+    b.depot,
+    b.cost,
+    b.cost * stock(b),
+    lotState(b),
+    b.dot || '—',
+    b.bin || '—',
+    b.supplierName,
+    b.groupName,
+    b.tread,
+  ]
   return (
     <Page
       title="Stock batches"
@@ -340,17 +405,55 @@ export function Batches() {
         </button>
       }
     >
+      <Metrics
+        items={[
+          ['Matching batches', rows.length],
+          ['Units', sum(rows, stock)],
+          [
+            'On quality hold',
+            sum(
+              rows.filter((b) => b.qualityHold),
+              stock,
+            ),
+          ],
+          ['Stock value', money(sum(rows, (b) => b.cost * stock(b)))],
+        ]}
+      />
       <Grid
-        cols={['Batch', 'Tyre', 'Received', 'Reference', 'Showroom', 'Warehouse', 'Unit cost', 'Value']}
+        cols={[
+          'Batch',
+          'Tyre',
+          'Received',
+          'Reference',
+          'Showroom',
+          'Warehouse',
+          'Unit cost',
+          'Value',
+          'State',
+          'DOT',
+          'Bin',
+          'Supplier',
+          'Category',
+          'Pattern',
+        ]}
         rows={rows}
         filename="Stock batches"
         csv={csv}
         tools={
-          <select aria-label="Filter batches" value={filter} onChange={(e) => set(e.target.value)}>
-            {['All batches', 'Showroom', 'Warehouse', 'Depleted'].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+          <>
+            <FeatureFilters db={db} filters={features} set={choose} />
+            <select aria-label="Batch status" value={qc} onChange={(e) => setQC(e.target.value)}>
+              <option value="">All states</option>
+              {['Available', 'Quality hold', 'Recall', 'Depleted', 'No DOT'].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <select aria-label="Filter batches" value={filter} onChange={(e) => set(e.target.value)}>
+              {['All batches', 'Showroom', 'Warehouse', 'Depleted'].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </>
         }
         draw={(b) => [
           <button
@@ -362,6 +465,7 @@ export function Batches() {
           ...csv(b).slice(1, 6),
           money(b.cost),
           money(b.cost * stock(b)),
+          ...csv(b).slice(8),
         ]}
       />
     </Page>
@@ -373,6 +477,7 @@ function BatchDetails({ batchId }) {
   return (
     <div className="stack">
       <Photo p={item(db, b.sku)} />
+      <LotProfile b={b} />
       <div className="between wrap">
         <strong>
           Showroom {b.shop} · Warehouse {b.depot}
@@ -408,9 +513,16 @@ function BatchDetails({ batchId }) {
 export function Inventory({ low }) {
   const { db, user, show } = useApp()
   const [status, set] = useState(''),
-    [category, filter] = useState('')
+    [category, filter] = useState(''),
+    [features, choose] = useState({})
   const availability = (p) => {
-    const held = reserved(db, p.id, dateKey()) + waitingHold(db, p.id, dateKey()),
+    const held =
+        reserved(db, p.id, dateKey()) +
+        waitingHold(db, p.id, dateKey()) +
+        sum(
+          db.ops.filter((x) => x.kind === 'job' && x.status === 'Assigned' && x.call?.sku === p.id),
+          (x) => x.call.qty,
+        ),
       avail = free(db, p, dateKey())
     return [
       Math.max(0, avail),
@@ -424,13 +536,16 @@ export function Inventory({ low }) {
     ]
   }
   const rows = (low ? alerts(db) : db.products).filter(
-    (p) => (!status || stockState(p, db) === status) && (!category || p.category === category),
+    (p) =>
+      (!status || stockState(p, db) === status) &&
+      (!category || p.category === category) &&
+      matchesFeatures(db, p, features),
   )
   const cols = [
     'Tyre',
     'Available',
     'Held',
-    'Recall',
+    'Blocked',
     'Incoming',
     'Total',
     'Showroom',
@@ -438,6 +553,9 @@ export function Inventory({ low }) {
     'Minimum',
     'Price',
     'Status',
+    'Category',
+    'Pattern',
+    'Season',
   ]
   return (
     <Page
@@ -449,6 +567,11 @@ export function Inventory({ low }) {
       }
       actions={
         <>
+          {permit(user, 'product') && (
+            <a className="btn" href="#tyre-categories">
+              Categories
+            </a>
+          )}
           <a className="btn" href="#movements">
             <ArrowRightLeft /> Movements
           </a>
@@ -467,6 +590,7 @@ export function Inventory({ low }) {
         rows={rows}
         tools={
           <>
+            <FeatureFilters db={db} filters={features} set={choose} />
             <select aria-label="Stock status" value={status} onChange={(e) => set(e.target.value)}>
               <option value="">All statuses</option>
               {[...new Set((low ? alerts(db) : db.products).map((p) => stockState(p, db)))].map((v) => (
@@ -492,6 +616,9 @@ export function Inventory({ low }) {
           p.min,
           p.verify ? '—' : money(p.price),
           <Badge>{stockState(p, db)}</Badge>,
+          groupPath(db, p),
+          p.tread || '—',
+          p.season || '—',
         ]}
         csv={(p) => [
           label(p),
@@ -502,6 +629,9 @@ export function Inventory({ low }) {
           p.min,
           p.price,
           stockState(p, db),
+          groupPath(db, p),
+          p.tread || '',
+          p.season || '',
         ]}
       />
     </Page>

@@ -1,3 +1,5 @@
+import { TreadPicker, TyreBits, useBranchCatalogue } from './TreadPicker'
+import { treads, seasons } from './tyreProfile.js'
 import { Language, useCopy } from './PublicLanguage'
 import React, { useEffect, useRef, useState } from 'react'
 import {
@@ -256,9 +258,10 @@ function enquiryContext(filters) {
 }
 export function Finder({ shop, open }) {
   const { word } = useCopy()
+  const live = useBranchCatalogue()
   const [choice, pick] = useState({})
-  const change = (k, v) => pick((x) => (k === 'category' ? byVehicle(x, v) : { ...x, [k]: v }))
-  const options = finderOptions(choice)
+  const change = (k, v) => pick((x) => (k === 'category' ? byVehicle(x, v, live) : { ...x, [k]: v }))
+  const options = finderOptions(choice, live)
   return (
     <div className="wrap finder-container" id="finder">
       <form
@@ -299,6 +302,20 @@ export function Finder({ shop, open }) {
           value={choice.brand}
           change={(v) => change('brand', v)}
           options={options.brands}
+        />
+        <Select
+          label="Tread pattern"
+          blank="All patterns"
+          options={treads}
+          value={choice.tread}
+          change={(v) => change('tread', v)}
+        />
+        <Select
+          label="Season"
+          blank="All seasons"
+          options={seasons}
+          value={choice.season}
+          change={(v) => change('season', v)}
         />
         <button className="btn primary" type="submit">
           <Search />
@@ -511,13 +528,15 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
   const [expanded, more] = useState(false)
   const [showFilters, show] = useState(false)
   const [order, sort] = useState('Featured')
-  const matches = filterMatches(filters)
-  const options = finderOptions(filters)
+  const live = useBranchCatalogue()
+  const matches = filterMatches(filters, live)
+  const unfiltered = filterMatches({ ...filters, tread: '', season: '' }, live)
+  const options = finderOptions(filters, live)
   const rows = groupPatterns(matches)
   const facet = (key) =>
     [
       ...new Set(
-        filterMatches({ ...filters, [key]: '' })
+        filterMatches({ ...filters, [key]: '' }, live)
           .map((t) => t[key])
           .filter((v) => v && v !== unknown),
       ),
@@ -526,7 +545,7 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
   const currentCodes = showFilters ? facet('code') : []
   const listed = matches.filter((t) => t.size !== unknown).length
   const update = (k, v) => {
-    setFilters(k === 'category' ? byVehicle(filters, v) : { ...filters, [k]: v })
+    setFilters(k === 'category' ? byVehicle(filters, v, live) : { ...filters, [k]: v })
     more(false)
   }
   const active = Object.entries(filters).filter(([, val]) => val)
@@ -577,6 +596,15 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
           </div>
         </div>
       </div>
+      <TreadPicker
+        filters={filters}
+        rows={unfiltered}
+        set={(v) => {
+          setFilters(v)
+          more(false)
+        }}
+        word={word}
+      />
       {showFilters && (
         <div className="filter-grid">
           <Select
@@ -599,6 +627,13 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
             options={options.brands}
             value={filters.brand}
             change={(v) => update('brand', v)}
+          />
+          <Select
+            label="Tyre category"
+            blank="All"
+            options={facet('groupLabel')}
+            value={filters.groupLabel}
+            change={(v) => update('groupLabel', v)}
           />
           <Select
             label="Construction"
@@ -691,6 +726,7 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
                   <h3>
                     <a href={variantPath(p)}>{p.name}</a>
                   </h3>
+                  <TyreBits p={p} word={word} />
                   {p.reference && <div className="reference-caption">{word('By enquiry')}</div>}
                   <div className="size-row">
                     {group.length === 1 ? (

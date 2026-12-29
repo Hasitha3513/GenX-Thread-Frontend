@@ -1,3 +1,4 @@
+import { batchBlocked, visibleGroup } from '../../tyreProfile.js'
 import { amount, total, records, get, required, ensure, date, choice, selling, review } from './core.js'
 import { addDays } from '../orders.js'
 export const leadStages = ['New', 'Contacted', 'Quoted', 'Won', 'Lost']
@@ -42,7 +43,7 @@ export const free = (db, p, day, except) =>
   ) -
   waitingHold(db, p.id, day, except) -
   total(
-    db.batches.filter((b) => b.sku === p.id && b.recall),
+    db.batches.filter((b) => b.sku === p.id && batchBlocked(b)),
     (b) => b.shop + b.depot,
   )
 export function storeData(db, id, day) {
@@ -50,6 +51,7 @@ export function storeData(db, id, day) {
     ...db,
     products: db.products.map((p) => ({
       ...p,
+      active: p.active && visibleGroup(db, p),
       price: priceFor(db, p, id, day),
       shop: Math.max(0, free(db, p, day, id)),
       depot: 0,
@@ -59,7 +61,7 @@ export function storeData(db, id, day) {
 export function recallDeficits(db, day) {
   const deficit = new Map()
   for (const lot of db.batches || []) {
-    if (!lot.recall || deficit.has(lot.sku)) continue
+    if (!batchBlocked(lot) || deficit.has(lot.sku)) continue
     const balance = free(db, get(db.products, lot.sku), day)
     if (balance < 0) deficit.set(lot.sku, balance)
   }
