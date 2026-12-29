@@ -371,7 +371,7 @@ export function Form({ children, submit, button = 'Save changes', disabled = fal
       {children}
       <div className="row end form-end">
         <button type="button" className="btn" onClick={close}>
-          Cancel
+          {localText('Cancel')}
         </button>
         <button className="btn gold" disabled={disabled}>
           {button}

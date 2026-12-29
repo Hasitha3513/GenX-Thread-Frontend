@@ -245,6 +245,7 @@ class Recovery extends React.Component {
     return this.state.failed ? (
       <div className="empty">
         <h1>Unable to open this preview</h1>
+        <Rescue />
         <p>Enable browser storage and try again. Your saved data was left in place.</p>
         <a href="/" className="btn">
           HMTP home
@@ -260,3 +261,5 @@ createRoot(document.getElementById('root')).render(
     <Root />
   </Recovery>,
 )
+
+import { Rescue } from './review/Office'

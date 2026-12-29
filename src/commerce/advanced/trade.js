@@ -63,7 +63,7 @@ export function trip(d, l, n, u, day, a, fee, paid) {
   ;(d.trips ??= []).push({
     sku: l.id,
     qty,
-    serials: (l.serials || []).slice(l.qty - left, l.qty - left + qty),
+    serials: (l.issueSlots || l.serials || []).slice(l.qty - left, l.qty - left + qty).filter(Boolean),
     agent: d.agent || u.id,
     operator: u.id,
     day,

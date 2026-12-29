@@ -105,7 +105,7 @@ export function Tracking({ orders, current, cart, setCart }) {
             <div className="between wrap">
               <div>
                 <small>
-                  {d.id} · {d.date} · {d.delivery} {d.area}
+                  {d.id} · {d.date} · {t(d.delivery)} {d.area}
                 </small>
                 <h3>
                   {d.lines[0].label} {d.lines.length > 1 ? ' + ' + (d.lines.length - 1) : ''}
@@ -115,11 +115,11 @@ export function Tracking({ orders, current, cart, setCart }) {
                 <b>{money(d.total)}</b>
                 <small>
                   {d.status === 'Cancelled'
-                    ? 'Cancelled'
+                    ? t('Cancelled')
                     : openBalance(d)
-                      ? money(openBalance(d)) + ' due' + (d.dueDate ? ' ' + d.dueDate : '')
-                      : 'Paid'}{' '}
-                  · {saleTerms(d)}
+                      ? money(openBalance(d)) + ' · ' + t('Balance') + (d.dueDate ? ' ' + d.dueDate : '')
+                      : t('Paid')}{' '}
+                  · {t(saleTerms(d))}
                 </small>
               </div>
             </div>
@@ -151,16 +151,16 @@ export function Tracking({ orders, current, cart, setCart }) {
             <div className="between wrap">
               <div className="row wrap">
                 {delivery && (d.trips || d.confirmation || d.retries) && <Trips d={d} customer />}
-                <Badge>{d.online ? status : d.status}</Badge>
+                <Badge>{t(d.online ? status : d.status)}</Badge>
                 {active(d) &&
                   (delivery ? (
-                    <small>{agent ? 'Agent · ' + agent.name : 'Awaiting assignment'}</small>
+                    <small>{agent ? t('Agent') + ' · ' + agent.name : t('Awaiting assignment')}</small>
                   ) : (
                     <small>Pickup · {db.settings.address}</small>
                   ))}
                 {status === 'Delivery attempted' && (
                   <a className="link" href={'tel:' + db.settings.phone.replace(/[^0-9+]/g, '')}>
-                    Arrange redelivery
+                    {t('Arrange redelivery')}
                   </a>
                 )}
               </div>
@@ -169,16 +169,17 @@ export function Tracking({ orders, current, cart, setCart }) {
                   <>
                     <button className="link" onClick={() => show('Tyre passport', <Passport id={d.id} />)}>
                       <ScanLine />
-                      Tyre passport
+                      {t('Tyre passport')}
                     </button>
                     <button className="btn sm" onClick={() => reorder(d)}>
                       <RotateCcw />
-                      Buy again
+                      {t('Buy again')}
                     </button>
                   </>
                 )}
                 <button className="btn dark sm" onClick={() => showDoc(show, d.id)}>
-                  {delivery ? <Truck /> : <PackageCheck />}View order
+                  {delivery ? <Truck /> : <PackageCheck />}
+                  {t('View order')}
                 </button>
               </div>
             </div>

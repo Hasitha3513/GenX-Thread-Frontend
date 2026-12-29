@@ -41,7 +41,7 @@ import { alerts, openBalance } from '../domain'
 import { adjustment } from '../billing'
 import { handed, collections, received } from './counter'
 export function Owner() {
-  const { db, root, changeBranch } = useApp(),
+  const { db, user, root, changeBranch } = useApp(),
     [period, set] = useState(30)
   const from = dateKey(1 - period),
     today = dateKey()
@@ -132,6 +132,7 @@ export function Owner() {
           )
         }
       />
+      <Outcome from={from} to={today} />
       <div className="op-layout">
         <BarList data={data.map((x) => [x.name, x.net])} />
         <div className="panel stack">
@@ -139,7 +140,7 @@ export function Owner() {
           {[
             [active.low + ' low stock items', 'alerts'],
             [due + ' overdue credit invoices', 'credit'],
-            [pending(db).length + ' decisions', 'approvals'],
+            [pending(db, user).length + ' decisions', 'approvals'],
             [money(active.cod) + ' delivery cash to settle', 'tills'],
           ].map(([msg, url]) => (
             <a className="row" key={url} href={'#' + url}>
@@ -465,20 +466,41 @@ export function PeopleDesk() {
     </Desk>
   )
 }
-export function pending(db) {
-  return [
-    ...records(db, 'approval'),
-    ...records(db, 'count'),
-    ...records(db, 'shift'),
-    ...db.vouchers.map((x) => ({ ...x, kind: 'voucher' })),
-    ...db.journals.map((x) => ({ ...x, kind: 'journal' })),
-    ...db.returns.map((x) => ({ ...x, kind: 'return' })),
-  ]
-    .filter((x) => x.status === 'Pending')
-    .sort((a, b) => a.date.localeCompare(b.date))
+export { inbox as pending } from '../review/office.js'
+import { inbox as pending } from '../review/office.js'
+import { Outcome } from '../review/Office'
+const decisions = {
+  slip: 'Review payslip',
+  taxVersion: 'Approve tax rate',
+  designDraft: 'Approve design',
+  advanceReview: 'Review advance',
+  multi: 'Review journal batch',
+  clawback: 'Review commission recovery',
 }
 function ApproveItem({ x }) {
   const { run, db, user, show } = useApp()
+  if (decisions[x.kind])
+    return (
+      <Act
+        op={decisions[x.kind]}
+        params={{ id: x.id }}
+        info={
+          <>
+            <p>{describe(db, x)}</p>
+            {x.lines?.map((line, i) => (
+              <p key={i}>
+                {line.side} · {line.account} · {line.centre} · {money(line.amount)}
+              </p>
+            ))}
+          </>
+        }
+        fields={
+          ['taxVersion', 'designDraft'].includes(x.kind)
+            ? []
+            : [['status', 'Decision', ['Approved', 'Rejected']]]
+        }
+      />
+    )
   if (x.kind === 'approval')
     return user.id === x.user ? <span>Accounts review required</span> : decision(x.id)
   if (x.kind === 'count') return <CountDecision id={x.id} />
@@ -506,6 +528,26 @@ function ApproveItem({ x }) {
   )
 }
 function describe(db, x) {
+  if (decisions[x.kind])
+    return [
+      x.employee,
+      x.period,
+      x.tax,
+      x.rate && x.rate + '%',
+      x.from,
+      x.to,
+      x.name,
+      x.design,
+      x.mode,
+      x.deposit,
+      x.payout,
+      x.agent,
+      x.note,
+      money(x.amount ?? x.net ?? 0),
+      x.user,
+    ]
+      .filter(Boolean)
+      .join(' · ')
   if (x.kind === 'approval') return approvalText(db, x)
   if (x.kind === 'return') {
     const delta = adjustment(
@@ -520,8 +562,8 @@ function describe(db, x) {
   return [x.payee || x.debit, x.credit || x.category, money(x.amount), x.note].join(' · ')
 }
 export function Approvals() {
-  const { db } = useApp(),
-    rows = pending(db)
+  const { db, user } = useApp(),
+    rows = pending(db, user)
   return (
     <Desk
       title="Approval centre"

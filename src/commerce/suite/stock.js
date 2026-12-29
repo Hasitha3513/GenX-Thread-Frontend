@@ -36,6 +36,7 @@ export function issueUnits(db, d, requested = []) {
         .reverse()
         .sort((a, b) => Number(preferred.has(b.serial)) - Number(preferred.has(a.serial)))
         .slice(0, part.qty)
+      ;(l.issueSlots ??= []).push(...Array.from({ length: part.qty }, (_, i) => units[i]?.serial ?? null))
       for (const unit of units) {
         preferred.delete(unit.serial)
         Object.assign(unit, {

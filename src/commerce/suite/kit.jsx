@@ -62,7 +62,7 @@ export function Act({
         show(
           title || op,
           <Form
-            button={op}
+            button={op === 'Accept quotation' ? title || op : op}
             submit={(data) =>
               run({ ...data, ...params, type: 'operation', op }, success || op + ' · Saved', after)
             }
@@ -79,7 +79,7 @@ export function Act({
         )
       }
     >
-      {children || op}
+      {children || (op === 'Accept quotation' && title) || op}
     </button>
   )
 }

@@ -132,7 +132,8 @@ export const treasuryActions = {
         book = pick(unmatched(db), a.book),
         fee = amount(a.fee, 0)
       ensure(
-        total(bank, 'amount') + fee === total(book, 'amount'),
+        new Set(bank.map((x) => x.account || 'Main')).size === 1 &&
+          total(bank, 'amount') + fee === total(book, 'amount'),
         'The bank total plus fees must equal the book total.',
       )
       const r = add(

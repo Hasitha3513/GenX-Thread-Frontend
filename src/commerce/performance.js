@@ -42,6 +42,10 @@ export function earnings(db, id, month) {
     db.payouts.filter((x) => x.agent === id && x.month === month),
     (x) => x.amount,
   )
+  const recovery = add(
+    (db.ops || []).filter((r) => r.kind === 'clawback' && r.agent === id && r.status === 'Approved'),
+    (r) => (r.month === month ? r.amount : r.period === month ? -r.amount : 0),
+  )
   return {
     plan,
     lines,
@@ -49,7 +53,8 @@ export function earnings(db, id, month) {
     commission,
     benefit,
     paid,
-    balance: commission + benefit - paid,
+    recovery,
+    balance: commission + benefit - paid + recovery,
     progress: (sales * 100) / plan.target,
   }
 }

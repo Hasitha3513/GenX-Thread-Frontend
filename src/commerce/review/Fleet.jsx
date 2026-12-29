@@ -385,7 +385,7 @@ export function Imports() {
               when('eta', 'ETA'),
               num('deposit', 'Deposit reference amount · tracking only', 0),
               num('foreign', 'Foreign invoice total', undefined, 1),
-              num('fx', 'Estimated FX', undefined, 1),
+              num('fx', 'Estimated FX', undefined, 0.0001, 1e6, 0.0001),
               num('clearing', 'Freight & clearing', 0),
             ]}
           />
@@ -447,7 +447,7 @@ export function Imports() {
                 ],
                 when('eta', 'ETA', eta),
                 txt('invoice', 'Final invoice', true),
-                num('fx', 'Final FX', 1, 1),
+                num('fx', 'Final FX', 1, 0.0001, 1e6, 0.0001),
                 num('clearing', 'Final charges', 0),
               ]}
             />

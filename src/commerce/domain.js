@@ -676,6 +676,18 @@ function post(db, u, a, day, approved = false) {
       })
       event = 'Agent plan updated'
     } else {
+      const payrollLink = db.ops.find((x) => x.kind === 'payLink' && x.agent === agent)
+      check(
+        !payrollLink ||
+          !db.ops.some(
+            (x) =>
+              x.kind === 'attendance' &&
+              x.employee === payrollLink.employee &&
+              x.shift.startsWith(month) &&
+              x.commission > 0,
+          ),
+        'Commission already recorded in payroll. Review duplicate compensation.',
+      )
       const amount = performance.balance
       check(
         amount > 0 && amount === Number(a.amount) && month <= day.slice(0, 7),
@@ -756,6 +768,15 @@ function post(db, u, a, day, approved = false) {
     event = 'Credit terms updated'
   } else if (type === 'taxRule') {
     ref = configureTax(db, a, next)
+    db.ops.unshift({
+      id: next('TAXLOG'),
+      kind: 'taxEdit',
+      tax: ref,
+      rule: { ...db.taxes.find((x) => x.id === ref) },
+      date: day,
+      user,
+      status: 'Direct edit',
+    })
     event = 'Tax settings updated'
   } else if (type === 'tenderSettings') {
     db.tenders = configureTenders(a)
@@ -1065,6 +1086,7 @@ function post(db, u, a, day, approved = false) {
         event = 'Cheque received'
       } else {
         d.paid += amt
+        if (d.pendingCollection) d.pendingCollection = openBalance(d)
         if (!openBalance(d)) d.settled = day
         cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
         event = isTransferOrder(d) ? 'Bank transfer verified' : 'Payment recorded'

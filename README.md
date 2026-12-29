@@ -230,3 +230,19 @@ G26–G30 • Collections & close includes promise tracking, bank groups with fe
 G31–G35 • Customer programmes covers expiring campaign awards, company CSV requests, communication consent, simulated sends, ticket escalation and reviewed seasonal drafts. Select the branch before drafting. The storefront sees that browser’s published design. Use separate sales and manager logins for review.
 
 G36–G40 • Management planning consolidates branch results using closing capital. A signed-in branch manager processes due schedules in the open app. Under Payroll review, Accounts prepares the payslip and a separate manager approves before posting. Agent outbox receipts are queued on the device and replayed while the agent desk is open. All records remain prototype data in this browser.
+
+## Frontend review release
+
+The five implementation commits cover the 50 review items in order. This is a browser-local demonstration. Use sample records. All permissions, accounts, costs, notifications and settlements are simulated in the frontend. Each browser has independent data. No external payment, email, identity or accounting service is required.
+
+| Review items | Where to try them |
+| --- | --- |
+| 01–10 | Open Tyre lifecycle for recall tracing and workshop restrictions. Test credit holds through Area deliveries, supplier exceptions through Invoice matching, and original tender refunds through Returns. Sales operators cannot approve their own refund. Managers retain override access. |
+| 11–20 | Try POS scans, backorder allocation, campaign expiry and workshop booking. Compare partial goods receipts, branch transfers, till reconciliation and dated capital in the reports. |
+| 21–30 | In Sales fulfilment, open Catalogue, Fitment, Changes and Store activity. Confirm verified data before publishing. Use the Customer demo to accept a quotation and check out. Standard unpaid cash orders support item changes before confirmation. Local activity counts require opt-in. |
+| 31–40 | Under Tyre lifecycle, select Axle & site inspections or Retreads & mobile. In Sourcing use Pick & pack and Imports & returns. Assign an order bin to require scanning. DOT agreements require known, eligible serials. Configure delivery zones before checkout. Manager refusal processing is limited to unpaid standard partial COD orders. Shipment deposits and FX variances are tracking estimates. |
+| 41–50 | In Collections & close, open Adjustments, Day end, Chart & journals, Tax simulator or Commission recovery. A different manager handles pending decisions through Approval centre. In Workspace controls, use Access preview or All-branch backup. Owner dashboard includes period comparisons. |
+
+The tax simulator is for comparing sample data only. No tax rules are certified. Full backup files include local contact details and photos. The import screen performs a read-only comparison. It cannot replace live records. UI translations cover the main shopping steps, with some English help text and exceptions.
+
+Run `npm ci` and `npm run check` on Node 22. Browser tests use Python 3 with Playwright and Chromium installed. Run `python3 -m pip install playwright`, `python3 -m playwright install chromium`, then `npm run test:browser`. Use HMTP_CHROMIUM to select an installed Chromium executable. The test starts its own loopback Vite server. Its disposable browser profiles receive sample quotation and draft PO fixtures through the same transaction module used by the UI.

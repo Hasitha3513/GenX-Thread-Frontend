@@ -430,3 +430,154 @@ test('36–37 paid receipt, shipment variance and supplier cash recovery post on
   assert.equal(s.db.cash[0].amount, 100)
   assert.throws(() => s.op('Recover supplier credit', { id, mode: 'Cash' }))
 })
+
+import { statement } from '../src/commerce/statements.js'
+import {
+  inbox,
+  dayEnd,
+  scopePreview,
+  scenario,
+  chart,
+  backupText,
+  inspectBackup,
+  ownerReport,
+} from '../src/commerce/review/office.js'
+test('41 independent allocation reversal and unapplied advance refund preserve entries', () => {
+  const s = setup(),
+    doc = s.sale({ method: 'On account' })
+  const dep = s.op('Receive deposit', { party: s.party, reference: 'D-TEST', amount: 2500, method: 'Cash' })
+  const line = s.op('Apply deposit', { id: dep, doc, amount: 2000 })
+  const request = (mode, id, amount) =>
+    s.op('Request advance adjustment', { mode, id, amount, note: 'error' }, 'accounts')
+  const approve = (id) => s.op('Review advance', { id, status: 'Approved' })
+  const id = request('Reverse', line)
+  assert.throws(() => s.op('Review advance', { id, status: 'Approved' }, 'accounts'))
+  assert.ok(inbox(s.db, { id: 'admin', role: 'Manager' }).some((x) => x.id === id))
+  approve(id)
+  assert.throws(() => approve(id))
+  assert.equal(s.doc(doc).paid, 0)
+  assert.equal(s.rows('allocation').length, 2)
+  approve(request('Refund', dep, 1500))
+  assert.equal(s.rows('deposit')[0].left, 1000)
+  assert.equal(statement(s.db, { id: 'admin', role: 'Manager' }, s.party).unapplied, 1000)
+  assert.throws(() => request('Refund', dep, 1100))
+})
+test('42–43 collection follows original cheque, respects invoice cap, bank references scoped', () => {
+  const s = setup(),
+    doc = s.sale({ method: 'Cheque', bank: 'A', chequeNo: 'new', due: dateKey() }),
+    id = s.db.cheques[0].id
+  s.post({ type: 'cheque', id, status: 'Withdrawn', reason: 'closed' })
+  const act = (method, amount) =>
+    s.op('Cheque follow-up', {
+      id,
+      method,
+      amount,
+      fee: 10,
+      bank: 'B',
+      chequeNo: 'new',
+      note: 'promise',
+      promise: dateKey(),
+    })
+  act('Cash', 500)
+  assert.throws(() => act('Cheque', s.doc(doc).total))
+  act('Cheque', s.doc(doc).total - 500)
+  assert.equal(s.db.cheques[0].replaces, id)
+  assert.throws(() => act('Cash', 100))
+  const account = s.op('Add bank account', { name: 'Savings' }),
+    csv = dateKey() + ',TST,500'
+  s.op('Import statement', { csv })
+  s.op('Import statement', { csv, account })
+  assert.throws(() => s.op('Import statement', { csv, account }))
+  const bucket = dayEnd(s.db, dateKey()).find((x) => x.name === 'Front desk')
+  s.op('Reconcile day end', { ...bucket, actual: bucket.expected, through: dateKey(), note: 'matched' })
+  assert.ok(dayEnd(s.db, dateKey()).find((x) => x.name === bucket.name).check)
+})
+test('44–45 journals balance, reverse, and simulations never mutate issued tax', () => {
+  const s = setup(),
+    codes = chart(s.db),
+    code = (name) => codes.find((x) => x.name === name).code
+  const lines = [
+    'D,' + code('Operating expenses') + ',500,Site',
+    'D,' + code('Equipment') + ',500,HQ',
+    'C,' + code('Accrued expenses') + ',1000,City',
+  ]
+  const submit = (lines) =>
+    s.op('Submit journal batch', { lines: lines.join('\n'), posting: dateKey(), note: 'costs' }, 'accounts')
+  assert.throws(() => submit(lines.slice(1)))
+  const id = submit(lines)
+  s.op('Review journal batch', { id, status: 'Approved' })
+  assert.equal(s.db.journals.filter((x) => x.batch === id).length, 2)
+  s.op('Reverse journal batch', { id, posting: dateKey(), note: 'wrong period' })
+  assert.equal(s.db.journals.filter((x) => x.batch === id).length, 4)
+  assert.throws(() => s.op('Reverse journal batch', { id, posting: dateKey(), note: 'again' }))
+  const doc = s.sale()
+  s.post({ type: 'taxRule', id: 'VAT', name: 'VAT', enabled: true, rate: 12, base: 100 })
+  const out = scenario(s.db, {
+    tax: 'VAT',
+    rate: 10,
+    Product: 1000,
+    Service: 100,
+    Delivery: 100,
+    exempt: 'Service',
+    day: dateKey(),
+  })
+  assert.deepEqual(
+    out.map((x) => x[2].tax),
+    [100, 0, 10],
+  )
+  assert.equal(s.doc(doc).bill.tax, 0)
+  assert.equal(s.rows('taxEdit')[0].rule.rate, 12)
+})
+test('46–49 commission corrections, role scope, outcome drill-through and backup integrity', () => {
+  const s = setup(),
+    agent = 'agent',
+    month = dateKey().slice(0, 7),
+    doc = s.sale({ agent })
+  const balance = () => earnings(s.db, agent, month).balance
+  const id = s.post({ type: 'payout', agent, month, amount: balance() })
+  approve(s, ret(s, doc))
+  const adjustment = s.op('Request commission recovery', { id, note: 'returned' }, 'accounts')
+  s.op('Review commission recovery', { id: adjustment, status: 'Approved' })
+  assert.equal(balance(), 0)
+  const next = s.rows('clawback')[0].period
+  assert.ok(earnings(s.db, agent, next).balance < 0)
+  assert.equal(scopePreview(s.db, { branch: 'HQ', page: 'sales', role: 'Inventory' }).allowed, false)
+  assert.equal(scopePreview(s.db, { branch: 'Elsewhere', page: 'sales', role: 'Manager' }).allowed, false)
+  assert.ok(
+    ownerReport(s.db, { from: dateKey(), to: dateKey(), agent }).current.placed.some((x) => x.id === doc),
+  )
+  branch(s, 'Another')
+  const raw = backupText(s.db)
+  assert.equal(inspectBackup(raw).length, 2)
+  assert.throws(() => inspectBackup(raw.slice(5)))
+  assert.throws(() => inspectBackup(raw.replace('"version":1', '"version":2')))
+  assert.equal(backupText(s.db), raw)
+})
+
+import { t } from '../src/commerce/suite/locale.js'
+test('29–30 no-match and checkout validation messages are distinct across all three store locales', () => {
+  for (const key of [
+    'No tyres match these filters.',
+    'No verified match. Ask the shop to check your vehicle details.',
+    'A price changed. Review your basket.',
+    'Sales invoice',
+    'Return or exchange',
+    'View order',
+  ]) {
+    assert.equal(new Set(['en', 'si', 'ta'].map((lang) => t(key, lang))).size, 3)
+  }
+})
+test('Zoned COD amendments recalculate units, assistance and required trips before acceptance', () => {
+  const s = setup()
+  s.op('Delivery zone', { area: 'Colombo', capacity: 1, rate: 40, lift: 100, base: 50 })
+  const order = checkout(s, { method: 'Pay on delivery', window: 'Morning', lift: 'Yes' })
+  const id = s.op(
+    'Request change',
+    { id: order, sku: s.p.id, line: s.p.id, qty: 2, address: 'Road', note: 'two' },
+    'customer',
+  )
+  s.op('Review order change', { id, decision: 'Offered', note: 'yes' }, 'sales')
+  s.op('Decide change', { id, decision: 'Accept' }, 'customer')
+  assert.equal(s.db.docs[0].fee, 380)
+  assert.equal(s.db.docs[0].plan.window, 'Morning')
+})

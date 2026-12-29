@@ -73,10 +73,7 @@ export function packList(db, d, day) {
         const lot = get(db.batches, p.batch),
           u = units[index]?.batch === lot.id ? units[index++] : null,
           weeks = age(u, day)
-        const key = l.id + '/' + lot.id + '/' + indexKey()
-        function indexKey() {
-          return cursor++
-        }
+        const key = l.id + '/' + lot.id + '/' + cursor++
         return {
           sku: l.id,
           lot: lot.id,
@@ -346,7 +343,7 @@ export const fleetActions = {
       const d = get(db.docs, a.po)
       ensure(d.type === 'Purchase' && d.status === 'Ordered' && !rows('shipment').some((x) => x.po === d.id))
       const foreign = amount(a.foreign),
-        fx = amount(a.fx),
+        fx = exchangeRate(a.fx),
         clearing = amount(a.clearing, 0)
       return add(
         'shipment',
@@ -358,7 +355,7 @@ export const fleetActions = {
           foreign,
           fx,
           clearing,
-          estimate: amount(foreign * fx + clearing),
+          estimate: amount(Math.round(foreign * fx) + clearing),
           status: 'At sea',
         },
         'SHIP',
@@ -372,7 +369,7 @@ export const fleetActions = {
       ensure(r.status !== 'Final')
       if (a.status === 'Final') {
         ensure(u.role !== 'Inventory', 'Accounts must confirm the invoice.')
-        r.actual = amount(r.foreign * amount(a.fx) + amount(a.clearing, 0))
+        r.actual = amount(Math.round(r.foreign * exchangeRate(a.fx)) + amount(a.clearing, 0))
         r.invoice = required(a.invoice)
         r.finalFX = +a.fx
         r.actualClearing = +a.clearing
@@ -523,6 +520,7 @@ export const fleetActions = {
           }
         l.qty = sent
         l.serials = serials
+        if (l.issueSlots) l.issueSlots = l.issueSlots.slice(0, sent)
         l.issueCost = costOf(l.parts)
         l.issued = {
           shop: total(
@@ -550,10 +548,14 @@ export const fleetActions = {
       d.status = 'Completed'
       d.completed = day
       d.route = 'Delivered'
-      d.method = 'Credit'
+      d.pendingCollection = d.total
       d.proof = audit.note
       delete d.code
       return audit
     },
   ],
+}
+function exchangeRate(v) {
+  ensure(Number.isFinite(+v) && +v > 0 && +v <= 1e6, 'Enter a positive exchange rate.')
+  return +v
 }

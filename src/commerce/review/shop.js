@@ -2,6 +2,8 @@ import { catalogue, unknown } from '../../catalogue.js'
 import { amount, choice, date, ensure, get, records, required, selling, total } from '../suite/core.js'
 import { photo } from '../suite/stock.js'
 import { bill, effectiveTaxes } from '../billing.js'
+import { freight } from './fleet.js'
+import { wallet } from '../rewards.js'
 import { priceFor } from '../suite/crm.js'
 export function previewRows(db, raw) {
   const seen = new Set()
@@ -174,7 +176,12 @@ export const shopActions = {
           lines,
           replace,
           before: d.total,
-          after: replace ? bill(lines, effectiveTaxes(db, day)).grand + d.fee : d.total,
+          after: replace
+            ? bill(lines, effectiveTaxes(db, day)).grand +
+              (d.delivery === 'Delivery' && !wallet(db, d.party, day).free
+                ? freight(db, d.area, lines, d.plan?.lift).fee
+                : 0)
+            : d.total,
           note: required(a.note),
           status: 'Requested',
         },
@@ -221,6 +228,8 @@ export const shopActions = {
         phone: d.phone,
         delivery: d.delivery,
         area: d.area,
+        window: d.plan?.window,
+        lift: d.plan?.lift ? 'Yes' : 'No',
         method: d.originalMethod,
         ...r.location,
         lines: r.lines,

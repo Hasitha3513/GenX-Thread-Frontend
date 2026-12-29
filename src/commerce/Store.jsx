@@ -218,7 +218,7 @@ function Browse({ add, wishes, toggle, saved }) {
     const id = request || params.get('sku')
     if (id) {
       const p = active.find((t) => t.id === id)
-      if (p) eventHit(request ? 'Quote request' : 'Product')
+      if (p) eventHit('Product')
       if (p && request) show('Request a better price', <Ask id={id} />)
       else if (p) view(p)
       else notify('This tyre is not currently listed in the demo store.', true)
@@ -339,7 +339,7 @@ function Browse({ add, wishes, toggle, saved }) {
               <Empty>
                 {saved && !wishes.length
                   ? 'Tap the heart on a tyre to save it.'
-                  : 'No tyres match these filters.'}
+                  : t('No tyres match these filters.')}
                 <button
                   className="btn"
                   onClick={() => {
@@ -559,14 +559,14 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                   {plan.zone && (
                     <>
                       <Field
-                        title="Unloading assistance"
+                        title={t('Unloading assistance')}
                         name="lift"
                         value={lift}
                         onChange={(e) => unload(e.target.value)}
                         options={['No', 'Yes']}
                       />
                       <Field
-                        title="Preferred delivery window"
+                        title={t('Preferred delivery window')}
                         placeholder="e.g. 09:00–12:00"
                         name="window"
                         required
@@ -847,6 +847,7 @@ function Account({ current, cart, setCart }) {
                 d.expiry >= dateKey() && (
                   <TradeAct
                     op="Accept quotation"
+                    title={t('Accept quotation')}
                     params={{ id: d.id, total: d.total }}
                     info={
                       <p>
@@ -858,7 +859,7 @@ function Account({ current, cart, setCart }) {
               )}
               <b>{money(d.total)}</b>
               <button className="btn" onClick={() => showDoc(show, d.id)}>
-                View quotation
+                {t('View quotation')}
               </button>
             </div>
           ))}

@@ -750,7 +750,7 @@ function BackOffice() {
   ]
   const unread = list.filter((x) => !read.includes(x.id)).length
   const counts = {
-    approvals: pending(db).length,
+    approvals: pending(db, user).length,
     offers: list.filter((n) => n.page === 'offers').length,
     notifications: unread,
     petty: list.filter((n) => n.page === 'petty').length,

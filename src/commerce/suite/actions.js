@@ -14,7 +14,9 @@ import { treasuryActions } from '../advanced/treasury.js'
 import { engagementActions } from '../advanced/engagement.js'
 import { planningActions } from '../advanced/planning.js'
 import { fleetActions } from '../review/fleet.js'
+import { officeActions } from '../review/office.js'
 const operations = {
+  ...officeActions,
   ...fleetActions,
   ...shopActions,
   ...planningActions,

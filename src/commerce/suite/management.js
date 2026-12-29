@@ -332,6 +332,13 @@ export const managementActions = {
   Attendance: [
     finance,
     ({ a, rows, find, day, add, db }) => {
+      const payrollLink = records(db, 'payLink').find((x) => x.employee === a.employee)
+      ensure(
+        !payrollLink ||
+          !+a.commission ||
+          !db.payouts.some((x) => x.agent === payrollLink.agent && String(a.shift).startsWith(x.month)),
+        'Commission already paid to this agent.',
+      )
       const employee = find('employee', a.employee).id,
         shift = date(a.shift, '1900-01-01', day)
       ensure(

@@ -367,13 +367,13 @@ export function ReturnForm({ d }) {
       }
     >
       <Field
-        title="Item"
+        title={tr('Item')}
         value={sku}
         options={lines.map((x) => [x.id, x.label])}
         onChange={(e) => set(e.target.value)}
       />
       <Field
-        title={'Quantity · ' + unitsLeft(db, d, l) + ' eligible'}
+        title={tr('Quantity') + ' · ' + unitsLeft(db, d, l) + ' eligible'}
         required
         min="1"
         max={unitsLeft(db, d, l)}
@@ -383,7 +383,10 @@ export function ReturnForm({ d }) {
       />
       <Field
         title={tr('Resolution')}
-        options={openBalance(d) ? ['Credit outstanding balance'] : ['Refund', 'Exchange']}
+        options={(openBalance(d) ? ['Credit outstanding balance'] : ['Refund', 'Exchange']).map((x) => [
+          x,
+          tr(x),
+        ])}
         onChange={(e) => change(e.target.value === 'Exchange')}
       />
       {swap && (
@@ -441,7 +444,7 @@ export function Document({ id }) {
       <div className="between wrap">
         <Logo />
         <div>
-          <h2>{title}</h2>
+          <h2>{tr(title)}</h2>
           <small>
             {d.id} · {d.date}
           </small>
@@ -454,7 +457,7 @@ export function Document({ id }) {
           <small>{db.settings.phone}</small>
         </div>
         <div>
-          <small>{purchase ? 'Supplier' : 'Customer'}</small>
+          <small>{purchase ? 'Supplier' : tr('Customer')}</small>
           <strong>{d.name}</strong>
           <small>{d.phone}</small>
           <small>{d.address}</small>
@@ -466,10 +469,10 @@ export function Document({ id }) {
           {sale && (
             <>
               <Badge>
-                {cancelled ? 'Cancelled' : d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid'}
+                {tr(cancelled ? 'Cancelled' : d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid')}
               </Badge>
               <small>
-                {d.delivery} · {saleTerms(d)}
+                {tr(d.delivery)} · {tr(saleTerms(d))}
               </small>
             </>
           )}
@@ -484,7 +487,7 @@ export function Document({ id }) {
       </div>
       <Grid
         compact
-        cols={['Tyre', 'Qty', purchase ? 'Received' : 'Unit price', 'Total']}
+        cols={['Tyre', 'Qty', purchase ? 'Received' : 'Unit price', 'Total'].map((k) => tr(k))}
         rows={d.lines}
         draw={(l) => [
           <span className="wraptext">
@@ -537,23 +540,27 @@ export function Document({ id }) {
       {d.note && <p>{d.note}</p>}
       {d.fee > 0 && (
         <div className="between">
-          Delivery <b>{money(d.fee)}</b>
+          {tr('Delivery')} <b>{money(d.fee)}</b>
         </div>
       )}
       <div className="between">
-        <b>Merchandise</b>
+        <b>{tr('Merchandise')}</b>
         <b>{money(d.bill?.base ?? d.total - d.fee)}</b>
       </div>
       <Charges invoice={d.bill} />
       <div className="between">
-        <b>Total</b>
+        <b>{tr('Total')}</b>
         <h2>{money(d.total)}</h2>
       </div>
       {!quote && !cancelled && (
         <div className="between wrap">
-          <span>Paid {money(d.paid - (d.returnCredit || 0))}</span>
+          <span>
+            {tr('Paid')} {money(d.paid - (d.returnCredit || 0))}
+          </span>
           {!!d.returnCredit && <span>Credit {money(d.returnCredit)}</span>}
-          <strong>Balance {money(openBalance(d))}</strong>
+          <strong>
+            {tr('Balance')} {money(openBalance(d))}
+          </strong>
         </div>
       )}
       {d.shift &&

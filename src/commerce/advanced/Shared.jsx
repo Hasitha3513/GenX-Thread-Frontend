@@ -255,7 +255,21 @@ export function Shared() {
           Cards,
           ['Accounts'],
         ],
+        [
+          'Access preview',
+          'Estimate role visibility and spend review for the active branch. Local preview only.',
+          Permissions,
+          [],
+        ],
+        [
+          'All-branch backup',
+          'Export the browser database and compare a saved copy in isolation.',
+          Backups,
+          [],
+        ],
       ]}
     />
   )
 }
+
+import { Permissions, Backups } from '../review/Office'

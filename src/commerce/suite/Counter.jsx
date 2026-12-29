@@ -414,16 +414,24 @@ export function Tills() {
   )
 }
 function ImportStatement() {
-  const { run, notify } = useApp(),
+  const { db, run, notify } = useApp(),
     [csv, set] = useState('')
   return (
     <form
       className="form"
       onSubmit={(e) => {
         e.preventDefault()
-        run({ type: 'operation', op: 'Import statement', csv }, 'Statement imported')
+        run(
+          { type: 'operation', op: 'Import statement', account: e.currentTarget.elements.account.value, csv },
+          'Statement imported',
+        )
       }}
     >
+      <Field
+        name="account"
+        title="Bank account"
+        options={['Main', ...records(db, 'bankAccount').map((x) => [x.id, x.name])]}
+      />
       <p>
         Use date, reference and signed LKR. Exact receipt or invoice references match automatically when date
         and amount agree.
@@ -473,10 +481,17 @@ export function Bank() {
         ]}
       />
       <Table
-        headers="Bank reference|Date|Amount|Book entry"
-        rows={rows.map((r) => [r.reference, r.posted, money(r.amount), r.tx || 'Unmatched'])}
+        headers="Row|Account|Bank reference|Date|Amount|Book entry"
+        rows={rows.map((r) => [
+          r.id,
+          r.account || 'Main',
+          r.reference,
+          r.posted,
+          money(r.amount),
+          r.tx || 'Unmatched',
+        ])}
         actions={([ref]) => {
-          const r = rows.find((x) => x.reference === ref),
+          const r = rows.find((x) => x.id === ref),
             opts = book.filter((c) => c.amount === r.amount)
           return r.tx ? (
             r.group ? (
