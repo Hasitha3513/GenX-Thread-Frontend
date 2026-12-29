@@ -484,3 +484,54 @@ test('enquiry listing requires confirmation then flows into exact SKU checkout a
   assert.equal(doc(order).total, 4 * 39999)
   assert.throws(() => checkout({ lines: [line(1, p.id)] }))
 })
+test('customer chat and staff offer lead to one owner-bound exact checkout', () => {
+  const { perform, sku, tyre, checkout, doc, db } = setup()
+  const price = tyre().price - 1500
+  const id = perform(
+    'ask',
+    { sku, qty: 2, channel: 'Chat', phone: '077 123 4567', wanted: price - 250 },
+    'customer',
+  )
+  perform('chat', { id, body: 'Can you collect tomorrow?' }, 'sales')
+  perform('chat', { id, body: 'Yes' }, 'customer')
+  assert.throws(() =>
+    transact(db(), { id: 'google-preview', role: 'Customer' }, { type: 'chat', id, body: 'no' }),
+  )
+  assert.throws(() => perform('accept', { id, price }, 'customer'))
+  perform('offer', { id, price, expiry: dateKey(1) }, 'sales')
+  assert.throws(() => perform('accept', { id, price: price - 1 }, 'customer'))
+  perform('accept', { id, price }, 'customer')
+  const request = { deal: id, lines: [{ id: sku, qty: 2, price }] }
+  assert.throws(
+    () => transact(db(), role('customer'), { ...request, type: 'checkout' }, dateKey(2)),
+    /expired/,
+  )
+  assert.throws(
+    () => transact(db(), { id: 'google-preview', role: 'Customer' }, { ...request, type: 'checkout' }),
+    /Agreement/,
+  )
+  for (const change of [{ qty: 1 }, { price: 1 }, { id: db().products[1].id }]) {
+    assert.throws(() => checkout({ ...request, lines: [{ ...request.lines[0], ...change }] }))
+  }
+  const order = checkout({ ...request, area: 'Colombo' })
+  assert.equal(doc(order).total, 2 * price + db().settings.fee)
+  assert.equal(doc(order).source, id)
+  assert.equal(db().deals[0].order, order)
+  assert.throws(() => checkout(request))
+})
+test('phone agreements cannot bypass stock controls or apply a higher price', () => {
+  const { perform, sku, tyre, checkout, db } = setup()
+  const price = tyre().price - 500
+  const id = perform(
+    'ask',
+    { sku, qty: 2, channel: 'Call', phone: '077 123 4567', wanted: price },
+    'customer',
+  )
+  perform('offer', { id, price, expiry: dateKey() }, 'sales')
+  perform('accept', { id, price }, 'customer')
+  perform('product', { ...tyre(), price: price - 1 })
+  assert.throws(() => checkout({ deal: id, lines: [{ id: sku, qty: 2, price }] }), /price changed/)
+  perform('Sale', { party: 'customer', lines: [{ id: sku, qty: stock(tyre()) }], method: 'Cash' })
+  assert.throws(() => checkout({ deal: id, lines: [{ id: sku, qty: 2, price: price - 1 }] }), /available/)
+  assert.equal(db().deals[0].status, 'Accepted')
+})

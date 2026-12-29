@@ -44,6 +44,9 @@ const allowed = {
   Manager: 'all',
   Agent: ['route'],
   Sales: [
+    'chat',
+    'offer',
+    'decline',
     'route',
     'assign',
     'Sale',
@@ -58,7 +61,7 @@ const allowed = {
     'customer',
   ],
   Inventory: ['Purchase', 'receive', 'order', 'stock', 'move', 'supplier', 'product', 'cancelPO'],
-  Customer: ['checkout', 'cancelOrder', 'request', 'customer'],
+  Customer: ['ask', 'chat', 'accept', 'withdraw', 'checkout', 'cancelOrder', 'request', 'customer'],
 }
 export const areas = (db) => [...new Set(db.agents.filter((x) => x.active).flatMap((x) => x.areas))].sort()
 export const assigned = (db) =>
@@ -156,6 +159,17 @@ function post(db, u, a, day) {
   function make(kind, src) {
     const online = type === 'checkout',
       buy = kind === 'Purchase'
+    const deal = online && src.deal ? locate(db.deals, src.deal) : null
+    if (deal) {
+      check(
+        deal.party === user && deal.status === 'Accepted' && deal.expiry >= day,
+        'Agreement is unavailable or expired.',
+      )
+      check(
+        src.lines?.length === 1 && src.lines[0].id === deal.sku && src.lines[0].qty === deal.qty,
+        'Use the agreed tyre and quantity.',
+      )
+    }
     const seen = new Set()
     check(src.lines?.length, 'Add at least one tyre.')
     const lines = src.lines.map((l) => {
@@ -163,13 +177,17 @@ function post(db, u, a, day) {
       check(!seen.has(l.id), 'Combine duplicate tyre lines.')
       seen.add(l.id)
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
-      if (online) check(l.price === p.price, 'A price changed. Review your basket.')
+      if (online)
+        check(
+          l.price === (deal ? Math.min(deal.price, p.price) : p.price),
+          'A price changed. Review your basket.',
+        )
       return {
         id: l.id,
         qty: number(l.qty, 1, 999),
         label: label(p),
         cost: p.cost,
-        price: online ? p.price : number(l.price ?? (buy ? p.cost : p.price)),
+        price: online ? l.price : number(l.price ?? (buy ? p.cost : p.price)),
         received: 0,
       }
     })
@@ -247,6 +265,11 @@ function post(db, u, a, day) {
       }
       if (status === 'Completed') doc.completed = day
       cash(paid, 'Sales', id, method)
+    }
+    if (deal) {
+      deal.status = 'Ordered'
+      deal.order = id
+      doc.source = deal.id
     }
     db.docs.unshift(doc)
     return doc
@@ -354,6 +377,85 @@ function post(db, u, a, day) {
       address: a.address || '',
     })
     event = type === 'supplier' ? 'Supplier saved' : 'Customer saved'
+  } else if (type === 'ask') {
+    check(u.role === 'Customer', 'Sign in as a customer.')
+    const p = locate(db.products, a.sku)
+    check(sellable(p) && stock(p) > 0, 'This tyre is unavailable.')
+    const qty = number(a.qty, 1, Math.min(stock(p), 999))
+    const wanted = number(a.wanted, 1, p.price - 1)
+    const phone = required(a.phone)
+    check(
+      /^\+?[0-9 ()-]{7,19}$/.test(phone) && phone.replace(/\D/g, '').length >= 7,
+      'Enter a valid phone number.',
+    )
+    check(['Chat', 'Call'].includes(a.channel), 'Select a contact method.')
+    ref = next('REQ')
+    db.deals.unshift({
+      id: ref,
+      sku: p.id,
+      label: label(p),
+      qty,
+      wanted,
+      list: p.price,
+      channel: a.channel,
+      phone,
+      party: user,
+      name: db.customers.find((x) => x.id === user)?.name || u.name || 'Customer',
+      date: day,
+      status: 'Requested',
+      messages: [
+        {
+          date: day,
+          side: 'Customer',
+          body: a.body?.trim() || 'Can you offer a lower price?',
+          amount: wanted,
+        },
+      ],
+    })
+    event = 'Price requested'
+  } else if (['chat', 'offer', 'accept', 'decline', 'withdraw'].includes(type)) {
+    const x = locate(db.deals, a.id)
+    ref = x.id
+    const desk = staff(u)
+    check(desk || x.party === user, 'This request belongs to another customer.')
+    check(
+      ['Requested', 'Offered'].includes(x.status) || (type === 'withdraw' && x.status === 'Accepted'),
+      'Request closed.',
+    )
+    const note = { date: day, side: desk ? 'Sales' : 'Customer' }
+    if (type === 'chat') {
+      note.body = required(a.body)
+      event = 'Message sent'
+    } else if (type === 'offer') {
+      const p = locate(db.products, x.sku)
+      check(sellable(p) && stock(p) >= x.qty, 'Check available stock before quoting.')
+      x.price = number(a.price, 1, Math.min(p.price, x.list))
+      check(
+        /^\d{4}-\d{2}-\d{2}$/.test(a.expiry) &&
+          Number.isFinite(Date.parse(a.expiry)) &&
+          new Date(a.expiry).toISOString().startsWith(a.expiry) &&
+          a.expiry >= day,
+        'Choose a valid expiry date.',
+      )
+      x.expiry = a.expiry
+      x.status = 'Offered'
+      note.amount = x.price
+      note.body = 'Offer valid through ' + x.expiry
+      event = 'Price offered'
+    } else if (type === 'accept') {
+      check(
+        !desk && x.status === 'Offered' && x.expiry >= day && x.price === a.price,
+        'Review the latest valid offer.',
+      )
+      x.status = 'Accepted'
+      note.body = 'Price accepted'
+      event = note.body
+    } else {
+      x.status = type === 'decline' ? 'Declined' : 'Withdrawn'
+      note.body = 'Request ' + x.status.toLowerCase()
+      event = note.body
+    }
+    x.messages.push(note)
   } else if (type === 'plan' || type === 'payout') {
     const agent = locate(db.agents, a.agent).id,
       month = required(a.month)

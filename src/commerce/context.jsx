@@ -39,6 +39,11 @@ export function signOut() {
 }
 export function signIn(id) {
   sessionStorage.setItem(session, id)
+  const requested = new URLSearchParams(location.search).get('request')
+  if (requested && !staff(readSession())) {
+    location.replace('/store/?request=' + encodeURIComponent(requested))
+    return
+  }
   location.replace(
     staff(readSession())
       ? '/erp/'

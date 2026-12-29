@@ -6,6 +6,7 @@ export function upgrade(db) {
     { id: 'agent3', name: 'Dilan Perera', phone: '077 000 0023', areas: ['Galle', 'Matara'], active: true },
   ]
   db.settings.capital ??= 10000000
+  db.deals ??= []
   db.payouts ??= []
   db.plans ??= []
   db.cheques ??= []

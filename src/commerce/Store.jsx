@@ -1,4 +1,5 @@
-import { areas } from './domain'
+import { PriceButton, Ask, Requests } from './Negotiation'
+import { areas, dateKey } from './domain'
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -88,6 +89,7 @@ function Details({ selected, add }) {
                 <button disabled={qty > stock(p)} className="btn gold" onClick={() => add(p, qty)}>
                   <ShoppingCart /> Add to cart
                 </button>
+                <PriceButton p={p} qty={qty} />
               </>
             )}
           </>
@@ -159,6 +161,7 @@ function Card({ group, add, wishes, toggle, view }) {
             </a>
           )}
         </div>
+        <PriceButton p={p} />
       </div>
     </article>
   )
@@ -174,10 +177,13 @@ function Browse({ add, wishes, toggle, saved }) {
     show('Tyre details', <Details selected={p.id} add={add} />, true)
   }
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get('sku')
+    const params = new URLSearchParams(location.search)
+    const request = params.get('request')
+    const id = request || params.get('sku')
     if (id) {
       const p = active.find((t) => t.id === id)
-      if (p) view(p)
+      if (p && request) show('Request a better price', <Ask id={id} />)
+      else if (p) view(p)
       else notify('This tyre is not currently listed in the demo store.', true)
       history.replaceState(null, '', shopLink)
     }
@@ -315,11 +321,19 @@ function Browse({ add, wishes, toggle, saved }) {
     </>
   )
 }
-function Cart({ cart, setCart, checkout }) {
+function Cart({ cart: standard, setCart, checkout, dealId }) {
   const { db, user, run } = useApp()
   const [delivery, change] = useState('Pickup')
   const customer = db.customers.find((c) => c.id === user?.id)
-  const lines = cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
+  const deal =
+    dealId &&
+    db.deals.find(
+      (x) => x.id === dealId && x.party === user?.id && x.status === 'Accepted' && x.expiry >= dateKey(),
+    )
+  const cart = deal ? [{ id: deal.sku, qty: deal.qty }] : standard
+  const lines = deal
+    ? [{ ...cart[0], price: Math.min(item(db, deal.sku).price, deal.price) }]
+    : cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
   const invalid = cart.some((l) => {
     const p = item(db, l.id)
     return !sellable(p) || stock(p) < l.qty
@@ -336,6 +350,7 @@ function Cart({ cart, setCart, checkout }) {
     run(
       {
         type: 'checkout',
+        deal: dealId,
         lines,
         delivery,
         ...data,
@@ -343,11 +358,20 @@ function Cart({ cart, setCart, checkout }) {
       },
       null,
       (id) => {
-        setCart([])
+        if (!deal) setCart([])
         location.assign('/account/#order-' + id)
       },
     )
   }
+  if (dealId && !deal)
+    return (
+      <Empty>
+        Agreement unavailable or expired.{' '}
+        <a href="/account/" className="btn">
+          My requests
+        </a>
+      </Empty>
+    )
   if (!lines.length)
     return (
       <Empty>
@@ -376,10 +400,22 @@ function Cart({ cart, setCart, checkout }) {
     <main className="shop-width section">
       <div className="between wrap">
         <h1>{checkout ? 'Checkout' : 'Your cart'}</h1>
-        <a className="link" href={checkout ? '#cart' : shopLink}>
-          {checkout ? 'Edit cart' : 'Continue shopping'}
-        </a>
+        {deal ? (
+          <a className="link" href="/account/">
+            My price requests
+          </a>
+        ) : (
+          <a className="link" href={checkout ? '#cart' : shopLink}>
+            {checkout ? 'Edit cart' : 'Continue shopping'}
+          </a>
+        )}
       </div>
+      {deal && (
+        <div className="hint">
+          Agreement {deal.id} · {money(lines[0].price)} each · Valid through {deal.expiry}. Your regular cart
+          stays separate.
+        </div>
+      )}
       <form className="checkout" onSubmit={submit}>
         <div className="stack">
           {checkout && (
@@ -521,6 +557,7 @@ function Account({ current }) {
       <p>
         Sample orders in this browser. Open an order to view the receipt, track progress or request a return.
       </p>
+      <Requests current={current} />
       <h2>My orders</h2>
       {!orders.length && (
         <Empty>
@@ -630,7 +667,7 @@ export default function Store({ account }) {
               aria-label={user ? 'My account' : 'Sign in'}
             >
               <UserRound />
-              <span>{user ? (staff(user) ? 'ERP' : 'My orders') : 'Sign in'}</span>
+              <span>{user ? (staff(user) ? 'ERP' : 'My account') : 'Sign in'}</span>
             </a>
             {user && (
               <button className="icon" aria-label="Sign out" title="Sign out" onClick={signOut}>
@@ -654,6 +691,8 @@ export default function Store({ account }) {
           ) : (
             <Account current={current} />
           )
+        ) : current.startsWith('deal-') ? (
+          <Cart cart={cart} setCart={setCart} checkout dealId={current.slice(5)} />
         ) : ['cart', 'checkout'].includes(current) ? (
           <Cart {...{ cart, setCart }} checkout={current === 'checkout'} />
         ) : (

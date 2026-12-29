@@ -4,6 +4,7 @@ import {
   Boxes,
   Layers,
   Truck,
+  MessagesSquare,
   Target,
   MapPinned,
   FileText,
@@ -39,6 +40,7 @@ import { EarningsBand, Profit, Finance, Reports, Settings as Preferences } from 
 import { Cheques } from './Cheques'
 import { Dispatch, AgentPortal } from './Dispatch'
 import { Performance } from './Performance'
+import { Requests } from '../Negotiation'
 import './erp.css'
 
 const sections = [
@@ -53,6 +55,7 @@ const sections = [
     'Sales',
     [
       ['orders', 'Online orders', ShoppingBag, 'S'],
+      ['offers', 'Price requests', MessagesSquare, 'S'],
       ['dispatch', 'Area deliveries', MapPinned, 'S'],
       ['sales', 'Sales & invoices', ShoppingCart, 'S'],
       ['cheques', 'Cheque register', Landmark, 'S'],
@@ -335,7 +338,7 @@ function Notifications({ list, read, setRead }) {
               if (!read.includes(n.id)) setRead([...read, n.id])
               if (n.product) openProduct(show, n.product)
               else if (n.doc) showDoc(show, n.doc)
-              else location.hash = 'returns'
+              else location.hash = n.page || 'returns'
             }}
           >
             <span className="row">
@@ -375,6 +378,15 @@ function MainView({ page, notices }) {
       return <Returns />
     case 'cheques':
       return <Cheques />
+    case 'offers':
+      return (
+        <Page
+          title="Price requests"
+          note="Review customer messages, record a phone agreement or send a counteroffer. Prices are per tyre."
+        >
+          <Requests />
+        </Page>
+      )
     case 'dispatch':
       return <Dispatch />
     case 'performance':
@@ -452,6 +464,17 @@ function BackOffice() {
               detail: (c.status === 'Pending' ? 'Deposit due' : 'Bounced') + ' · ' + money(c.amount),
               doc: c.doc,
             })),
+          ...db.deals
+            .filter(
+              (x) => ['Requested', 'Offered'].includes(x.status) && x.messages.at(-1).side === 'Customer',
+            )
+            .map((x) => ({
+              id: x.id + '-' + x.messages.length,
+              icon: MessagesSquare,
+              title: x.id + ' · ' + x.name,
+              detail: 'Price request · ' + x.channel,
+              page: 'offers',
+            })),
           ...orders.map((d) => ({
             id: d.id + d.status,
             icon: ShoppingBag,
@@ -475,7 +498,13 @@ function BackOffice() {
     })),
   ]
   const unread = list.filter((x) => !read.includes(x.id)).length
-  const counts = { notifications: unread, alerts: low.length, returns: returns.length, orders: orders.length }
+  const counts = {
+    offers: list.filter((n) => n.page === 'offers').length,
+    notifications: unread,
+    alerts: low.length,
+    returns: returns.length,
+    orders: orders.length,
+  }
   return (
     <div className={'erp ' + (mobile ? 'mobile-open' : '')}>
       {mobile && <button className="scrim" aria-label="Close menu" onClick={() => set(false)} />}
