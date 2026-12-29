@@ -9,7 +9,9 @@ import { sharedActions } from '../advanced/shared.js'
 import { sourcingActions } from '../advanced/sourcing.js'
 import { serviceActions } from '../advanced/service.js'
 import { tradeActions } from '../advanced/trade.js'
+import { treasuryActions } from '../advanced/treasury.js'
 const operations = {
+  ...treasuryActions,
   ...tradeActions,
   ...serviceActions,
   ...sourcingActions,

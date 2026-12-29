@@ -247,3 +247,64 @@ test('G24-G25 partial trip, failed handover, retry and final COD settle once', (
   assert.equal(s.doc(id).trips[1].qty, 2)
   assert.equal(s.db.cash.filter((c) => c.ref === id).length, 1)
 })
+import { collections, compareStatement, taxReview } from '../src/commerce/advanced/treasury.js'
+import { unmatched, supplierLedger } from '../src/commerce/suite/counter.js'
+import { statement } from '../src/commerce/statements.js'
+import { ledger } from '../src/commerce/books.js'
+test('G26-G28 receipts reduce promises, grouped fees post once, allocated advances bridge the two ledgers', () => {
+  const s = setup(),
+    party = s.party,
+    doc = s.sale({ method: 'On account' }),
+    other = s.sale({ method: 'On account' })
+  s.op('Log promise', { doc, collector: 'Accounts', amount: 30000, due: dateKey(1), note: 'Call' })
+  s.post({ type: 'paySale', id: doc, method: 'Cash', amount: 10000 })
+  const p = collections(s.db, dateKey(2)).find((x) => x.d.id === doc)
+  assert.equal(p.left, 20000)
+  assert.equal(p.late, true)
+  const receive = (amount, reference) =>
+    s.op('Receive deposit', { party, amount, reference, method: 'Bank transfer' })
+  const first = receive(9000, 'X'),
+    second = receive(6000, 'Y')
+  const book = s.db.cash
+    .filter((c) => [first, second].includes(c.ref))
+    .map((c) => c.id)
+    .join(',')
+  const bank = s.op('Import statement', { csv: dateKey() + ',B-01,14900' })
+  const group = (fee) => s.op('Reconcile group', { bank, book, fee, note: 'fee confirmed' })
+  assert.throws(() => group(0))
+  group(100)
+  assert.throws(() => group(100))
+  assert.equal(s.db.cash[0].amount, -100)
+  assert.ok(!unmatched(s.db).some((c) => book.split(',').includes(c.id)))
+  const id = receive(50000, 'Z'),
+    before = s.db.cash.length
+  s.op('Apply deposit', { id, doc, amount: 20000 })
+  s.op('Apply deposit', { id, doc: other, amount: 15000 })
+  assert.throws(() => s.op('Apply deposit', { id, doc, amount: 16000 }))
+  assert.equal(s.db.cash.length, before)
+  assert.equal(s.rows('deposit')[0].left, 15000)
+  assert.equal(statement(s.db, { id: 'admin', role: 'Manager' }, party).unapplied, 30000)
+  assert.equal(ledger(s.db).filter((x) => x.note === 'Deposit ' + id).length, 2)
+})
+test('G29-G30 statement discrepancies, dual approval, overlap protection and prospective tax snapshots', () => {
+  const s = setup(),
+    supplier = s.db.docs.find((d) => d.type === 'Purchase' && d.status === 'Received').party
+  const r = supplierLedger(s.db, supplier)[0]
+  const check = compareStatement(s.db, {
+    supplier,
+    from: r.date,
+    to: dateKey(),
+    lines: r.id + ',1\n' + r.id + ',2',
+  })
+  assert.ok(check.checks.some((x) => x.status === 'Duplicate'))
+  const data = { tax: 'VAT', from: dateKey(1), to: dateKey(2), rate: 7, note: 'test only' }
+  const id = s.op('Propose tax rate', data, 'accounts')
+  assert.throws(() => s.op('Approve tax rate', { id }, 'accounts'))
+  s.op('Approve tax rate', { id })
+  assert.throws(() => s.op('Approve tax rate', { id: s.op('Propose tax rate', data, 'accounts') }), /overlap/)
+  const old = s.sale(),
+    d = s.post({ type: 'Sale', party: s.party, lines: s.lines, method: 'Cash' }, 'admin', 1)
+  assert.equal(s.doc(old).bill.tax, 0)
+  assert.equal(s.doc(d).bill.tax, (s.p.price * 0.07) | 0)
+  assert.ok(taxReview(s.db, dateKey(1), dateKey(1)).every((x) => x.ok))
+})

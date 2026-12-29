@@ -1,3 +1,4 @@
+import { effectiveTaxes } from './billing.js'
 import { isTransferOrder, awaitingTransfer, pickupBlock, canConvertPickup, terms, addDays } from './orders.js'
 import { saleTerms } from './statements.js'
 import { canReadDoc, canOpen, canVerifyTransfer } from './access'
@@ -148,7 +149,7 @@ export function CreateDoc({ kind, initial }) {
   const make = (p) => ({ id: p.id, qty: 1, price: purchase ? p.cost : p.price })
   const [lines, set] = useState(initial ? [make(initial)] : [])
   const [party, setParty] = useState(db.customers[0]?.id)
-  const invoice = bill(lines, db.taxes, purchase)
+  const invoice = bill(lines, effectiveTaxes(db, dateKey()), purchase)
   const modify = (id, part) => set(lines.map((l) => (l.id === id ? { ...l, ...part } : l)))
   const action = sale ? 'Create invoice' : purchase ? 'Save purchase order' : 'Generate quotation'
   return (

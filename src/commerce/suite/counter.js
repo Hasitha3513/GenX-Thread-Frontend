@@ -9,7 +9,12 @@ export const expectedCash = (db, shift) =>
   )
 export const bankRows = (db) =>
   db.cash.filter((c) => ['Bank transfer', 'Cheque', 'Card demo'].includes(c.method))
-export const unmatched = (db) => bankRows(db).filter((c) => !records(db, 'bank').some((b) => b.tx === c.id))
+export const unmatched = (db) =>
+  bankRows(db).filter(
+    (c) =>
+      !records(db, 'bank').some((b) => b.tx === c.id) &&
+      !records(db, 'bankGroup').some((g) => g.book.includes(c.id)),
+  )
 export const collections = (db) =>
   db.cash.filter(
     (c) => c.category === 'Sales' && c.method === 'Cash' && c.note?.startsWith('Collected on delivery'),
@@ -193,6 +198,7 @@ export const counterActions = {
     finance,
     ({ find }) => {
       const row = find('bank')
+      ensure(!row.group, 'This entry belongs to a grouped reconciliation.')
       row.tx = ''
       return row
     },

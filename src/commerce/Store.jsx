@@ -1,3 +1,4 @@
+import { effectiveTaxes } from './billing.js'
 import { Lookup } from './advanced/Trade'
 import { Act as TradeAct } from './advanced/Board'
 import { t } from './suite/locale.js'
@@ -373,7 +374,7 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
   const [redeem, usePoints] = useState('')
   const limit = redeemLimit(db, member, total(lines))
   const validPoints = !Number(redeem) || (Number(redeem) >= db.rewardPlan.minimum && Number(redeem) <= limit)
-  const invoice = bill(lines, db.taxes, false, validPoints ? Number(redeem) : 0)
+  const invoice = bill(lines, effectiveTaxes(db, dateKey()), false, validPoints ? Number(redeem) : 0)
   const fee = delivery === 'Pickup' || member.free ? 0 : db.settings.fee
   function submit(e) {
     e.preventDefault()

@@ -11,7 +11,7 @@ import { inventory, unknown, machines } from '../catalogue.js'
 
 import { authorize, canVerifyTransfer } from './access.js'
 export { permit } from './access.js'
-import { bill, adjustment, configureTax } from './billing.js'
+import { effectiveTaxes, bill, adjustment, configureTax } from './billing.js'
 import {
   isTransferOrder,
   awaitingTransfer,
@@ -264,7 +264,7 @@ function post(db, u, a, day, approved = false) {
         ? src.bill || bill(lines, [])
         : bill(
             lines,
-            db.taxes,
+            effectiveTaxes(db, day),
             buy,
             redeemed + (type === 'operation' && a.op === 'POS sale' ? src.tradeIn || 0 : 0),
           )
@@ -717,7 +717,7 @@ function post(db, u, a, day, approved = false) {
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
       if (!r.restock) r.inspection = { status: 'Quarantined', receivedBy: user, received: day }
-      Object.assign(r, adjustment(db, r, swap))
+      Object.assign(r, adjustment(db, r, swap, day))
       const orig = locate(db.docs, r.doc)
       if (openBalance(orig) > 0) {
         check(payable(db, orig) === openBalance(orig), 'Resolve pending cheques first.')

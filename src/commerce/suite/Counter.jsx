@@ -1,3 +1,4 @@
+import { effectiveTaxes } from '../billing.js'
 import { priceFor } from './crm.js'
 import React, { useState } from 'react'
 import { ScanLine, Trash2 } from 'lucide-react'
@@ -34,7 +35,7 @@ export function POS() {
   const credits = records(db, 'buyback').filter((x) => x.party === party && x.status === 'Available')
   const buyback = credits.find((c) => c.id === credit)
   const lines = cart.map((l) => ({ ...l, price: priceFor(db, item(db, l.id), party, dateKey()) })),
-    invoice = bill(lines, db.taxes, false, buyback?.value || 0)
+    invoice = bill(lines, effectiveTaxes(db, dateKey()), false, buyback?.value || 0)
   const left = invoice.grand - total(Object.values(pay), Number)
   const products = db.products.filter((p) => sellable(p) && stock(p) > 0)
   const holds = records(db, 'hold').filter(
@@ -429,7 +430,11 @@ export function Bank() {
           const r = rows.find((x) => x.reference === ref),
             opts = book.filter((c) => c.amount === r.amount)
           return r.tx ? (
-            <Act op="Undo match" params={{ id: r.id }} />
+            r.group ? (
+              <small>Grouped</small>
+            ) : (
+              <Act op="Undo match" params={{ id: r.id }} />
+            )
           ) : (
             <Act
               op="Match bank row"

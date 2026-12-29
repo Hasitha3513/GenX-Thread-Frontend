@@ -74,6 +74,16 @@ export function statement(db, user, party = '', from = '', to = '9999', group = 
     }
     if (c.category === 'Refund' || c.category === 'Exchange') settlements.set(c.ref, c)
   }
+  let unapplied = 0
+  for (const r of db.ops || []) {
+    if (r.date > to || !people.has(r.party)) continue
+    if (r.kind === 'deposit') unapplied += r.amount
+    if (r.kind === 'allocation') {
+      unapplied -= r.amount
+      const d = docs.get(r.doc)
+      if (d) record(d, r.date, seq(r.id), 'Deposit applied', r.id, -r.amount, 'Deposit', r.deposit)
+    }
+  }
   const voids = new Map(db.history.filter((h) => h.event === 'Sale cancelled').map((h) => [h.ref, h]))
   for (const d of sales) {
     record(d, d.date, seq(d.id), 'Invoice', d.id, d.total, '', d.dueDate ? 'Due ' + d.dueDate : '')
@@ -157,6 +167,7 @@ export function statement(db, user, party = '', from = '', to = '9999', group = 
   }
   return {
     ...totals,
+    unapplied,
     activityTotals,
     activity,
     breakdown: [...byParty.values()],
