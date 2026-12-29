@@ -58,7 +58,7 @@ export function reports(db, from, to) {
     row('Accounts payable', dueCols, dues('Purchase'), 5, true),
     row(
       'Stock valuation',
-      ['Tyre', 'Showroom', 'Warehouse', 'Unit cost', 'Value'],
+      ['Tyre', 'Showroom', 'Warehouse', 'Latest unit cost', 'Batch value'],
       products.map((p) => [label(p), p.shop, p.depot, p.cost, batchValue(db, p.id)]),
       4,
       true,

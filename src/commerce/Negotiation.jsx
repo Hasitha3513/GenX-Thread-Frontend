@@ -110,7 +110,7 @@ function Chat({ id }) {
       <Photo p={p} />
       <div className="between wrap">
         <strong>
-          {x.qty} tyres · {money(x.list)} each
+          {x.qty} {x.qty === 1 ? 'tyre' : 'tyres'} · {money(x.list)} each
         </strong>
         <Badge>{display(x)}</Badge>
       </div>
@@ -143,7 +143,7 @@ function Chat({ id }) {
           className="row"
           onSubmit={(e) => {
             e.preventDefault()
-            submit('chat', { body: e.currentTarget.elements.body.value })
+            if (submit('chat', { body: e.currentTarget.elements.body.value })) e.currentTarget.reset()
           }}
         >
           <input

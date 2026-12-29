@@ -150,9 +150,8 @@ function CashChart({ cash, period }) {
     </div>
   )
 }
-function Dashboard() {
+function Dashboard({ period, set }) {
   const { db, show, user } = useApp()
-  const [period, set] = useState(7)
   const current = summary(db, dateKey(1 - period), dateKey())
   const { receipts, spending, net, sales, units, value } = current
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
@@ -356,7 +355,7 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, notices }) {
+function MainView({ page, notices, period, setPeriod }) {
   const { db } = useApp()
   switch (page) {
     case 'inventory':
@@ -392,7 +391,7 @@ function MainView({ page, notices }) {
     case 'performance':
       return <Performance />
     case 'profit':
-      return <Profit />
+      return <Profit period={period} />
     case 'finance':
       return <Finance />
     case 'reports':
@@ -412,7 +411,7 @@ function MainView({ page, notices }) {
         </Page>
       )
     default:
-      return <Dashboard />
+      return <Dashboard period={period} set={setPeriod} />
   }
 }
 export default function ERP() {
@@ -421,6 +420,7 @@ export default function ERP() {
 }
 function BackOffice() {
   const { user, db, show, close } = useApp()
+  const [period, setPeriod] = useState(7)
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
@@ -586,7 +586,13 @@ function BackOffice() {
           </div>
         </header>
         <main>
-          <MainView key={page} page={page} notices={{ list, read, setRead }} />
+          <MainView
+            key={page}
+            page={page}
+            period={period}
+            setPeriod={setPeriod}
+            notices={{ list, read, setRead }}
+          />
         </main>
       </div>
     </div>

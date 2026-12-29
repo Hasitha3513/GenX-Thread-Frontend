@@ -200,6 +200,10 @@ export function Logo() {
 }
 export function Badge({ children }) {
   const good = [
+    'Cleared',
+    'Delivered',
+    'Accepted',
+    'Ordered',
     'Approved',
     'Active',
     'Paid',
@@ -210,7 +214,19 @@ export function Badge({ children }) {
     'Income',
     'Ready',
   ]
-  const bad = ['Rejected', 'Cancelled', 'Out of stock', 'Expired', 'Inactive', 'Expense', 'Unpaid']
+  const bad = [
+    'Bounced',
+    'Failed',
+    'Declined',
+    'Withdrawn',
+    'Rejected',
+    'Cancelled',
+    'Out of stock',
+    'Expired',
+    'Inactive',
+    'Expense',
+    'Unpaid',
+  ]
   const cls = good.includes(children)
     ? 'green'
     : bad.includes(children)

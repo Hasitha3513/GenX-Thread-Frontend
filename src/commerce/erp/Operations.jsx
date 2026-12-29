@@ -182,7 +182,7 @@ function Inspect({ id }) {
     <div className="stack">
       <div className="between wrap">
         <Photo p={p} />
-        <Badge>{stockState(p)}</Badge>
+        <Badge>{stockState(p)} </Badge>
       </div>
       <small>
         {p.id} · {p.category} · {p.construction}
@@ -192,7 +192,7 @@ function Inspect({ id }) {
           ['Showroom', p.shop],
           ['Warehouse', p.depot],
           ['Alert at', p.min],
-          ['Unit cost', money(p.cost)],
+          ['Latest unit cost', money(p.cost)],
           ['Selling price', money(p.price)],
           ['Stock value', money(batchValue(db, id))],
         ].map(([title, val]) => (

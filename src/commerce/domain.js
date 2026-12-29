@@ -360,6 +360,7 @@ function post(db, u, a, day) {
         code: a.code,
         cost: a.cost ? number(a.cost) : p.cost,
       })
+      if (direction > 0 && a.cost) p.cost = number(a.cost)
       if (type === 'move')
         move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot', { restore: parts })
       ref = p.id

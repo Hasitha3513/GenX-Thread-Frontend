@@ -49,8 +49,8 @@ function Range({ from, to, start, end }) {
     </div>
   )
 }
-function useRange() {
-  const [from, start] = useState(dateKey(-29)),
+function useRange(period = 30) {
+  const [from, start] = useState(dateKey(1 - period)),
     [to, end] = useState(dateKey())
   return { from, start, to, end }
 }
@@ -79,9 +79,9 @@ export function EarningsBand({ from, to, detail = false }) {
     </section>
   )
 }
-export function Profit() {
+export function Profit({ period }) {
   const { db } = useApp(),
-    range = useRange()
+    range = useRange(period)
   const { from, to } = range,
     data = profit(db, from, to)
   const valid = from && to && from <= to
