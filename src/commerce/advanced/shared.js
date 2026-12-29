@@ -80,7 +80,7 @@ export const sharedActions = {
           name: required(a.name),
           branch: db.branchId || 'HQ',
           active: true,
-          role: choice(a.role, ['Accounts', 'Inventory', 'Sales']),
+          role: choice(a.role, ['Accounts', 'Inventory', 'Sales', 'HR']),
           readOnly: a.mode === 'View only',
         },
         'EMP',
@@ -92,7 +92,7 @@ export const sharedActions = {
     ({ a, find }) =>
       Object.assign(find('staff'), {
         active: a.state === 'Active',
-        role: choice(a.role, ['Accounts', 'Inventory', 'Sales']),
+        role: choice(a.role, ['Accounts', 'Inventory', 'Sales', 'HR']),
         readOnly: a.mode === 'View only',
       }),
   ],

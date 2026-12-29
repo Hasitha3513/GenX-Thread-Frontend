@@ -86,6 +86,7 @@ export function signOut() {
   location.assign('/login/')
 }
 export function staffLanding(user) {
+  if (user?.role === 'HR') return '/erp/#payroll'
   return user?.role === 'Manager' && new URLSearchParams(location.search).get('next') === 'seasons'
     ? '/erp/#settings/seasons'
     : '/erp/'

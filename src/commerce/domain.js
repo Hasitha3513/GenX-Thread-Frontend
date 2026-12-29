@@ -69,6 +69,7 @@ export const unitsLeft = (db, d, l) =>
     (r) => r.qty,
   )
 export const profile = {
+  hr: { name: 'People desk', role: 'HR', password: 'Demo123' },
   accounts: { name: 'Accounts desk', role: 'Accounts', password: 'Demo123' },
   admin: { name: 'Store manager', role: 'Manager', password: 'Demo123' },
   sales: { name: 'Sales desk', role: 'Sales', password: 'Demo123' },

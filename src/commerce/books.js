@@ -110,6 +110,8 @@ export function ledger(db, from = '', to = '9999') {
       Import: inventory,
       Asset: 'Equipment',
       Expense: 'Operating expenses',
+      'Staff advance': 'Staff advances',
+      'Payroll remittance': 'Payroll payable',
       'Other income': 'Other income',
     }[c.category]
     if (counter)
@@ -122,6 +124,18 @@ export function ledger(db, from = '', to = '9999') {
         [c.method, c.note].filter(Boolean).join(' · '),
       )
   }
+  for (const p of db.ops || [])
+    if (p.kind === 'payroll' && p.hr) {
+      pair(
+        p.date,
+        p.id,
+        'Operating expenses',
+        'Payroll payable',
+        p.cost - p.net - p.recovery,
+        'EPF, ETF and payroll withholdings',
+      )
+      pair(p.date, p.id, 'Operating expenses', 'Staff advances', p.recovery, 'Staff loan recovered')
+    }
   for (const r of db.ops || [])
     if (r.kind === 'allocation') pair(r.date, r.doc, advance, ar, r.amount, 'Deposit ' + r.deposit)
   for (const r of db.ops || [])

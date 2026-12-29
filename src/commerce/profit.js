@@ -31,10 +31,15 @@ export function profit(db, from, to) {
     cash.filter((c) => c.category === 'Other income'),
     (c) => c.amount,
   )
-  const expenses = -sum(
-    cash.filter((c) => c.category === 'Expense'),
-    (c) => c.amount,
-  )
+  const expenses =
+    sum(
+      (db.ops || []).filter((p) => p.kind === 'payroll' && p.hr && within(p.date)),
+      (p) => p.cost - p.net,
+    ) -
+    sum(
+      cash.filter((c) => c.category === 'Expense'),
+      (c) => c.amount,
+    )
   const journals =
     journalImpact(db, from, to) -
     sum(

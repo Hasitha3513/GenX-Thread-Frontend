@@ -19,7 +19,11 @@ import { tyreActions } from '../tyres/actions.js'
 import { resourceActions } from '../care/resources.js'
 import { workshopChecks } from '../care/workshop.js'
 import { commercialActions } from '../care/commercial.js'
+import { peopleActions } from '../hr/people.js'
+import { payrollActions } from '../hr/payroll.js'
 const operations = {
+  ...peopleActions,
+  ...payrollActions,
   ...commercialActions,
   ...workshopChecks,
   ...resourceActions,

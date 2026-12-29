@@ -49,6 +49,7 @@ export const grants = {
       'pettyReverse',
     ]),
   ],
+  HR: ['operation'],
   Accounts: finance,
   Sales: sales,
   Inventory: stock,
@@ -57,6 +58,7 @@ export const grants = {
 }
 for (const role of ['Manager', 'Sales', 'Accounts', 'Inventory', 'Customer']) grants[role].push('operation')
 const pages = {
+  HR: ['payroll'],
   Accounts: [
     'approvals',
     'planning',

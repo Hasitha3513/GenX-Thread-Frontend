@@ -597,13 +597,15 @@ function BackOffice() {
   const hash = useHash('dashboard')
   const seasonal = hash === 'settings/seasons'
   const route =
-    hash === 'planning/payroll'
-      ? 'planning'
-      : seasonal
-        ? 'settings'
-        : hash.startsWith('ledgers/')
-          ? 'ledgers'
-          : hash
+    user.role === 'HR'
+      ? 'payroll'
+      : hash === 'planning/payroll'
+        ? 'planning'
+        : seasonal
+          ? 'settings'
+          : hash.startsWith('ledgers/')
+            ? 'ledgers'
+            : hash
   const selected =
     route === 'ledgers'
       ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''

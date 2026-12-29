@@ -68,7 +68,7 @@ function Race() {
     </>
   )
 }
-const role = ['role', 'Role', ['Accounts', 'Inventory', 'Sales']],
+const role = ['role', 'Role', ['Accounts', 'Inventory', 'Sales', 'HR']],
   mode = ['mode', 'Permissions', ['View only', 'Read and write']]
 function Staff() {
   const { db } = useApp()

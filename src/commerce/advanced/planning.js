@@ -11,6 +11,7 @@ import {
   supply,
   review,
 } from '../suite/core.js'
+import { validateRun } from '../hr/payroll.js'
 import { branches, demand, payEstimate, reportSources, reportRows } from '../suite/management.js'
 import { month } from '../suite/finance.js'
 import { profit } from '../profit.js'
@@ -180,6 +181,12 @@ export const planningActions = {
           !rows('payroll').some((x) => x.employee === employee && x.period === period),
         'Invalid or paid month.',
       )
+      validateRun(db, employee, period, day)
+      if (base.hr)
+        ensure(
+          a.confirmed && +a.additions === 0 && +a.deductions === 0,
+          'Prepare managed staff in HR & payroll after checking contributions.',
+        )
       const additions = amount(a.additions, 0),
         deductions = amount(a.deductions, 0, base.net + additions - 1)
       for (const r of rows('slip'))
@@ -206,6 +213,7 @@ export const planningActions = {
     ({ a, db, u, day, find }) => {
       const r = find('slip')
       ensure(r.user !== u.id, 'A different operator must review.')
+      if (a.status === 'Approved') validateRun(db, r.employee, r.period, day)
       ensure(
         JSON.stringify(r.base) === JSON.stringify(payEstimate(db, r.employee, r.period)),
         'Attendance changed. Prepare a new slip.',
