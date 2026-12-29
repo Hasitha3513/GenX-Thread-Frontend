@@ -19,6 +19,8 @@ import { upgrade } from './schema.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
 const session = 'hmtp:session'
+const staffScope = 'hmtp:staff-scope'
+const scopeOf = (x) => JSON.stringify([x.branch, x.id, x.login, x.role, x.readOnly])
 const currentBranch = () => sessionStorage.getItem('hmtp:branch') || 'HQ'
 function activeDB() {
   return atBranch(load(), currentBranch())
@@ -53,8 +55,18 @@ export function agentProfiles() {
       .map((x) => [x.id, { role: 'Agent', name: x.name }]),
   )
 }
+export function employeeProfiles() {
+  const db = activeDB()
+  return (db.ops || []).filter((x) => x.kind === 'staff' && x.active && x.branch === (db.branchId || 'HQ'))
+}
 export function readSession() {
   const id = sessionStorage.getItem(session)
+  if (id?.startsWith('staff-')) {
+    const x = employeeProfiles().find((o) => o.login === id)
+    return x && x.branch === currentBranch() && sessionStorage.getItem(staffScope) === scopeOf(x)
+      ? { id, role: x.role, name: x.name, readOnly: x.readOnly }
+      : null
+  }
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
   if (id?.startsWith('CUS-')) {
     const person = activeDB().customers.find((c) => c.id === id)
@@ -69,6 +81,7 @@ export function readSession() {
 }
 export function signOut() {
   sessionStorage.removeItem(session)
+  sessionStorage.removeItem(staffScope)
   location.assign('/login/')
 }
 export function staffLanding(user) {
@@ -77,6 +90,11 @@ export function staffLanding(user) {
     : '/erp/'
 }
 export function signIn(id) {
+  if (id.startsWith('staff-')) {
+    const employee = employeeProfiles().find((x) => x.login === id)
+    if (!employee || employee.branch !== currentBranch()) return
+    sessionStorage.setItem(staffScope, scopeOf(employee))
+  } else sessionStorage.removeItem(staffScope)
   sessionStorage.setItem(session, id)
   const requested = new URLSearchParams(location.search).get('request')
   if (requested && !staff(readSession())) {
@@ -154,6 +172,17 @@ export function Provider({ children }) {
       clearTimeout(timer.current)
     }
   }, [])
+  // Session access may change while this tab is open. Unmount protected views
+  // and any open modal as soon as another tab revokes the session.
+  if (!user && ['/erp', '/account'].includes('/' + location.pathname.split('/')[1]))
+    return (
+      <main className="empty">
+        <h1>Workspace access changed</h1>
+        <a className="btn gold" href="/login/">
+          Sign in again
+        </a>
+      </main>
+    )
   function run(a, success = 'Saved', callback, onApproval) {
     let result, request
     try {
@@ -163,7 +192,13 @@ export function Provider({ children }) {
         throw Error('Data changed in another tab. Review and try again.')
       }
       const branch = a.type === 'seasonSettings' ? current : atBranch(current, currentBranch())
-      result = transact(branch, user, a)
+      const guarded =
+        ['Sale', 'checkout', 'convert', 'paySale', 'payPO'].includes(a.type) || a.op === 'POS sale'
+      result = transact(
+        branch,
+        user,
+        guarded ? { ...a, requestId: crypto.randomUUID(), expectedRevision: branch.revision } : a,
+      )
       request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
       result.db = updateBranch(current, branch, result.db)
       localStorage.setItem(key, JSON.stringify(result.db))

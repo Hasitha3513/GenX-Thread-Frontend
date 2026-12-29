@@ -214,3 +214,19 @@ In `src/seasons/calendar.js`, fixed windows cover Christmas (15–31 December), 
 The moving dates cover 2026–2035. Review the two date lists against the annual Sri Lankan holiday calendar and local moon sightings. Extend the lists for later years. An unlisted year keeps fixed campaigns without repeating the previous year’s moving holidays. References include the [2026 Vesak week notice](https://documents.gov.lk/api/content-file-proxy?file=%2Fextra-gazette-content%2F2485-14_E_1784568143.pdf), [2027 bank holidays](https://www.cbsl.gov.lk/en/about/about-the-bank/bank-holidays-2027), [Ramadan in Sri Lanka](https://www.timeanddate.com/holidays/sri-lanka/ramadan-begins) and [mission holidays](https://www.emb-berlin.gov.lk/zh/mission-holidays). The 2027 first fast is provisional. Later planning dates use [Vesak projections](https://manyfaithscalender.com/festivals/vesak-buddha-purnima/), [Diwali tables](https://www.calendarandpanchang.com/festivals/2029/diwali?loc=colombo) and the Umm al-Qura calendar.
 
 To review artwork, open `/?previewSeason=christmas`, replacing the last value with `deepavali`, `ramadan`, `eid`, `avurudu`, `vesak`, `newyear` or `rain`. Close the preview to restore automatic selection. The setting affects only the current URL. The animation control remembers the visitor’s pause choice on that browser. Reduced-motion mode keeps a still greeting. No scheduler, external API or tracking is required.
+
+### Operations expansion · frontend only
+
+**Workspace controls (G06–10)** provides a till retry and conflict simulation, branch-local employee logins (Demo123), a before/after history for the last 100 actions, three branch recovery snapshots with isolated restore checks, and simulated card settlement and refund reconciliation. Use fictional records only. Browser storage has a finite quota. Sessions, permissions, event history, snapshots, and duplicate prevention are demonstrations, with no server enforcement or device synchronization. No external payments or messages are sent.
+
+**Supply desk (G11–15)** compares bids, creates purchase drafts, checks partial receipts against supplier bills and allocates prepaid container costs by weight or value. Assign warehouse bins by lot. Managers dispatch and receive branch transfers from Colombo. Short quantities stay in transit.
+
+**Tyre lifecycle (G16–20)** blocks recalled lots, traces sales, configures dual and spare positions in Fleet & workshop, tracks maintenance by vehicle units and records partial warranty decisions. Job-cost estimates use a separate parts register and are not cash expenses.
+
+G21–G25 • Sales fulfilment links variants, verified fitments, quote revisions and customer sign-off. Area deliveries supports split handovers. The local demo records typed signatures or codes and takes COD once, at final handover.
+
+G26–G30 • Collections & close includes promise tracking, bank groups with fee postings, deposit allocations, supplier comparisons and dated tax reviews. Demo rates require approval and are not tax advice.
+
+G31–G35 • Customer programmes covers expiring campaign awards, company CSV requests, communication consent, simulated sends, ticket escalation and reviewed seasonal drafts. Select the branch before drafting. The storefront sees that browser’s published design. Use separate sales and manager logins for review.
+
+G36–G40 • Management planning consolidates branch results using closing capital. A signed-in branch manager processes due schedules in the open app. Under Payroll review, Accounts prepares the payslip and a separate manager approves before posting. Agent outbox receipts are queued on the device and replayed while the agent desk is open. All records remain prototype data in this browser.

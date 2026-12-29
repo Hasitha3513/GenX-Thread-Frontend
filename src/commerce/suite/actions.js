@@ -5,7 +5,21 @@ import { financeActions } from './finance.js'
 import { workshopActions } from './garage.js'
 import { crmActions } from './crm.js'
 import { managementActions } from './management.js'
+import { sharedActions } from '../advanced/shared.js'
+import { sourcingActions } from '../advanced/sourcing.js'
+import { serviceActions } from '../advanced/service.js'
+import { tradeActions } from '../advanced/trade.js'
+import { treasuryActions } from '../advanced/treasury.js'
+import { engagementActions } from '../advanced/engagement.js'
+import { planningActions } from '../advanced/planning.js'
 const operations = {
+  ...planningActions,
+  ...engagementActions,
+  ...treasuryActions,
+  ...tradeActions,
+  ...serviceActions,
+  ...sourcingActions,
+  ...sharedActions,
   ...managementActions,
   ...crmActions,
   ...workshopActions,

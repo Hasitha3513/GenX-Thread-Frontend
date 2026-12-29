@@ -1,0 +1,44 @@
+.workboard .intro {
+  border-left: 4px solid #e8a30b;
+  padding: 0.25rem 1rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.workboard .intro p {
+  color: #445368;
+  margin: 0;
+  max-width: 74ch;
+  line-height: 1.5;
+}
+.workboard .tile {
+  overflow-wrap: anywhere;
+}
+.workboard .split {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+.workboard .panel h3 {
+  margin: 0;
+}
+.workboard .grid-box,
+.workboard .panel,
+.workboard {
+  min-width: 0;
+}
+.workboard .op-track {
+  height: 8px;
+}
+.workboard .btn {
+  white-space: normal;
+}
+.workboard pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.93rem;
+}
+.workboard .stat {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  font-size: 1.55rem;
+}

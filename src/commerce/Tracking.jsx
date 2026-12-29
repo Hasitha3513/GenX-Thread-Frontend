@@ -1,3 +1,4 @@
+import { Trips } from './advanced/Trade'
 import { t } from './suite/locale.js'
 import React, { useState } from 'react'
 import { Check, Truck, PackageCheck, RotateCcw, ScanLine } from 'lucide-react'
@@ -138,6 +139,7 @@ export function Tracking({ orders, current, cart, setCart }) {
             )}
             <div className="between wrap">
               <div className="row wrap">
+                {delivery && (d.trips || d.confirmation || d.retries) && <Trips d={d} customer />}
                 <Badge>{d.online ? status : d.status}</Badge>
                 {active(d) &&
                   (delivery ? (

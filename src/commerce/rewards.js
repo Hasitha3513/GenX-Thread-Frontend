@@ -30,16 +30,38 @@ export function configurePlan(a) {
   if (plan.silver >= plan.gold) throw Error('Gold threshold must exceed Silver.')
   return plan
 }
-export function wallet(db, id) {
+export function wallet(db, id, day = new Date(Date.now() + 19800000).toISOString().slice(0, 10)) {
   const plan = db.rewardPlan
   const entries = db.points.filter((x) => x.party === id)
-  const balance = entries.reduce((s, x) => s + x.points, 0)
+  // Spend soonest-expiring grants first. Expiry never removes already redeemed points.
+  const grants = []
+  let balance = 0
+  for (const x of entries.slice().reverse()) {
+    if (x.until) {
+      grants.push({ ...x, left: x.points })
+      grants.sort((a, b) => a.until.localeCompare(b.until))
+      continue
+    }
+    let debit = x.points
+    if (debit < 0 && !x.earned)
+      for (const g of grants) {
+        if (g.until < x.date) continue
+        const used = Math.min(-debit, g.left)
+        g.left -= used
+        debit += used
+      }
+    balance += debit
+  }
+  const active = grants.filter((g) => g.left && g.until >= day)
+  balance += active.reduce((n, g) => n + g.left, 0)
+  const expiring = active.filter((g) => g.reminder <= day)
   const lifetime = entries.reduce((s, x) => s + (x.earned ? x.points : 0), 0)
   const tier = lifetime >= plan.gold ? 'Gold' : lifetime >= plan.silver ? 'Silver' : 'Member'
   const bonus = tier === 'Gold' ? plan.goldBonus : tier === 'Silver' ? plan.silverBonus : 0
   return {
     entries,
     balance,
+    expiring,
     lifetime,
     tier,
     bonus,

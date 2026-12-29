@@ -64,7 +64,20 @@ export function lineShare(d, l, amount, start = 0, qty = l.qty) {
   const scale = d.bill?.base ?? sum(d.lines, gross)
   return portion(amount, before + qty * l.price, scale) - portion(amount, before, scale)
 }
-export function adjustment(db, r, replacement) {
+export function effectiveTaxes(db, day = new Date(Date.now() + 19800000).toISOString().slice(0, 10)) {
+  return db.taxes.map(
+    (t) =>
+      (db.ops || []).find(
+        (r) =>
+          r.kind === 'taxVersion' &&
+          r.status === 'Approved' &&
+          r.tax === t.id &&
+          r.from <= day &&
+          day <= r.to,
+      )?.rule || t,
+  )
+}
+export function adjustment(db, r, replacement, day) {
   const d = db.docs.find((d) => d.id === r.doc),
     l = d.lines.find((l) => l.id === r.sku)
   const skip = sum(
@@ -73,7 +86,10 @@ export function adjustment(db, r, replacement) {
   )
   const share = (n) => lineShare(d, l, n, skip, r.qty)
   const refund = l.price * r.qty - share(d.bill?.discount || 0)
-  const incoming = bill(replacement ? [{ price: replacement.price, qty: r.qty }] : [], db.taxes)
+  const incoming = bill(
+    replacement ? [{ price: replacement.price, qty: r.qty }] : [],
+    effectiveTaxes(db, day),
+  )
   const charges = [
     ...(d.bill?.charges || []).map((c) => ({ ...c, amount: -share(c.amount) })),
     ...incoming.charges,

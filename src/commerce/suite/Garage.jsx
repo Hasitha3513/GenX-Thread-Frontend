@@ -20,7 +20,7 @@ import {
 } from './kit'
 import { PhotoField, Passport, NewClaim } from './Stock'
 import { item } from '../domain'
-import { positions, jobs, lifetime, mounted } from './garage.js'
+import { wheelSlots, jobs, lifetime, mounted } from './garage.js'
 function Inspect({ unit }) {
   const { run } = useApp(),
     [photo, set] = useState('')
@@ -66,26 +66,23 @@ function Fitment({ vehicle: v, units, customer }) {
           <div className="op-cab">
             <span>FRONT</span>
           </div>
-          {positions(v.axles)
-            .filter((x) => x.endsWith('L'))
-            .map((x, i) => (
-              <div className="op-axle" key={i}>
-                {['L', 'R'].map((k) => {
-                  const key = i + 1 + k
-                  return (
-                    <button
-                      key={key}
-                      aria-label={'Axle ' + key}
-                      aria-pressed={key === pos}
-                      className={fits.some((f) => f.position === key) ? 'installed' : ''}
-                      onClick={() => selectPos(key)}
-                    >
-                      {key}
-                    </button>
-                  )
-                })}
-              </div>
-            ))}
+          {wheelSlots(v).map((x, i) => (
+            <div className="op-axle" key={i}>
+              {x.map((key) => {
+                return (
+                  <button
+                    key={key}
+                    aria-label={'Axle ' + key}
+                    aria-pressed={key === pos}
+                    className={fits.some((f) => f.position === key) ? 'installed' : ''}
+                    onClick={() => selectPos(key)}
+                  >
+                    {key}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </div>
         <div className="stack">
           <small>
@@ -95,7 +92,8 @@ function Fitment({ vehicle: v, units, customer }) {
             <>
               <h2>{unit.serial}</h2>
               <p>
-                Fitted {current.date} · {v.meter - current.start} {v.measure} in this position
+                Fitted {current.date} · {pos === 'Spare' ? 0 : v.meter - current.start} {v.measure} in this
+                position
               </p>
               <Button onClick={() => show('Tyre passport', <Passport id={unit.id} />)}>View passport</Button>
               {!customer && <Act op="Remove tyre" params={{ id: current.id }} fields={[note()]} />}

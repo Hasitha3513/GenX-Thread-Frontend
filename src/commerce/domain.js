@@ -1,4 +1,8 @@
-import { priceFor, syncCRM, companyFor } from './suite/crm.js'
+import { conflict } from './advanced/offline.js'
+import { bulkCheckout } from './advanced/engagement.js'
+import { remaining, trip, refreshCode } from './advanced/trade.js'
+import { checkOperator, trace } from './advanced/shared.js'
+import { priceFor, syncCRM, companyFor, recallDeficits } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
 import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
 import { receiveUnits, cancelUnits } from './suite/returnUnits.js'
@@ -9,7 +13,7 @@ import { inventory, unknown, machines } from '../catalogue.js'
 
 import { authorize, canVerifyTransfer } from './access.js'
 export { permit } from './access.js'
-import { bill, adjustment, configureTax } from './billing.js'
+import { effectiveTaxes, bill, adjustment, configureTax } from './billing.js'
 import {
   isTransferOrder,
   awaitingTransfer,
@@ -124,6 +128,7 @@ function submitApproval(db, u, a, day, reason, margin) {
 function post(db, u, a, day, approved = false) {
   upgrade(db)
   const type = a.type
+  if (approved) checkOperator(db, u)
   authorize(db, u, a)
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
@@ -136,6 +141,7 @@ function post(db, u, a, day, approved = false) {
     return ref
   }
   check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
+  const shortage = recallDeficits(db, day)
   const reason = !approved && gate(db, u, a)
   if (reason) return submitApproval(db, u, a, day, reason)
 
@@ -204,7 +210,9 @@ function post(db, u, a, day, approved = false) {
   }
   function take(p, qty, reason, ref, line) {
     check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
-    const counter = Math.min(p.shop, qty)
+    const held = db.batches.filter((b) => b.sku === p.id && b.recall)
+    check(stock(p) - sum(held, (b) => b.shop + b.depot) >= qty, 'Batch recall blocks this quantity.')
+    const counter = Math.min(p.shop - sum(held, (b) => b.shop), qty)
     const parts = []
     if (counter) parts.push(...move(p, -counter, reason, ref))
     if (counter < qty) parts.push(...move(p, counter - qty, reason, ref, 'depot'))
@@ -215,6 +223,7 @@ function post(db, u, a, day, approved = false) {
   function make(kind, src) {
     const online = type === 'checkout',
       buy = kind === 'Purchase'
+    const bulk = online && src.bulk ? bulkCheckout(db, src, user, day) : null
     const deal = online && src.deal ? locate(db.deals, src.deal) : null
     if (deal) {
       if (deal.company) check(companyFor(db, user)?.id === deal.company, 'Company membership changed.')
@@ -236,7 +245,7 @@ function post(db, u, a, day, approved = false) {
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
       if (online)
         check(
-          l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day)),
+          l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day, !!bulk)),
           'A price changed. Review your basket.',
         )
       return {
@@ -251,7 +260,7 @@ function post(db, u, a, day, approved = false) {
     const id = next(prefix[kind]),
       date = day
     const delivery = online && src.delivery === 'Delivery'
-    const member = wallet(db, online ? user : src.party)
+    const member = wallet(db, online ? user : src.party, day)
     const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
     check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
     const fee = delivery && !member.free ? db.settings.fee : 0
@@ -260,7 +269,7 @@ function post(db, u, a, day, approved = false) {
         ? src.bill || bill(lines, [])
         : bill(
             lines,
-            db.taxes,
+            effectiveTaxes(db, day),
             buy,
             redeemed + (type === 'operation' && a.op === 'POS sale' ? src.tradeIn || 0 : 0),
           )
@@ -356,6 +365,11 @@ function post(db, u, a, day, approved = false) {
       deal.status = 'Ordered'
       deal.order = id
       doc.source = deal.id
+    }
+    if (bulk) {
+      bulk.status = 'Ordered'
+      bulk.order = doc.id
+      doc.source = bulk.id
     }
     db.docs.unshift(doc)
     return doc
@@ -713,7 +727,7 @@ function post(db, u, a, day, approved = false) {
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
       r.restock = !!a.restock
       if (!r.restock) r.inspection = { status: 'Quarantined', receivedBy: user, received: day }
-      Object.assign(r, adjustment(db, r, swap))
+      Object.assign(r, adjustment(db, r, swap, day))
       const orig = locate(db.docs, r.doc)
       if (openBalance(orig) > 0) {
         check(payable(db, orig) === openBalance(orig), 'Resolve pending cheques first.')
@@ -732,6 +746,14 @@ function post(db, u, a, day, approved = false) {
     const sale = d.type === 'Sale',
       purchase = d.type === 'Purchase'
     if (!staff(u)) check(sale && d.party === user, 'This order belongs to another customer.')
+    if (
+      (type === 'fulfil' && d.status === 'Ready') ||
+      (type === 'route' && ['Dispatch', 'Part', 'Deliver'].includes(a.step))
+    )
+      check(
+        !d.lines.some((l) => l.parts?.some((p) => db.batches.find((b) => b.id === p.batch)?.recall)),
+        'Recall hold on this invoice.',
+      )
     if (type === 'assign' || type === 'route') {
       check(
         sale && d.delivery === 'Delivery' && ['Placed', 'Confirmed', 'Ready'].includes(d.status),
@@ -757,11 +779,29 @@ function post(db, u, a, day, approved = false) {
         else if (d.route === 'On road' && a.step === 'Fail') {
           d.route = 'Failed'
           d.failure = required(a.note)
+          refreshCode(d)
+        } else if (d.route === 'On road' && a.step === 'Part') {
+          const l = locate(d.lines, a.sku)
+          check(
+            !awaitingTransfer(d) && Number(a.qty) < d.lines.reduce((n, x) => n + remaining(d, x), 0),
+            'Use final delivery for the last units or verify payment.',
+          )
+          trip(d, l, a.qty, u, day, a, 0, 0)
+          refreshCode(d)
+          d.route = 'Assigned'
         } else if (d.route === 'On road' && a.step === 'Deliver') {
+          if (a.offline) {
+            const problem = conflict(db, u, a)
+            check(u.role === 'Agent' && a.requestId && !problem, problem || 'Invalid delivery receipt.')
+            d.offlineReceipt = a.requestId
+          }
           const due = collectAtDoor(d)
           check(!awaitingTransfer(d), 'The accounts desk must verify the transfer first.')
           check(payable(db, d) === openBalance(d), 'Resolve the cheque first.')
           check(number(a.collected, 0, d.total) === due, 'Collect the exact outstanding balance.')
+          d.lines
+            .filter((l) => remaining(d, l))
+            .forEach((l, i) => trip(d, l, remaining(d, l), u, day, a, i ? 0 : d.fee, i ? 0 : due))
           d.proof = required(a.note)
           if (due) {
             cash(due, 'Sales', d.id, 'Cash', 'Collected on delivery · ' + d.agent)
@@ -772,6 +812,7 @@ function post(db, u, a, day, approved = false) {
           d.status = 'Completed'
           d.completed = day
           d.route = 'Delivered'
+          delete d.code
         } else throw Error('Delivery stage already changed.')
       }
       event = (type === 'assign' ? 'Assigned' : a.step) + ' · ' + d.agent
@@ -782,6 +823,7 @@ function post(db, u, a, day, approved = false) {
         d.type === 'Quote' && d.status === 'Open' && d.expiry >= day,
         'Only valid open quotations can be converted.',
       )
+      check(!d.version || d.signoff, 'The customer must accept this revision first.')
       const inv = make('Sale', {
         ...d,
         source: d.id,
@@ -816,7 +858,8 @@ function post(db, u, a, day, approved = false) {
     } else if (['cancelOrder', 'void', 'cancelPO'].includes(type)) {
       if (sale) {
         check(
-          type !== 'cancelPO' &&
+          !d.trips?.length &&
+            type !== 'cancelPO' &&
             d.route !== 'On road' &&
             (d.status === 'Placed' || (staff(u) && ['Confirmed', 'Ready'].includes(d.status))),
           'Only outstanding orders can be cancelled.',
@@ -932,11 +975,24 @@ function post(db, u, a, day, approved = false) {
   }
   validateUnits(db)
   syncRewards(db, day)
-  syncCRM(db, day)
+  // A new recall may cover already reserved stock. Preserve the promise but never
+  // let subsequent operations increase the shortfall.
+  const recalling = type === 'operation' && a.op === 'Recall batch'
+  syncCRM(db, day, recalling ? recallDeficits(db, day) : shortage)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref
 }
 export function transact(db, user, action, day = dateKey()) {
+  checkOperator(db, user, action)
+  const { requestId, expectedRevision, ...body } = action
+  if (requestId) {
+    const old = db.requests?.find((x) => x.id === requestId && x.user === user.id)
+    if (old) {
+      check(old.body === JSON.stringify(body), 'Conflicting request identifier.')
+      return { db, ref: old.ref }
+    }
+  }
+  check(expectedRevision == null || expectedRevision === db.revision, 'Stale revision. Reload and try again.')
   let next = structuredClone(db)
   let ref = post(next, user, action, day)
   const isSale =
@@ -948,9 +1004,15 @@ export function transact(db, user, action, day = dateKey()) {
       // Discard all simulated mutations. Review never holds stock, funds or points.
       next = structuredClone(db)
       upgrade(next)
-      ref = submitApproval(next, user, action, day, 'Margin', margin)
+      ref = submitApproval(next, user, body, day, 'Margin', margin)
     }
   }
+  if (requestId)
+    next.requests = [
+      { id: requestId, user: user.id, body: JSON.stringify(body), ref },
+      ...(db.requests || []),
+    ].slice(0, 50)
+  trace(db, next, user, day, action, ref)
   next.revision++
   return { db: next, ref }
 }

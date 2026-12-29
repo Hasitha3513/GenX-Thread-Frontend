@@ -4,7 +4,9 @@ import { eventsOn, watchCalendarDate, localDate } from './calendar.js'
 export const workspaceKey = 'hmtp:commerce:1'
 export function readCalendar(browser = window) {
   try {
-    return JSON.parse(browser.localStorage.getItem(workspaceKey))?.seasonCalendar
+    const root = JSON.parse(browser.localStorage.getItem(workspaceKey))
+    const branch = browser.sessionStorage?.getItem('hmtp:branch')
+    return root?.branches?.find((b) => b.branchId === branch)?.seasonCalendar ?? root?.seasonCalendar
   } catch {
     return undefined
   }

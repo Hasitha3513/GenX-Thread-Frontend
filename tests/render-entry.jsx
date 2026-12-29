@@ -1,6 +1,7 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Provider } from '../src/commerce/context.jsx'
+export { readSession, signIn } from '../src/commerce/context.jsx'
 import ERP from '../src/commerce/erp/ERP.jsx'
 import Store from '../src/commerce/Store.jsx'
 export const render = (section, account = false) =>

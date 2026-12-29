@@ -384,7 +384,14 @@ test('Monthly attendance, OT and commission reconcile with salary, duplicate pay
   s.op('Attendance', data, 'accounts')
   assert.throws(() => s.op('Attendance', data, 'accounts'))
   assert.equal(payEstimate(s.db, employee, period).net, 51500)
-  s.op('Pay salary', { employee, period })
+  assert.throws(() => s.op('Pay salary', { employee, period }), /Approve/)
+  const slip = s.op(
+    'Prepare payslip',
+    { employee, period, additions: 0, deductions: 0, note: 'Checked' },
+    'accounts',
+  )
+  s.op('Review payslip', { id: slip, status: 'Approved' })
+  s.op('Pay salary', { employee, period, slip })
   assert.equal(s.db.cash[0].amount, -51500)
   assert.throws(() => s.op('Pay salary', { employee, period }))
 })

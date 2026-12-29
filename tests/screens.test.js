@@ -19,20 +19,29 @@ test('React screens render for representative demo roles and all storefront lang
       rollupOptions: { output: { entryFileNames: 'render.mjs' } },
     },
   })
-  const { render, renderRequest, renderDesign } = await import(pathToFileURL(resolve(outDir, 'render.mjs')))
+  const { render, renderRequest, renderDesign, signIn, readSession } = await import(
+    pathToFileURL(resolve(outDir, 'render.mjs'))
+  )
   for (const type of enquiryTypes) {
     const html = renderRequest(type)
     assert.ok(html.includes('<option value="' + type.replaceAll('&', '&amp;') + '" selected="">'), type)
   }
   let operator = 'admin',
     locale = 'en'
-  const db = JSON.stringify(seed())
+  let db = JSON.stringify(seed())
   globalThis.sessionStorage = { getItem: () => operator }
   globalThis.localStorage = {
     getItem: (k) => (k === 'hmtp:commerce:1' ? db : k === 'hmtp:lang' ? locale : null),
   }
   globalThis.location = { pathname: '/erp/', hash: '' }
   for (const route of [
+    'shared',
+    'sourcing',
+    'service',
+    'trade',
+    'treasury',
+    'engagement',
+    'planning',
     'owner',
     'insights',
     'payroll',
@@ -103,4 +112,42 @@ test('React screens render for representative demo roles and all storefront lang
       assert.ok(render('account', true).includes('<h1>'))
     }
   }
+  await t.test('Staff sessions cannot follow a matching name to another branch or survive revocation', () => {
+    const saved = new Map()
+    globalThis.sessionStorage = {
+      getItem: (k) => saved.get(k),
+      setItem: (k, v) => saved.set(k, v),
+      removeItem: (k) => saved.delete(k),
+    }
+    location.pathname = '/erp/'
+    location.hash = '#treasury'
+    location.replace = () => {}
+    const data = seed(),
+      staff = {
+        kind: 'staff',
+        id: 'EMP1',
+        role: 'Accounts',
+        branch: 'HQ',
+        active: true,
+        login: 'staff-pay',
+        name: 'Accounts',
+        readOnly: false,
+      }
+    data.ops.push(staff)
+    const branch = seed()
+    branch.branchId = 'BR2'
+    branch.ops.push({ ...staff, branch: 'BR2' })
+    data.branches = [branch]
+    db = JSON.stringify(data)
+    signIn(staff.login)
+    assert.equal(readSession().role, 'Accounts')
+    saved.set('hmtp:branch', 'BR2')
+    assert.equal(readSession(), null)
+    assert.match(render('erp'), /Workspace access changed/)
+    saved.set('hmtp:branch', 'HQ')
+    staff.active = false
+    db = JSON.stringify(data)
+    assert.equal(readSession(), null)
+    assert.match(render('erp'), /Sign in again/)
+  })
 })

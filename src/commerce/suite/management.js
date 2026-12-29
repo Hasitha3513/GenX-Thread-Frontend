@@ -13,6 +13,7 @@ import {
   total,
 } from './core.js'
 import { month } from './finance.js'
+import { earnings } from '../performance.js'
 import { addDays } from '../orders.js'
 import { batchValue } from '../batches.js'
 import { upgrade } from '../schema.js'
@@ -207,11 +208,43 @@ export function payEstimate(db, id, period) {
   }
 }
 export const reportSources = {
+  Purchases: ['Date', 'PO', 'Supplier', 'Status', 'Amount', 'Balance'],
+  Returns: ['Date', 'Return', 'Invoice', 'Status', 'Amount'],
+  'Agent earnings': ['Date', 'Agent', 'Month', 'Amount', 'Balance'],
+  'Workshop jobs': ['Date', 'Job', 'Service', 'Status', 'Amount'],
   Sales: ['Date', 'Invoice', 'Customer', 'Channel', 'Area', 'Agent', 'Status', 'Amount', 'Balance'],
   Expenses: ['Date', 'Reference', 'Method', 'Category', 'Amount'],
   Inventory: ['SKU', 'Brand', 'Pattern', 'Size', 'Units', 'Value'],
 }
 export function reportRows(db, source) {
+  if (source === 'Purchases')
+    return db.docs
+      .filter((d) => d.type === 'Purchase')
+      .map((d) => [d.date, d.id, d.name, d.status, d.total, d.total - d.paid])
+  if (source === 'Returns')
+    return db.returns.map((r) => [r.resolved || r.date, r.id, r.doc, r.status, r.delta || 0])
+  if (source === 'Workshop jobs')
+    return records(db, 'job').map((r) => [r.completed || r.visit, r.id, r.service, r.status, r.amount || 0])
+  if (source === 'Agent earnings') {
+    const months = new Set([
+      ...db.docs
+        .filter((d) => d.agent)
+        .map((d) => [d.completed || d.date, d.settled || d.date].sort()[1].slice(0, 7)),
+      ...db.plans.map((r) => r.month),
+      ...db.payouts.map((r) => r.month),
+    ])
+    return [...months].flatMap((m) =>
+      db.agents.map((agent) => {
+        const e = earnings(db, agent.id, m)
+        const dt = e.lines
+          .map((l) => get(db.docs, l.id))
+          .map((d) => [d.completed || d.date, d.settled || d.date].sort()[1])
+          .sort()
+          .at(-1)
+        return [dt || m + '-01', agent.name, m, e.commission + e.benefit, e.balance]
+      }),
+    )
+  }
   if (source === 'Sales')
     return db.docs
       .filter((d) => d.type === 'Sale' && d.status !== 'Cancelled')
@@ -323,9 +356,30 @@ export const managementActions = {
           !rows('payroll').some((x) => x.employee === employee && x.period === period),
         'Choose an unpaid month through today.',
       )
-      const pay = payEstimate(db, employee, period)
-      const r = add('payroll', { employee, period, ...pay }, 'SAL')
-      cash(-pay.net, 'Expense', r.id, 'Bank transfer', 'Salaries')
+      const slip = rows('slip').find(
+        (x) => x.id === a.slip && x.employee === employee && x.period === period && x.status === 'Approved',
+      )
+      ensure(slip, 'Approve a matching payslip before payment.')
+      ensure(
+        JSON.stringify(payEstimate(db, employee, period)) === JSON.stringify(slip.base),
+        'Attendance changed. Prepare a new slip.',
+      )
+      const r = add(
+        'payroll',
+        {
+          employee,
+          period,
+          ...slip.base,
+          slip: slip.id,
+          additions: slip.additions,
+          deductions: slip.deductions,
+          net: slip.net,
+        },
+        'SAL',
+      )
+      cash(-slip.net, 'Expense', r.id, 'Bank transfer', 'Salaries')
+      slip.status = 'Paid'
+      slip.payout = r.id
       return r
     },
   ],

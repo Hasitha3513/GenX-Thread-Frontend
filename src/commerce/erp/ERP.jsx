@@ -66,6 +66,13 @@ import { Rewards } from './Rewards'
 import { Insights } from './Insights'
 import './erp.css'
 
+import { Shared } from '../advanced/Shared'
+import { Sourcing } from '../advanced/Sourcing'
+import { Service } from '../advanced/Service'
+import { Trade } from '../advanced/Trade'
+import { Treasury } from '../advanced/Treasury'
+import { Engagement } from '../advanced/Engagement'
+import { useScheduledReports, Planning } from '../advanced/Planning'
 const sections = [
   [
     'Workspace',
@@ -141,6 +148,13 @@ const sections = [
       ['finance', 'Income & expenses', Wallet],
       ['reports', 'Reports', ChartNoAxesCombined],
       ['history', 'Activity log', History],
+      ['shared', 'Workspace controls', Layers],
+      ['sourcing', 'Supply desk', Layers],
+      ['service', 'Tyre lifecycle', Layers],
+      ['trade', 'Sales fulfilment', Layers],
+      ['treasury', 'Collections & close', Layers],
+      ['engagement', 'Customer programmes', Layers],
+      ['planning', 'Management planning', Layers],
       ['settings', 'Settings', Settings],
     ],
   ],
@@ -529,6 +543,20 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
       return <Finance />
     case 'reports':
       return <Reports />
+    case 'shared':
+      return <Shared key={page} />
+    case 'sourcing':
+      return <Sourcing key={page} />
+    case 'service':
+      return <Service key={page} />
+    case 'trade':
+      return <Trade key={page} />
+    case 'treasury':
+      return <Treasury key={page} />
+    case 'engagement':
+      return <Engagement key={page} />
+    case 'planning':
+      return <Planning key={page} />
     case 'settings':
       return <Preferences seasonal={seasonal} />
     case 'notifications':
@@ -552,13 +580,21 @@ export default function ERP() {
   return user.role === 'Agent' ? <AgentPortal /> : <BackOffice />
 }
 function BackOffice() {
+  useScheduledReports()
   const { user, db, show, close } = useApp()
   const [period, setPeriod] = useState(7)
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
   const seasonal = hash === 'settings/seasons'
-  const route = seasonal ? 'settings' : hash.startsWith('ledgers/') ? 'ledgers' : hash
+  const route =
+    hash === 'planning/payroll'
+      ? 'planning'
+      : seasonal
+        ? 'settings'
+        : hash.startsWith('ledgers/')
+          ? 'ledgers'
+          : hash
   const selected =
     route === 'ledgers'
       ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''

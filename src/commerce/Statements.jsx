@@ -377,6 +377,7 @@ export function Statements({ selected = '' }) {
               ['Debits', s.debit],
               ['Credits', s.credit],
               ['Closing balance', s.closing],
+              ['Unallocated deposits', s.unapplied],
             ].map(([label, n]) => (
               <div key={label}>
                 <small>{label}</small>

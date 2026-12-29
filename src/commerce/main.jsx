@@ -6,6 +6,7 @@ import {
   BranchSelector,
   Logo,
   buyerProfiles,
+  employeeProfiles,
   agentProfiles,
   Provider,
   signIn,
@@ -100,7 +101,11 @@ function Login() {
   function submit(e) {
     e.preventDefault()
     const id = name.trim().toLowerCase()
-    if (matchesDemo(id, pwd) || (Object.hasOwn(agents, id) && pwd === 'Demo123')) signIn(id)
+    if (
+      matchesDemo(id, pwd) ||
+      ((Object.hasOwn(agents, id) || employeeProfiles().some((x) => x.login === id)) && pwd === 'Demo123')
+    )
+      signIn(id)
     else warn('Use one of the demo usernames and its matching password.')
   }
   return (

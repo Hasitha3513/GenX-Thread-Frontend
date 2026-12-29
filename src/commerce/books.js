@@ -97,6 +97,7 @@ export function ledger(db, from = '', to = '9999') {
     const d = db.docs.find((x) => x.id === c.ref)
     const counter = {
       Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
+      Deposit: advance,
       Cancellation: advance,
       Procurement: ap,
       Import: inventory,
@@ -114,6 +115,8 @@ export function ledger(db, from = '', to = '9999') {
         [c.method, c.note].filter(Boolean).join(' · '),
       )
   }
+  for (const r of db.ops || [])
+    if (r.kind === 'allocation') pair(r.date, r.doc, advance, ar, r.amount, 'Deposit ' + r.deposit)
   // Transfers stay inside the business and do not enter cash flow or operating income.
   for (const v of db.vouchers || [])
     if (v.status === 'Posted' && ['Top-up', 'Return'].includes(v.source))

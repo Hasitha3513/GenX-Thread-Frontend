@@ -134,7 +134,7 @@ function DesignPicker({ row, pick }) {
   )
 }
 
-function ArtPreview({ row, language, change, pick }) {
+export function ArtPreview({ row, language, change, pick }) {
   return (
     <div className="season-visual">
       <div className="between">
