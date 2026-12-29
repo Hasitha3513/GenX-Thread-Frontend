@@ -13,9 +13,25 @@ This is a frontend demonstration. Sample stock, people, LKR prices, order histor
 | `admin` | `Demo123` | Manager, all modules |
 | `sales` | `Demo123` | Sales, customers, returns, stock lookup |
 | `stock` | `Demo123` | Inventory, suppliers, transfers and procurement |
-| `customer` | `Demo123` | Store, order history, profile and returns |
+| `customer` | `Demo123` | Store, price requests, order history, profile and returns |
+| `agent`, `agent2`, `agent3` | `Demo123` | Assigned deliveries and monthly performance |
 
 The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. The cart is shared within the same browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
+
+### Feature branch sync
+
+Use `feature/erp-sales-delivery` in the TyreShop clone. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. Add `--push` only to publish **all** locally committed work on this branch when ahead. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
+
+### Working across roles
+
+Open two separate tabs at `/login/` on the same origin and browser profile. Choose Customer in one and Manager in the other. Demo data persists in that browser only. Older databases retain their order history and start batch tracking at existing showroom and warehouse balances.
+
+- **Inventory → Stock batches.** Product availability, confirmed sizes, selling prices and quantities feed the store directly. Two initially unverified products need confirmed specifications and a price. The static marketing catalogue is separate. Use a new batch code per receipt and SKU. The showroom sells first, then the warehouse. Each location uses FIFO. A transfer retains the lot and unit cost. A resaleable return goes to its original batch in the showroom.
+- **Store → Ask for a better price.** Use the direct phone link to call the business, or choose a contact preference and enter a demo request. The sales desk opens Price requests, replies and offers a unit price with an expiry. In My account, accept to check out the fixed quantity on its own. The lower of the approved and current price applies. Offers do not reserve stock. Chat and call requests stay local.
+- **Cash and cheques.** A cash sale posts immediately. A pending or deposited cheque reserves its amount against the invoice. Deposit on or after its date, then clear it to record the receipt. A withdrawal or bounce requires a reason and allows collection again. The register supports partial invoice payments and CSV export.
+- **Area deliveries.** The first active agent covering the chosen area receives the order. Other areas remain unassigned for the sales desk. Use the Agent shortcut to accept, prepare and dispatch. Record delivery proof and collect any outstanding balance, or log a failed attempt and retry. Managers can add agents and edit coverage. New agents use their displayed login ID with the same demo password.
+- **Agent incentives.** Eligible sales are completed and fully collected. The later of completion and settlement sets the month. Delivery fees are excluded. Approved returns adjust that earning month. The editable example plan uses an LKR 1,000,000 target, 2% commission and LKR 10,000 fuel allowance at target. Cash payouts post an expense and lock the plan. A later overpayment is flagged for manual review.
+- **Dashboard → Profit & ROI.** Completed invoices including delivery, less actual batch cost, adjusted for approved returns, exchanges, other income, expenses and write-offs. Period ROI is net profit divided by invested capital times 100. The editable LKR 10,000,000 sample capital applies to all periods. Cash flow is separate. Older costs use saved snapshots where available.
 
 ### Optional Google customer sign-in
 
@@ -24,7 +40,7 @@ Without configuration, the Google button displays a clearly labelled local custo
 ### Walkthrough
 
 1. In Store, select an in-stock size, add two tyres and open the basket. Choose Customer at checkout, select delivery or pickup and use the local payment simulator or pay later.
-2. Sign out, open the Manager demo in the same browser and find that invoice under Online orders. Record a payment for pay-later orders. Confirm, prepare and complete the order. The matching customer can now request a return or exchange.
+2. Sign out, open the Manager demo in the same browser and find that invoice under Online orders. Record a payment for pay-later orders. Confirm, prepare and complete pickup orders. Use Area deliveries for delivery orders. The matching customer can now request a return or exchange.
 3. In Returns & exchanges, review a request. Approving it records a refund or exchange difference. Only checked, resaleable tyres go back into stock.
 4. In Inventory, choose a tyre to edit its price or threshold, adjust quantity, transfer between locations or reorder. Procurement supports draft orders, partial receipts and final settlement. A receipt updates the stock count and last unit cost.
 5. Generate a quotation, print it or save it as PDF and convert it once into an invoice. A quote does not reserve inventory. Issuing a sale deducts units from the showroom first, then the warehouse. Cancelling an open order restores the original allocations.
