@@ -12,21 +12,10 @@ import {
   note,
   records,
   useApp,
-  label,
   money,
   dateKey,
 } from '../suite/kit'
-import {
-  workers,
-  terms,
-  employeeName,
-  leaveTypes,
-  policy,
-  periodOf,
-  onStaff,
-  inPeriod,
-  estimate,
-} from './pay'
+import { workers, terms, employeeName, leaveTypes, periodOf, onStaff, inPeriod } from './pay'
 import { contractTypes, bases, statuses, shifts, leaveBalance, attendanceIssues } from './people'
 import { total } from '../suite/core'
 export const text = (key, title, value = '', optional = false) => [
@@ -494,7 +483,7 @@ export function Leave({ m, self }) {
   )
 }
 export function Roster({ m }) {
-  const { db, user } = useApp(),
+  const { db } = useApp(),
     people = personOptions(db, m),
     list = records(db, 'roster').filter((x) => periodOf(x.start) <= m && periodOf(x.end) >= m)
   return (

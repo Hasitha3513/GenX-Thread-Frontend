@@ -1,31 +1,6 @@
 import React, { useState } from 'react'
-import {
-  Act,
-  Field,
-  Form,
-  Inputs,
-  Metrics,
-  Table,
-  dateKey,
-  note,
-  num,
-  records,
-  useApp,
-  money,
-  Print,
-} from '../suite/kit'
-import {
-  estimate,
-  employeeName,
-  terms,
-  workers,
-  payTypes,
-  policy,
-  debtBalance,
-  dues,
-  dueRows,
-  methods,
-} from './pay'
+import { Act, Form, Inputs, Metrics, Table, note, num, records, useApp, money, Print } from '../suite/kit'
+import { estimate, employeeName, terms, payTypes, policy, debtBalance, dues, dueRows, methods } from './pay'
 import { total } from '../suite/core'
 import { personOptions, personField, text, monthField } from './team'
 const payrollRows = (db, m) => records(db, 'payroll').filter((x) => x.period === m)

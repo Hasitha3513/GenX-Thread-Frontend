@@ -1,3 +1,4 @@
+import { device } from './services/storage/browser.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { Scale, X } from 'lucide-react'
@@ -22,7 +23,7 @@ import { Modal, Detail, SearchView, Comparison, Quote, Guide } from './dialogs'
 
 function stored(key) {
   try {
-    const items = JSON.parse(localStorage.getItem('hmt:' + key))
+    const items = JSON.parse(device.read('hmt:' + key))
     if (!Array.isArray(items)) return []
     if (key === 'quote')
       return items.filter((i) => i && product(i.id) && Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 999)
@@ -39,7 +40,7 @@ function useSaved(key) {
       return
     }
     try {
-      localStorage.setItem('hmt:' + key, JSON.stringify(value))
+      device.write('hmt:' + key, JSON.stringify(value))
     } catch {}
   }, [value, key])
   return [value ?? [], set]

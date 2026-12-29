@@ -1,3 +1,4 @@
+import { catalogueBranch } from './services/storage/browser.js'
 import { listing } from './commerce/advanced/trade.js'
 import React, { useEffect, useState } from 'react'
 import { ShoppingCart, ClipboardList, Scale, Check, BookOpen, ChevronDown } from 'lucide-react'
@@ -11,9 +12,7 @@ export function ModelPage({ model, compare, toggle, items, add }) {
   const [link, setLink] = useState(null)
   useEffect(() => {
     try {
-      const root = JSON.parse(localStorage.getItem('hmtp:commerce:1')),
-        branch = sessionStorage.getItem('hmtp:branch')
-      const db = branch && branch !== 'HQ' ? root?.branches?.find((x) => x.branchId === branch) : root
+      const db = catalogueBranch()
       if (db) {
         const match = listing(db, p, new Date(Date.now() + 19800000).toISOString().slice(0, 10))
         setLink({ id: p.id, sku: match.state === 'Available' ? match.p.id : '' })

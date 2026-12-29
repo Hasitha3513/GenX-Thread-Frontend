@@ -8,7 +8,7 @@ import { Amendments } from './review/Shop'
 import { free } from './suite/crm.js'
 import { dateKey as today } from './domain.js'
 import { useApp, Photo, Badge, Empty } from './context'
-import { item, sellable, stock, money, openBalance, dateKey } from './domain'
+import { item, sellable, money, openBalance } from './domain'
 import { showDoc } from './Documents'
 function Passport({ id }) {
   const { db, user } = useApp()

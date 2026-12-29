@@ -1,4 +1,4 @@
-import { records, ensure, required, amount, date, total, get } from '../suite/core.js'
+import { records, ensure, required, date, total, get } from '../suite/core.js'
 export const people = ['HR'],
   peopleFinance = ['HR', 'Accounts']
 export const defaults = {

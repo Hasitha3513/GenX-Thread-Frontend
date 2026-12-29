@@ -1,5 +1,5 @@
 import { journalImpact } from './books.js'
-import { sum } from './domain.js'
+import { sum } from '../domain/rules/sum.js'
 import { costOf } from './batches.js'
 
 export function profit(db, from, to) {

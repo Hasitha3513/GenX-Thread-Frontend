@@ -1,10 +1,10 @@
 import React from 'react'
-import { Act, Table, Metrics, select, when, note, num, dateKey, records, useApp } from '../suite/kit'
+import { Act, Table, select, when, note, num, dateKey, records, useApp } from '../suite/kit'
 import { workers, employeeName } from './pay'
 import { files, stages } from './lifecycle'
 import { StaffForm, text, personField } from './team'
 export function Recruitment({ m }) {
-  const { db, user, show } = useApp()
+  const { db, show } = useApp()
   const jobs = records(db, 'vacancy'),
     people = records(db, 'candidate')
   return (

@@ -1,4 +1,4 @@
-import { amount, choice, get, required, records, total, date, ensure, finance } from '../suite/core.js'
+import { amount, choice, get, required, records, total, ensure, finance } from '../suite/core.js'
 import {
   month,
   terms,

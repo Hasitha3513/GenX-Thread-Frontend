@@ -1,4 +1,4 @@
-import { records, ensure, required, amount, date, total, get, choice, days, review } from '../suite/core.js'
+import { records, ensure, required, amount, date, total, choice, days, review } from '../suite/core.js'
 import { addDays } from '../orders.js'
 import {
   people,
@@ -11,7 +11,6 @@ import {
   leaveTypes,
   workers,
   onStaff,
-  inPeriod,
 } from './pay.js'
 export const contractTypes = ['Permanent', 'Probation', 'Fixed term', 'Casual labour', 'Part time', 'Trainee']
 export const bases = ['Monthly', 'Daily', 'Hourly']
@@ -103,7 +102,7 @@ export function leaveBalance(db, id, year, type, m = year + '-12') {
   return allowance == null ? null : allowance - used
 }
 function personnel(ctx) {
-  const { db, a, add, find, day, rows } = ctx
+  const { db, a, add, find, rows } = ctx
   const prior = a.id ? find('employee') : null
   const code = required(a.code).toUpperCase()
   ensure(!workers(db).some((p) => p !== prior && p.code === code), 'Employee number already exists.')

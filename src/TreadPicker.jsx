@@ -1,3 +1,4 @@
+import { catalogueBranch } from './services/storage/browser.js'
 import React, { useState, useId, useEffect } from 'react'
 import { Check, ArrowUpRight, Sun, Snowflake, CloudSun, CloudRain, Layers, ChevronRight } from 'lucide-react'
 import { patterns, treads, seasons, featureTitles, groupPath, visibleGroup } from './tyreProfile.js'
@@ -234,9 +235,7 @@ export function useBranchCatalogue() {
   useEffect(() => {
     function update() {
       try {
-        const root = JSON.parse(localStorage.getItem('hmtp:commerce:1')),
-          branch = sessionStorage.getItem('hmtp:branch')
-        const db = branch && branch !== 'HQ' ? root?.branches?.find((x) => x.branchId === branch) : root
+        const db = catalogueBranch()
         if (!db?.products) return set(catalogue)
         const live = new Map(db.products.map((p) => [p.id, p]))
         set(

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Users, CalendarDays, ArrowUpRight, CalendarCheck, Wallet, Banknote } from 'lucide-react'
-import { Desk, Act, Metrics, Table, Field, BarList, records, dateKey, useApp, money } from '../suite/kit'
+import { Desk, Act, Table, BarList, records, dateKey, useApp, money } from '../suite/kit'
 import { signOut, Logo } from '../context'
 import { total } from '../suite/core'
 import { portalProfile } from './lifecycle'
@@ -165,7 +165,7 @@ function Overview({ m, choose }) {
   )
 }
 function Reports({ m }) {
-  const { db, user } = useApp()
+  const { db } = useApp()
   const paid = records(db, 'payroll').filter((p) => p.period === m)
   const logs = records(db, 'attendance').filter((x) => periodOf(x.shift) === m)
   const people = personOptions(db, m)
@@ -241,7 +241,7 @@ function Reports({ m }) {
   )
 }
 export function PeopleDesk() {
-  const { db, user } = useApp(),
+  const { user } = useApp(),
     [m, set] = useState(periodOf(dateKey())),
     [active, choose] = useState('Overview')
   const modules = {

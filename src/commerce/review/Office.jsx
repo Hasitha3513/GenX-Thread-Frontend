@@ -1,3 +1,4 @@
+import { save } from '../../services/storage/download'
 import React, { useState } from 'react'
 import {
   useApp,
@@ -30,7 +31,6 @@ import {
   chart,
   dayEnd,
 } from './office.js'
-import { workspaceKey } from '../../seasons/storefront.js'
 const options = (xs, label = 'All') => [['', label], ...xs.map((x) => [x.id, x.name || x.id])]
 export function Adjustments() {
   const { db } = useApp(),
@@ -391,36 +391,6 @@ export function Permissions() {
         {s.exportable ? 'Current branch report scope' : 'No export'} ·{' '}
         {s.review ? 'Above approval limit' : 'Within preview scope'} · {money(s.limit || 0)}
       </p>
-    </>
-  )
-}
-function save(text, name) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })),
-    a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
-}
-export function Rescue() {
-  const [error, set] = useState('')
-  return (
-    <>
-      <button
-        className="btn"
-        onClick={() => {
-          try {
-            const raw = localStorage.getItem(workspaceKey)
-            if (!raw) throw Error()
-            save(raw, 'HMTP-raw-recovery.json')
-          } catch {
-            set('Saved data is unavailable in this browser.')
-          }
-        }}
-      >
-        Export original browser data
-      </button>
-      <p role="status">{error}</p>
     </>
   )
 }

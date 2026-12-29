@@ -35,20 +35,8 @@ import { unknown } from '../../catalogue'
 import { vehicleTypes } from '../../vehicleGroups'
 import { DocButton, CreateDoc, ContactForm, ReturnForm, showDoc } from '../Documents'
 
-export function Page({ title, note, actions, children }) {
-  return (
-    <div className="stack rise page">
-      <div className="between wrap page-head">
-        <div>
-          <h1>{title}</h1>
-          {note && <p>{note}</p>}
-        </div>
-        <div className="row wrap noprint">{actions}</div>
-      </div>
-      {children}
-    </div>
-  )
-}
+import { Page } from '../../components/common/Page'
+export { Page }
 export function NewDoc({ kind, plain = false }) {
   const { show, user } = useApp()
   const title = { Sale: 'New sale', Quote: 'New quotation', Purchase: 'New purchase order' }[kind]

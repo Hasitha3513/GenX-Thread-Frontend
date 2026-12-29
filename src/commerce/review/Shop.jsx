@@ -1,3 +1,4 @@
+import { device } from '../../services/storage/browser.js'
 import { visibleGroup } from '../../tyreProfile.js'
 import React, { useEffect, useState } from 'react'
 import {
@@ -12,7 +13,6 @@ import {
   note,
   money,
   dateKey,
-  txt,
   select,
   label,
 } from '../advanced/Board'
@@ -300,17 +300,17 @@ export function Amendments({ order }) {
 export const funnelKeys = ['Fitment search', 'Product', 'Quote request', 'Cart', 'Checkout', 'Order']
 export function eventHit(k) {
   try {
-    if (localStorage.getItem('hmtp:measure') !== 'yes') return
+    if (device.read('hmtp:measure') !== 'yes') return
     const id = 'hmtp:count:' + k
-    localStorage.setItem(id, String(Number(localStorage.getItem(id) || 0) + 1))
+    device.write(id, String(Number(device.read(id) || 0) + 1))
   } catch {}
 }
 export function Preferences() {
   const [enabled, enable] = useState(false),
     [lite, light] = useState(false)
   useEffect(() => {
-    enable(localStorage.getItem('hmtp:measure') === 'yes')
-    light(localStorage.getItem('hmtp:lite') === 'yes')
+    enable(device.read('hmtp:measure') === 'yes')
+    light(device.read('hmtp:lite') === 'yes')
   }, [])
   return (
     <details className="panel">
@@ -321,7 +321,7 @@ export function Preferences() {
           checked={lite}
           onChange={(e) => {
             light(e.target.checked)
-            localStorage.setItem('hmtp:lite', e.target.checked ? 'yes' : 'no')
+            device.write('hmtp:lite', e.target.checked ? 'yes' : 'no')
           }}
         />{' '}
         {t('Pause homepage films on load')}
@@ -332,15 +332,12 @@ export function Preferences() {
           checked={enabled}
           onChange={(e) => {
             enable(e.target.checked)
-            localStorage.setItem('hmtp:measure', e.target.checked ? 'yes' : 'no')
+            device.write('hmtp:measure', e.target.checked ? 'yes' : 'no')
           }}
         />{' '}
         {t('Count shopping steps on this device')}
       </label>
-      <button
-        className="btn"
-        onClick={() => funnelKeys.forEach((k) => localStorage.removeItem('hmtp:count:' + k))}
-      >
+      <button className="btn" onClick={() => funnelKeys.forEach((k) => device.remove('hmtp:count:' + k))}>
         {t('Clear counts')}
       </button>
     </details>
@@ -352,7 +349,7 @@ export function Funnel() {
       <p>Opt-in event counts on this device. Choose Website preferences in the store.</p>
       <Table
         headers="Step|Events"
-        rows={funnelKeys.map((k) => [k, Number(localStorage.getItem('hmtp:count:' + k) || 0)])}
+        rows={funnelKeys.map((k) => [k, Number(device.read('hmtp:count:' + k) || 0)])}
       />
     </>
   )

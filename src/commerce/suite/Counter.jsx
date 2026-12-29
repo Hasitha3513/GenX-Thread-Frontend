@@ -1,4 +1,3 @@
-import { effectiveTaxes } from '../billing.js'
 import { free, priceFor } from './crm.js'
 import React, { useState } from 'react'
 import { ScanLine, Trash2 } from 'lucide-react'
@@ -17,9 +16,9 @@ import {
   note,
   dateKey,
 } from './kit'
-import { bill } from '../billing.js'
+import { effectiveTaxes, bill } from '../billing.js'
 import { Pick, showDoc, Charges } from '../Documents'
-import { item, stock, sellable, label } from '../domain.js'
+import { item, sellable, label } from '../domain.js'
 import { total } from './core'
 import { drawer, expectedCash, unmatched, collections, handed, received, supplierLedger } from './counter.js'
 const openTill = <Act op="Open till" primary fields={[num('float', 'Opening cash · LKR', 0)]} />

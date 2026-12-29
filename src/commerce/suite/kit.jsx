@@ -1,7 +1,7 @@
 import React from 'react'
 
 import { useApp, Field, Form, Print, Grid, Badge } from '../context'
-import { Page } from '../erp/Operations'
+import { Page } from '../../components/common/Page'
 import { money, dateKey, label } from '../domain.js'
 import { records } from './core'
 import './suite.css'

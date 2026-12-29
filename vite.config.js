@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
@@ -40,6 +41,7 @@ function useEntryPoints(server) {
 }
 
 export default defineConfig({
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     ocrResources,
     {

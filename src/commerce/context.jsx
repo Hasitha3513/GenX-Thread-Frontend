@@ -1,8 +1,19 @@
+import { save } from '../services/storage/download'
 import { t as localText } from './suite/locale.js'
-import { workspaceKey as key } from '../seasons/storefront.js'
+import { device, workspaceKey as key, currentBranch } from '../services/storage/browser.js'
+import { load, persist } from '../services/storage/workspace.js'
+import { changeBranch, readSession, clearScope } from '../services/auth/session.js'
+export { changeBranch, readSession }
+export {
+  buyerProfiles,
+  agentProfiles,
+  employeeProfiles,
+  signIn,
+  signOut,
+  staffLanding,
+} from '../services/auth/session.js'
 import { atBranch, updateBranch, branches } from './suite/management.js'
 import { storeData } from './suite/crm.js'
-import { dateKey } from './domain.js'
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react'
 import {
   X,
@@ -15,22 +26,9 @@ import {
   Download,
   Disc3,
 } from 'lucide-react'
-import { transact, seed, staff, profile, label } from './domain'
-import { staffStatus, loginScope as scopeOf } from './hr/permissions.js'
-import { needsInitialTeam } from './hr/samples.js'
-import { upgrade } from './schema.js'
+import { transact, dateKey, label } from './domain.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
-const session = 'hmtp:session'
-const staffScope = 'hmtp:staff-scope'
-const currentBranch = () => sessionStorage.getItem('hmtp:branch') || 'HQ'
-function activeDB() {
-  return atBranch(load(), currentBranch())
-}
-export function changeBranch(id) {
-  sessionStorage.setItem('hmtp:branch', id)
-  location.reload()
-}
 export function BranchSelector() {
   const root = load()
   if (!root.branches?.length) return null
@@ -47,81 +45,6 @@ export function BranchSelector() {
     </label>
   )
 }
-export function buyerProfiles() {
-  return activeDB().customers.filter((c) => c.id.startsWith('CUS-'))
-}
-export function agentProfiles() {
-  return Object.fromEntries(
-    activeDB()
-      .agents.filter((x) => x.active)
-      .map((x) => [x.id, { role: 'Agent', name: x.name }]),
-  )
-}
-export function employeeProfiles() {
-  const db = activeDB()
-  return (db.ops || []).filter((x) => x.kind === 'staff' && staffStatus(db, x) === 'Active')
-}
-export function readSession() {
-  const id = sessionStorage.getItem(session)
-  if (id?.startsWith('staff-')) {
-    const x = employeeProfiles().find((o) => o.login === id)
-    return x && x.branch === currentBranch() && sessionStorage.getItem(staffScope) === scopeOf(x)
-      ? {
-          id,
-          role: x.role,
-          name: x.name,
-          readOnly: x.readOnly,
-          scope: scopeOf(x),
-          employee: x.employee,
-          denied: x.policy?.denied || [],
-        }
-      : null
-  }
-  if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
-  if (id?.startsWith('CUS-')) {
-    const person = activeDB().customers.find((c) => c.id === id)
-    return person ? { id, role: 'Customer', name: person.name } : null
-  }
-  if (id?.startsWith('agent')) {
-    const a = agentProfiles()[id]
-    return a ? { id, ...a } : null
-  }
-  if (id?.startsWith('google-')) return { id, role: 'Customer', name: 'Google customer' }
-  return null
-}
-export function signOut() {
-  sessionStorage.removeItem(session)
-  sessionStorage.removeItem(staffScope)
-  location.assign('/login/')
-}
-export function staffLanding(user) {
-  if (user?.role === 'HR') return '/erp/#payroll'
-  if (user?.role === 'Manager' && new URLSearchParams(location.search).get('next') === 'access')
-    return '/erp/#settings/access'
-  return user?.role === 'Manager' && new URLSearchParams(location.search).get('next') === 'seasons'
-    ? '/erp/#settings/seasons'
-    : '/erp/'
-}
-export function signIn(id) {
-  if (id.startsWith('staff-')) {
-    const employee = employeeProfiles().find((x) => x.login === id)
-    if (!employee || employee.branch !== currentBranch()) return
-    sessionStorage.setItem(staffScope, scopeOf(employee))
-  } else sessionStorage.removeItem(staffScope)
-  sessionStorage.setItem(session, id)
-  const requested = new URLSearchParams(location.search).get('request')
-  if (requested && !staff(readSession())) {
-    location.replace('/store/?request=' + encodeURIComponent(requested))
-    return
-  }
-  location.replace(
-    staff(readSession())
-      ? staffLanding(readSession())
-      : new URLSearchParams(location.search).get('next') === 'checkout'
-        ? '/store/#checkout'
-        : '/account/',
-  )
-}
 export function useHash(defaultTab) {
   const get = () => location.hash.slice(1) || defaultTab
   const [hash, set] = useState(get)
@@ -136,29 +59,12 @@ export function useHash(defaultTab) {
   return hash
 }
 export function useLocal(key, initial) {
-  const [value, set] = useState(() => JSON.parse(localStorage.getItem(key) || 'null') ?? initial)
+  const [value, set] = useState(() => JSON.parse(device.read(key) || 'null') ?? initial)
   function save(v) {
-    localStorage.setItem(key, JSON.stringify(v))
+    device.write(key, JSON.stringify(v))
     set(v)
   }
   return [value, save]
-}
-function load() {
-  const data = localStorage.getItem(key)
-  const db = data ? upgrade(JSON.parse(data)) : seed()
-  const day = dateKey()
-  if (localStorage.setItem && needsInitialTeam(db, day)) {
-    const sample = transact(
-      db,
-      { id: 'admin', role: 'Manager' },
-      { type: 'operation', op: 'Create sample team' },
-      day,
-    ).db
-    localStorage.setItem(key, JSON.stringify(sample))
-    return sample
-  }
-  if (!data) localStorage.setItem(key, JSON.stringify(db))
-  return db
 }
 export function Provider({ children }) {
   const [root, setDB] = useState(load),
@@ -172,7 +78,7 @@ export function Provider({ children }) {
     if (!user?.id?.startsWith('staff-')) return
     const recheck = () => {
       if (!readSession()) {
-        sessionStorage.removeItem(staffScope)
+        clearScope()
         setExpired(true)
       }
     }
@@ -199,7 +105,7 @@ export function Provider({ children }) {
   useEffect(() => {
     function update(e) {
       if (e.key === key) {
-        if (user?.scope && !readSession()) sessionStorage.removeItem(staffScope)
+        if (user?.scope && !readSession()) clearScope()
         setDB(load())
       }
     }
@@ -244,7 +150,7 @@ export function Provider({ children }) {
       )
       request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
       result.db = updateBranch(current, branch, result.db)
-      localStorage.setItem(key, JSON.stringify(result.db))
+      persist(result.db)
       setDB(result.db)
     } catch (error) {
       notify(user?.role === 'Customer' ? localText(error.message) : error.message, true)
@@ -463,15 +369,11 @@ export function exportCSV(name, rows) {
     if (typeof cell === 'string' && /^[\s]*[=+@-]/.test(txt)) txt = "'" + txt
     return '"' + txt.replaceAll('"', '""') + '"'
   }
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(
-    new Blob(['\ufeff' + rows.map((r) => r.map(quote).join(',')).join('\r\n')], {
-      type: 'text/csv;charset=utf-8;',
-    }),
+  save(
+    '\ufeff' + rows.map((r) => r.map(quote).join(',')).join('\r\n'),
+    name + '.csv',
+    'text/csv;charset=utf-8;',
   )
-  a.download = name + '.csv'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 export function Print() {
   return (

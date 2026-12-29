@@ -1,16 +1,5 @@
 import { batchBlocked } from '../../tyreProfile.js'
-import {
-  get,
-  ensure,
-  choice,
-  amount,
-  required,
-  records,
-  total,
-  date,
-  supply,
-  finance,
-} from '../suite/core.js'
+import { get, ensure, amount, required, records, total, date, supply, finance } from '../suite/core.js'
 import { branches } from '../suite/management.js'
 import { currentUnits, validateUnits } from '../suite/stock.js'
 import { allocate } from '../batches.js'

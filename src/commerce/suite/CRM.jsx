@@ -5,7 +5,6 @@ import {
   Metrics,
   Table,
   Button,
-  Picker,
   num,
   note,
   when,

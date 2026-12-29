@@ -1,3 +1,4 @@
+import { device } from './services/storage/browser.js'
 import { useCopy } from './PublicLanguage'
 import React, { useState, useEffect, useRef } from 'react'
 import { ArrowUpRight, ArrowRight, ArrowLeft, ArrowDown, Film, Mouse, Pause, Play } from 'lucide-react'
@@ -19,7 +20,7 @@ export function useClock(ref, count, period) {
   }
   useEffect(() => {
     const mq = matchMedia('(prefers-reduced-motion: reduce)')
-    const pref = () => pause(mq.matches || localStorage.getItem('hmtp:lite') === 'yes')
+    const pref = () => pause(mq.matches || device.read('hmtp:lite') === 'yes')
     pref()
     let seen = false
     function check() {

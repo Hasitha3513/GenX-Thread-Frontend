@@ -1,11 +1,9 @@
+import { device, tab } from '../services/storage/browser.js'
 import { Showcase } from './care/Showcase'
 import { FinderTools } from './care/Find'
-import { ZoomIn, ZoomOut } from 'lucide-react'
 import { belongs, groupsOf, groupPath, seasons, treads } from '../tyreProfile.js'
 import { TreadPicker, TyreBits, TyreSpecs } from '../TreadPicker'
 import { eventHit, Preferences, Pickup, BranchAvailability } from './review/Shop'
-import { BranchSelector } from './context'
-import { effectiveTaxes } from './billing.js'
 import { CustomerOptions } from './advanced/Engagement'
 import { Lookup } from './advanced/Trade'
 import { Act as TradeAct } from './advanced/Board'
@@ -14,7 +12,6 @@ import { CRM, Backorder } from './suite/CRM'
 import { reminders } from './suite/crm'
 import { Statements } from './Statements.jsx'
 import { PriceButton, Ask, Requests } from './Negotiation'
-import { areas, dateKey } from './domain'
 import { paymentChoices, terms, addDays } from './orders.js'
 import { wallet, redeemLimit, projected } from './rewards.js'
 import { MemberCard } from './MemberCard'
@@ -22,6 +19,8 @@ import { Tracking } from './Tracking'
 import { Garage } from './suite/Garage'
 import React, { useState, useEffect } from 'react'
 import {
+  ZoomIn,
+  ZoomOut,
   ShoppingCart,
   UserRound,
   Heart,
@@ -34,9 +33,21 @@ import {
   Store as Shop,
   Truck,
 } from 'lucide-react'
-import { label, stock, sellable, sum, total, money, item, staff } from './domain'
-import { useApp, Logo, useHash, useLocal, Field, Photo, Badge, SearchBox, Empty, signOut } from './context'
-import { bill } from './billing.js'
+import { areas, dateKey, label, stock, sellable, sum, total, money, item, staff } from './domain'
+import {
+  BranchSelector,
+  useApp,
+  Logo,
+  useHash,
+  useLocal,
+  Field,
+  Photo,
+  Badge,
+  SearchBox,
+  Empty,
+  signOut,
+} from './context'
+import { effectiveTaxes, bill } from './billing.js'
 import { Charges, ContactForm, showDoc } from './Documents'
 import { groupPatterns, filterMatches, product, sizes, unknown } from '../catalogue'
 import { variantPath } from '../routes'
@@ -48,9 +59,7 @@ const basketKey = (id) =>
   'hmtp:basket:' +
   id +
   'hmtp:cart' +
-  (sessionStorage.getItem('hmtp:branch') && sessionStorage.getItem('hmtp:branch') !== 'HQ'
-    ? ':' + sessionStorage.getItem('hmtp:branch')
-    : '')
+  (tab.read('hmtp:branch') && tab.read('hmtp:branch') !== 'HQ' ? ':' + tab.read('hmtp:branch') : '')
 function Quantity({ value, max, update }) {
   return (
     <div className="qty">
@@ -565,7 +574,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
         <button
           className="btn gold"
           onClick={() => {
-            sessionStorage.removeItem('hmtp:session')
+            tab.remove('hmtp:session')
             location.assign('/login/?next=checkout')
           }}
         >
@@ -1019,7 +1028,7 @@ export default function Store({ account }) {
   const count = sum(cart, (l) => l.qty)
   const toggle = (id) => save(wishes.includes(id) ? wishes.filter((x) => x !== id) : [...wishes, id])
   return (
-    <div className="shop" lang={localStorage.getItem('hmtp:lang') || 'en'}>
+    <div className="shop" lang={device.read('hmtp:lang') || 'en'}>
       {db.branchName && (
         <div className="shop-width demo-strip">
           {db.branchName} · {db.settings.address}
@@ -1041,9 +1050,9 @@ export default function Store({ account }) {
             <select
               className="shop-language"
               aria-label="Language"
-              value={localStorage.getItem('hmtp:lang') || 'en'}
+              value={device.read('hmtp:lang') || 'en'}
               onChange={(e) => {
-                localStorage.setItem('hmtp:lang', e.target.value)
+                device.write('hmtp:lang', e.target.value)
                 location.reload()
               }}
             >

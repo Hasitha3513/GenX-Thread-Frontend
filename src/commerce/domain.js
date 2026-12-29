@@ -40,7 +40,8 @@ import { allocate, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
 export const dateKey = (offset = 0) =>
   new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
-export const sum = (items, get) => items.reduce((a, b) => a + get(b), 0)
+import { sum } from '../domain/rules/sum.js'
+export { sum }
 export const total = (lines) => sum(lines, (l) => l.qty * l.price)
 export const money = (n) => 'Rs. ' + Number(n).toLocaleString('en-US')
 export const label = (p) =>

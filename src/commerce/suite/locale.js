@@ -253,6 +253,7 @@ const labels = {
   Available: ['තොග ඇති', 'இருப்பில்'],
   Models: ['මාදිලි', 'மாதிரிகள்'],
 }
-export function t(s, lang = localStorage.getItem('hmtp:lang')) {
+import { device } from '../../services/storage/browser.js'
+export function t(s, lang = device.read('hmtp:lang')) {
   return (lang === 'si' ? labels[s]?.[0] : lang === 'ta' ? labels[s]?.[1] : null) || s
 }

@@ -1,4 +1,4 @@
-import { records, total, ensure, get, amount, required, date, choice, supply, review, days } from './core.js'
+import { records, total, ensure, get, amount, required, choice, supply, review } from './core.js'
 import { returnOptions, putBack } from './returnUnits.js'
 import { addDays } from '../orders.js'
 export function dotDate(dot) {

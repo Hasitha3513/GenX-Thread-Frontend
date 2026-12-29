@@ -191,7 +191,6 @@ function Plans() {
   )
 }
 function Slips() {
-  const { db } = useApp()
   return (
     <div className="stack">
       <a className="btn gold" href="#payroll">

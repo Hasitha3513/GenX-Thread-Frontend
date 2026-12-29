@@ -1,5 +1,5 @@
 import { catalogue, unknown } from '../../catalogue.js'
-import { amount, choice, date, ensure, get, records, required, selling, total } from '../suite/core.js'
+import { amount, choice, date, ensure, get, required, selling } from '../suite/core.js'
 import { photo } from '../suite/stock.js'
 import { bill, effectiveTaxes } from '../billing.js'
 import { freight } from './fleet.js'

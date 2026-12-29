@@ -1,3 +1,4 @@
+import { storedWorkspace, tab } from './services/storage/browser.js'
 import { TreadPicker, TyreBits, useBranchCatalogue } from './TreadPicker'
 import { treads, seasons } from './tyreProfile.js'
 import { Language, useCopy } from './PublicLanguage'
@@ -489,15 +490,7 @@ function ReferenceNote({ category, open, filters }) {
   useEffect(() => {
     function update() {
       try {
-        setStore(
-          category
-            ? branchStoreLink(
-                category,
-                JSON.parse(localStorage.getItem('hmtp:commerce:1')),
-                sessionStorage.getItem('hmtp:branch'),
-              )
-            : '',
-        )
+        setStore(category ? branchStoreLink(category, storedWorkspace(), tab.read('hmtp:branch')) : '')
       } catch {
         setStore('')
       }
