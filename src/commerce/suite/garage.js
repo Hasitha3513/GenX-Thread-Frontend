@@ -2,6 +2,11 @@ import { records, amount, get, ensure, choice, required, date, total, selling } 
 import { photo } from './stock.js'
 const publicDesk = ['Sales', 'Customer']
 export const jobs = ['Fitting', 'Alignment', 'Balancing', 'Puncture repair', 'Inspection', 'Retread', 'Other']
+export function wheelSlots(v) {
+  return Array.from({ length: v.axles }, (_, i) =>
+    i && v.dual ? ['LO', 'LI', 'RI', 'RO'].map((k) => i + 1 + k) : [i + 1 + 'L', i + 1 + 'R'],
+  ).concat(v.spare ? [['Spare']] : [])
+}
 export function positions(axles) {
   return Array.from({ length: axles }, (_, i) => [i + 1 + 'L', i + 1 + 'R']).flat()
 }
@@ -17,7 +22,7 @@ export function lifetime(db, unit) {
     )
   const usage = (kind) =>
     total(
-      fits.filter((f) => f.measure === kind),
+      fits.filter((f) => f.measure === kind && f.position !== 'Spare'),
       (f) => (f.end ?? get(records(db, 'vehicle'), f.vehicle).meter) - f.start,
     )
   return { cost, km: usage('km'), hours: usage('hours'), fits }
@@ -120,7 +125,7 @@ export const workshopActions = {
         'fit',
         {
           vehicle: v.id,
-          position: choice(a.position, positions(v.axles)),
+          position: choice(a.position, wheelSlots(v).flat()),
           unit: x.id,
           measure: v.measure,
           start: v.meter,
@@ -244,6 +249,7 @@ export const workshopActions = {
     ({ a, u, find }) => {
       const x = find('job')
       ensure(['Booked', 'Assigned'].includes(x.status) && (u.role !== 'Customer' || x.party === u.id))
+      if (x.costing?.part) find('part', x.costing.part).qty += x.costing.qty
       return Object.assign(x, { status: 'Cancelled', note: required(a.note) })
     },
   ],

@@ -35,6 +35,7 @@ test('React screens render for representative demo roles and all storefront lang
   for (const route of [
     'shared',
     'sourcing',
+    'service',
     'owner',
     'insights',
     'payroll',

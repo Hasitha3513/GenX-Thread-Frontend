@@ -20,6 +20,7 @@ export function allocate(db, p, qty, place, ref, day, next, options) {
     let need = -qty
     const result = []
     for (const b of rows) {
+      if (b.recall) continue
       if (options.batchId && options.batchId !== b.id) continue
       const n = Math.min(b[place], need)
       if (n) {

@@ -119,3 +119,60 @@ test('G13–15 reconcile landing charges, FIFO bin verification and short interb
   s.op('Receive transfer', { id, qty: 1 })
   assert.throws(() => s.op('Receive transfer', { id, qty: 1 }))
 })
+import { wheelSlots, affected } from '../src/commerce/advanced/service.js'
+test('G16 recall holds remaining lots and traces sold invoices', () => {
+  const s = setup(),
+    doc = s.sale(),
+    batch = 'OPEN-' + s.p.id
+  const id = s.op('Recall batch', { batch, note: 'supplier' })
+  assert.throws(() => s.sale(), /recall/)
+  assert.ok(affected(s.db, batch).some((x) => x.id === doc))
+  assert.throws(() => s.op('Close recall', { id, note: 'Release' }))
+  for (const d of affected(s.db, batch))
+    s.op('Log recall response', { id, doc: d.id, status: 'Checked', note: 'Inspected' })
+  s.op('Close recall', { id, note: 'Supplier confirmed' })
+  s.sale()
+})
+test('G17–20 dual fitment, engine-hour plans, partial warranty and job profit', () => {
+  const s = setup(),
+    party = s.party
+  const v = s.op('Add vehicle', {
+    name: 'TR1',
+    size: s.p.size,
+    model: 'Truck',
+    party,
+    axles: 2,
+    measure: 'hours',
+    meter: 20,
+  })
+  s.op('Wheel layout', { id: v, rear: 'Dual', spare: 'Yes' })
+  assert.equal(wheelSlots(s.rows('vehicle')[0]).flat().length, 7)
+  const id = s.op('Plan maintenance', { vehicle: v, task: 'Rotation', interval: 200 })
+  s.op('Log maintenance', { id, meter: 225, note: 'Done' })
+  assert.equal(s.rows('maintenance')[0].next, 425)
+  const job = s.op('Book service', {
+    vehicle: v,
+    party,
+    service: 'Fitting',
+    mode: 'Workshop',
+    location: 'HQ',
+    visit: dateKey(),
+  })
+  s.op('Assign technician', { id: job, technician: 'A', slot: '09:30' })
+  const part = s.op('Add workshop part', { name: 'Valve', cost: 4000, qty: 2 })
+  s.op('Cost job', { id: job, part, qty: 1, bay: 'B', rate: 1500, hours: 2, travel: 0 })
+  s.op('Complete job', { id: job, amount: 15000, note: 'Done' })
+  assert.equal(s.rows('job')[0].costing.total, 7000)
+  const unit = s.op('Register serial', {
+    serial: 'QQ-1',
+    batch: 'OPEN-' + s.p.id,
+    dot: '1225',
+    warranty: 400,
+  })
+  s.sale()
+  const claim = s.op('Open claim', { unit, note: 'Wear' })
+  s.op('Inspect claim', { id: claim, note: 'Review' })
+  s.op('Partial award', { id: claim, cost: 100000, rate: 60, note: 'Agreement 1' })
+  assert.equal(s.rows('claim')[0].award.customer, 40000)
+  assert.throws(() => s.op('Close supplier claim', { id: claim, amount: 60001, note: 'Payment' }))
+})

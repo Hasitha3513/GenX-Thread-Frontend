@@ -310,7 +310,7 @@ export const inventoryActions = {
     ({ a, find, cash }) => {
       const r = find('claim')
       ensure(r.status === 'Supplier pending')
-      r.recovered = amount(a.amount, 0)
+      r.recovered = amount(a.amount, 0, r.award?.covered ?? 1e10)
       r.reference = required(a.note)
       cash(r.recovered, 'Other income', r.id, 'Bank transfer', 'Warranty reimbursement')
       r.status = 'Closed'

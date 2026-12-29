@@ -205,7 +205,9 @@ function post(db, u, a, day, approved = false) {
   }
   function take(p, qty, reason, ref, line) {
     check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
-    const counter = Math.min(p.shop, qty)
+    const held = db.batches.filter((b) => b.sku === p.id && b.recall)
+    check(stock(p) - sum(held, (b) => b.shop + b.depot) >= qty, 'Batch recall blocks this quantity.')
+    const counter = Math.min(p.shop - sum(held, (b) => b.shop), qty)
     const parts = []
     if (counter) parts.push(...move(p, -counter, reason, ref))
     if (counter < qty) parts.push(...move(p, counter - qty, reason, ref, 'depot'))
@@ -733,6 +735,14 @@ function post(db, u, a, day, approved = false) {
     const sale = d.type === 'Sale',
       purchase = d.type === 'Purchase'
     if (!staff(u)) check(sale && d.party === user, 'This order belongs to another customer.')
+    if (
+      (type === 'fulfil' && d.status === 'Ready') ||
+      (type === 'route' && ['Dispatch', 'Deliver'].includes(a.step))
+    )
+      check(
+        !d.lines.some((l) => l.parts?.some((p) => db.batches.find((b) => b.id === p.batch)?.recall)),
+        'Recall hold on this invoice.',
+      )
     if (type === 'assign' || type === 'route') {
       check(
         sale && d.delivery === 'Delivery' && ['Placed', 'Confirmed', 'Ready'].includes(d.status),

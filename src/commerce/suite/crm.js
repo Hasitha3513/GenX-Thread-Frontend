@@ -25,7 +25,14 @@ export function reserved(db, sku, day) {
     (d) => d.lines.find((l) => l.id === sku)?.qty || 0,
   )
 }
-export const free = (db, p, day) => p.shop + p.depot - reserved(db, p.id, day)
+export const free = (db, p, day) =>
+  p.shop +
+  p.depot -
+  reserved(db, p.id, day) -
+  total(
+    db.batches.filter((b) => b.sku === p.id && b.recall),
+    (b) => b.shop + b.depot,
+  )
 export function storeData(db, id, day) {
   return {
     ...db,

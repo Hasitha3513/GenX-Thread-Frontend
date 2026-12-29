@@ -7,7 +7,9 @@ import { crmActions } from './crm.js'
 import { managementActions } from './management.js'
 import { sharedActions } from '../advanced/shared.js'
 import { sourcingActions } from '../advanced/sourcing.js'
+import { serviceActions } from '../advanced/service.js'
 const operations = {
+  ...serviceActions,
   ...sourcingActions,
   ...sharedActions,
   ...managementActions,
