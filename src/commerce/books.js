@@ -20,6 +20,8 @@ const validDay = (s) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s)
 export function journalAction(db, a, user, day, next) {
   if (a.type === 'period') {
+    if (db.yearEnd && (!a.through || a.through < db.yearEnd))
+      throw Error('A closed financial year cannot be reopened here.')
     if (a.through && (!validDay(a.through) || a.through >= day))
       throw Error('Only previous days can be closed.')
     db.closedThrough = a.through || ''
@@ -98,6 +100,7 @@ export function ledger(db, from = '', to = '9999') {
       Cancellation: advance,
       Procurement: ap,
       Import: inventory,
+      Asset: 'Equipment',
       Expense: 'Operating expenses',
       'Other income': 'Other income',
     }[c.category]
@@ -119,6 +122,7 @@ export function ledger(db, from = '', to = '9999') {
     const date = r.resolved || r.date
     pair(date, r.id, pool, 'Sales', r.net ?? r.delta, 'Return or exchange')
     pair(date, r.id, pool, 'Output tax', r.tax, 'Return tax')
+    if (r.credit) pair(date, r.id, pool, ar, r.credit, 'Offset unpaid invoice')
     levy(date, r.id, r.levy)
     const original = db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)
     const restored = r.restock ? (r.returnCost ?? (original?.cost || 0) * r.qty) : 0
@@ -132,6 +136,11 @@ export function ledger(db, from = '', to = '9999') {
     }
   for (const r of db.ops || [])
     if (r.kind === 'supplierReturn') pair(r.date, r.id, ap, inventory, r.amount, r.reason)
+  for (const r of db.ops || []) {
+    if (r.kind === 'opening') pair(r.asOf, r.id, r.debit, r.credit, r.amount, r.note)
+    if (r.kind === 'depreciation')
+      pair(r.date, r.id, 'Depreciation expense', 'Accumulated depreciation', r.amount, r.asset)
+  }
   for (const j of db.journals)
     if (j.status === 'Posted') pair(j.date, j.id, j.debit, j.credit, j.amount, j.note)
   return rows.sort((a, b) => b.date.localeCompare(a.date))

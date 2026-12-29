@@ -1,4 +1,5 @@
 import { Serials, Warehouse, Claims } from '../suite/Stock'
+import { Financials, Limits } from '../suite/Finance'
 import { POS, Tills, Suppliers, Bank } from '../suite/Counter'
 import { PettyCash } from './PettyCash'
 import { pettyBalance } from '../petty.js'
@@ -77,6 +78,8 @@ const sections = [
       ['serials', 'Tyre passports', Layers],
       ['warehouse', 'Stock control', Boxes],
       ['claims', 'Warranty claims', BookOpen],
+      ['financials', 'Financial planning', Calculator],
+      ['authorise', 'Spending limits', HandCoins],
       ['supLedger', 'Supplier ledger', BookUser],
     ],
   ],
@@ -417,6 +420,10 @@ function MainView({ page, selected, notices, period, setPeriod }) {
       return <Warehouse />
     case 'claims':
       return <Claims />
+    case 'financials':
+      return <Financials />
+    case 'authorise':
+      return <Limits />
     case 'pos':
       return <POS />
     case 'tills':

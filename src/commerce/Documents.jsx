@@ -336,7 +336,7 @@ export function ReturnForm({ d }) {
       />
       <Field
         title="Resolution"
-        options={['Refund', 'Exchange']}
+        options={openBalance(d) ? ['Credit outstanding balance'] : ['Refund', 'Exchange']}
         onChange={(e) => change(e.target.value === 'Exchange')}
       />
       {swap && (
@@ -376,7 +376,10 @@ export function Document({ id }) {
   }
   const cancelled = d.status === 'Cancelled',
     canReturn =
-      sale && d.status === 'Completed' && openBalance(d) === 0 && d.lines.some((l) => unitsLeft(db, d, l) > 0)
+      sale &&
+      d.status === 'Completed' &&
+      (staff(user) || openBalance(d) === 0) &&
+      d.lines.some((l) => unitsLeft(db, d, l) > 0)
   const title = quote
     ? 'Quotation'
     : sale

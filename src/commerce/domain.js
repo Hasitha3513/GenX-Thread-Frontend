@@ -1,3 +1,4 @@
+import { gate } from './suite/finance.js'
 import { issueUnits, releaseUnits, validateUnits } from './suite/stock.js'
 import { operation } from './suite/actions.js'
 import { drawer } from './suite/counter.js'
@@ -93,6 +94,22 @@ function post(db, u, a, day) {
   check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
+  const reason = gate(db, u, a)
+  if (reason) {
+    const id = next('AUTH')
+    db.ops.unshift({
+      id,
+      date: day,
+      user,
+      kind: 'approval',
+      reason,
+      status: 'Pending',
+      action: structuredClone(a),
+    })
+    db.history.unshift({ id: next('LOG'), event: reason + ' submitted', ref: id, date: day, user })
+    return id
+  }
+
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
     if (amount) {
       const shift = method === 'Cash' && !note.startsWith('Collected on delivery') && drawer(db, user)
@@ -325,7 +342,18 @@ function post(db, u, a, day) {
   let ref = '',
     event = type
   if (type === 'operation') {
-    const result = operation({ db, u, a, day, next, cash, make, move, take })
+    const result = operation({
+      db,
+      u,
+      a,
+      day,
+      next,
+      cash,
+      make,
+      move,
+      take,
+      execute: (action) => post(db, u, action, day),
+    })
     ref = result.ref
     event = result.event
   } else if (['petty', 'pettyReview', 'pettyReverse', 'pettySettings'].includes(type)) {
@@ -661,7 +689,15 @@ function post(db, u, a, day) {
       releaseUnits(db, r.doc, r.sku, r.qty, a.restock)
       r.restock = !!a.restock
       Object.assign(r, adjustment(db, r, swap))
-      cash(r.delta, swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
+      const orig = locate(db.docs, r.doc)
+      if (openBalance(orig) > 0) {
+        check(payable(db, orig) === openBalance(orig), 'Resolve pending cheques first.')
+        r.credit = Math.min(openBalance(orig), Math.max(0, -r.delta))
+        orig.returnCredit = (orig.returnCredit || 0) + r.credit
+        orig.paid += r.credit
+        if (orig.paid === orig.total) orig.settled = day
+      }
+      cash(r.delta + (r.credit || 0), swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
       r.resolved = day
     }
     event = 'Return ' + r.status.toLowerCase()
@@ -834,7 +870,7 @@ function post(db, u, a, day) {
       }
     } else if (type === 'request' || type === 'return') {
       check(
-        sale && d.status === 'Completed' && d.paid === d.total,
+        sale && d.status === 'Completed' && (d.paid === d.total || (type === 'return' && !a.exchange)),
         'Complete the sale and its payment before returning items.',
       )
       const l = locate(d.lines, a.sku)

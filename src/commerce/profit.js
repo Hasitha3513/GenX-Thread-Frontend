@@ -33,7 +33,12 @@ export function profit(db, from, to) {
     cash.filter((c) => c.category === 'Expense'),
     (c) => c.amount,
   )
-  const journals = journalImpact(db, from, to)
+  const journals =
+    journalImpact(db, from, to) -
+    sum(
+      (db.ops || []).filter((x) => x.kind === 'depreciation' && within(x.date)),
+      (x) => x.amount,
+    )
   const net = gross + other - expenses - writeoffs - levy + journals
   const capital = db.settings.capital
   return {

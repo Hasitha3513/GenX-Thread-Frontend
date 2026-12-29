@@ -47,6 +47,8 @@ export const grants = {
 for (const role of ['Manager', 'Sales', 'Accounts', 'Inventory', 'Customer']) grants[role].push('operation')
 const pages = {
   Accounts: [
+    'authorise',
+    'financials',
     'tills',
     'banking',
     'supLedger',
@@ -65,6 +67,7 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'authorise',
     'claims',
     'serials',
     'pos',
@@ -84,6 +87,7 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'authorise',
     'claims',
     'warehouse',
     'serials',

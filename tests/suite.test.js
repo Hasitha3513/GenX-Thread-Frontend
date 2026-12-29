@@ -137,3 +137,73 @@ test('Standalone import updates lot value and bank once', () => {
   assert.equal(s.db.cash[0].amount, -240800)
   assert.throws(() => s.op('Receive import', data))
 })
+import { sheet, payables, forecast, contribution } from '../src/commerce/suite/finance.js'
+import { statement } from '../src/commerce/statements.js'
+import { ledger } from '../src/commerce/books.js'
+test('Credit return offsets receivables without a fictitious refund', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    n = s.db.cash.length
+  const id = s.post({ type: 'Sale', party: 'customer', lines: [{ id: p.id, qty: 2 }], method: 'On account' })
+  const r = s.post({ type: 'return', id, qty: 1, sku: p.id, reason: 'Size' }, 'sales')
+  s.post({ type: 'resolve', id: r, approve: true, restock: true })
+  assert.equal(s.db.cash.length, n)
+  assert.equal(openBalance(s.db.docs[0]), p.price)
+  assert.equal(s.db.returns[0].credit, p.price)
+  assert.equal(ledger(s.db).find((x) => x.ref === r && x.credit === 'Trade receivables').amount, p.price)
+})
+test('Expense and discount review queues revalidate and post exactly once', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    n = s.db.docs.length
+  s.op('Set limits', { margin: 15, expense: 1000, purchase: 0, terms: 30 })
+  const id = s.post(
+    { type: 'Sale', party: 'customer', lines: [{ id: p.id, qty: 1, price: p.cost }], method: 'Cash' },
+    'sales',
+  )
+  assert.equal(s.db.docs.length, n)
+  assert.throws(() => s.op('Review request', { id, approve: true }, 'sales'))
+  s.op('Review request', { id, approve: true })
+  assert.equal(s.db.docs.length, n + 1)
+  assert.throws(() => s.op('Review request', { id, approve: true }))
+  const ex = s.post(
+    {
+      type: 'entry',
+      amount: 2000,
+      method: 'Cash',
+      category: 'Transport',
+      direction: 'Expense',
+      note: 'test',
+    },
+    'accounts',
+  )
+  s.op('Review request', { id: ex, approve: false })
+  assert.notEqual(s.db.cash[0].amount, -2000)
+})
+test('Asset, opening, cash plan and fiscal snapshot carry through balance sheet', () => {
+  const s = scenario()
+  s.op('Opening balance', {
+    asOf: dateKey(-50),
+    debit: 'Cash & bank',
+    credit: 'Owner equity',
+    amount: 500000,
+    note: 'Start',
+  })
+  const id = s.op('Register asset', {
+    name: 'Press',
+    category: 'Equipment',
+    value: 120000,
+    months: 12,
+    residual: 0,
+  })
+  s.op('Depreciate', { id })
+  assert.throws(() => s.op('Depreciate', { id }))
+  const { totals } = sheet(s.db)
+  assert.equal(totals.Assets, totals.Liabilities + totals.Equity)
+  assert.ok(payables(s.db, dateKey()).length)
+  assert.ok(contribution(s.db, 'Brand').length)
+  s.op('Plan cash flow', { direction: 'Out', due: dateKey(10), note: 'Rent', amount: 5000 })
+  assert.equal(forecast(s.db, dateKey(), 30).scheduled, -5000)
+  s.op('Close year', { through: dateKey(-1), note: 'Checked' })
+  assert.throws(() => s.post({ type: 'period', through: '' }))
+})

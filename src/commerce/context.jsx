@@ -130,6 +130,10 @@ export function Provider({ children }) {
       return false
     }
     close()
+    if (result.ref?.startsWith('AUTH-')) {
+      notify('Sent to manager for approval · ' + result.ref)
+      return true
+    }
     if (callback) callback(result.ref)
     if (success) notify(success)
     return true

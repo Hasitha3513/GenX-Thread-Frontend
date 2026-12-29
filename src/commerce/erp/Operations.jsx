@@ -666,6 +666,7 @@ function Review({ r }) {
   const { db, run, user } = useApp()
   const replacement = item(db, r.exchange)
   const adjustment = r.status === 'Pending' ? returnAmounts(db, r, replacement).delta : r.delta
+  const credit = Math.min(openBalance(db.docs.find((d) => d.id === r.doc)), Math.max(0, -adjustment))
   const pending = r.status === 'Pending' && permit(user, 'resolve')
   const [restock, toggle] = useState(false)
   return (
@@ -687,7 +688,8 @@ function Review({ r }) {
         <>
           <div className="hint">
             {adjustment > 0 ? 'Collect ' : 'Refund '}
-            {money(Math.abs(adjustment))} on approval. This records a demo cash entry.
+            {money(Math.abs(adjustment) - credit)} on approval.{' '}
+            {credit > 0 && 'Invoice credit ' + money(credit)}
           </div>
           <label className="row">
             <input type="checkbox" checked={restock} onChange={(e) => toggle(e.target.checked)} /> Inspected
@@ -723,11 +725,11 @@ function Review({ r }) {
 }
 export function Returns() {
   const { db, show } = useApp()
-  const valid = db.docs.filter((d) => d.type === 'Sale' && d.status === 'Completed' && !openBalance(d))
+  const valid = db.docs.filter((d) => d.type === 'Sale' && d.status === 'Completed')
   return (
     <Page
       title="Returns & exchanges"
-      note="Review a refund or replacement against a paid invoice."
+      note="Credits reduce the unpaid balance first. Exchanges require a settled invoice."
       actions={
         <button
           className="btn gold"
