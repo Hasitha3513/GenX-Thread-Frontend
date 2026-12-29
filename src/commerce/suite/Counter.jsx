@@ -29,8 +29,11 @@ export function POS() {
     [hold, resume] = useState('')
   const till = drawer(db, user.id),
     methods = db.tenders.counter.filter((m) => ['Cash', 'Bank transfer', 'Card demo'].includes(m))
+  const [credit, trade] = useState('')
+  const credits = records(db, 'buyback').filter((x) => x.party === party && x.status === 'Available')
+  const buyback = credits.find((c) => c.id === credit)
   const lines = cart.map((l) => ({ ...l, price: item(db, l.id).price })),
-    invoice = bill(lines, db.taxes)
+    invoice = bill(lines, db.taxes, false, buyback?.value || 0)
   const left = invoice.grand - total(Object.values(pay), Number)
   const products = db.products.filter((p) => sellable(p) && stock(p) > 0)
   const holds = records(db, 'hold').filter(
@@ -39,6 +42,7 @@ export function POS() {
   function reset() {
     set([])
     resume('')
+    trade('')
     tender({})
   }
   function change(p, n) {
@@ -113,6 +117,19 @@ export function POS() {
               </div>
             )
           })}
+          {!!credits.length && (
+            <Picker
+              title="Trade-in"
+              rows={credits}
+              value={buyback?.id}
+              set={(v) => {
+                trade(v)
+                tender({})
+              }}
+              all="No trade-in"
+              format={(r) => r.serial + ' · ' + money(r.value)}
+            />
+          )}
           <Charges invoice={invoice} />
           <div className="between">
             <h2>Total</h2>
@@ -145,12 +162,24 @@ export function POS() {
             </Button>
             <Button
               primary
-              disabled={!till || !cart.length || left !== 0}
+              disabled={!till || !cart.length || left !== 0 || invoice.grand <= 0}
               onClick={() =>
-                run({ type: 'operation', op: 'POS sale', lines, party, hold, payments: pay }, null, (id) => {
-                  reset()
-                  showDoc(show, id)
-                })
+                run(
+                  {
+                    type: 'operation',
+                    op: 'POS sale',
+                    buyback: buyback?.id,
+                    lines,
+                    party,
+                    hold,
+                    payments: pay,
+                  },
+                  null,
+                  (id) => {
+                    reset()
+                    showDoc(show, id)
+                  },
+                )
               }
             >
               Complete sale

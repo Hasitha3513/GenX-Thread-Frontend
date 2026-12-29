@@ -115,7 +115,24 @@ export const counterActions = {
         )
         amount(v)
       }
-      const d = make('Sale', { party: a.party, lines, method: splits[0][0], pos: true })
+      const credit = a.buyback ? find('buyback', a.buyback) : null
+      if (credit)
+        ensure(
+          credit.party === a.party && credit.status === 'Available',
+          'Check trade-in ownership and status.',
+        )
+      const d = make('Sale', {
+        party: a.party,
+        lines,
+        method: splits[0][0],
+        pos: true,
+        tradeIn: credit?.value || 0,
+      })
+      if (credit) {
+        credit.status = 'Used'
+        credit.invoice = d.id
+        d.tradeIn = credit.id
+      }
       ensure(total(splits, (p) => Number(p[1])) === d.total, 'Payments must add up to the bill total.')
       if (a.hold) {
         const h = find('hold', a.hold)

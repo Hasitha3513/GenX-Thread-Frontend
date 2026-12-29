@@ -225,7 +225,15 @@ function post(db, u, a, day) {
     const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
     check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
     const fee = delivery && !member.free ? db.settings.fee : 0
-    const invoice = type === 'convert' ? src.bill || bill(lines, []) : bill(lines, db.taxes, buy, redeemed)
+    const invoice =
+      type === 'convert'
+        ? src.bill || bill(lines, [])
+        : bill(
+            lines,
+            db.taxes,
+            buy,
+            redeemed + (type === 'operation' && a.op === 'POS sale' ? src.tradeIn || 0 : 0),
+          )
     const amount = number(invoice.grand + fee, 1, 1000000000000)
     if (online && src.expectedTotal != null)
       check(src.expectedTotal === amount, 'The total changed. Review the order.')

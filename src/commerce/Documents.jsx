@@ -102,7 +102,7 @@ export function Charges({ invoice }) {
     <>
       {invoice.discount > 0 && (
         <div className="between">
-          <span>Points discount</span>
+          <span>Discount</span>
           <strong>−{money(invoice.discount)}</strong>
         </div>
       )}

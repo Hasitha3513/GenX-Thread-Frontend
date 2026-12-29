@@ -1,3 +1,4 @@
+import { Life } from './Life'
 import React, { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -79,6 +80,7 @@ export function Passport({ id }) {
             {c.id} · {c.status} · {c.note}
           </p>
         ))}
+      <Life unit={x} />
       <Print />
     </div>
   )

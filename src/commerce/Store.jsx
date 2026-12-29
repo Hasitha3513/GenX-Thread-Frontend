@@ -5,6 +5,7 @@ import { paymentChoices, terms, addDays } from './orders.js'
 import { wallet, redeemLimit, projected } from './rewards.js'
 import { MemberCard } from './MemberCard'
 import { Tracking } from './Tracking'
+import { Garage } from './suite/Garage'
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -626,6 +627,12 @@ function Cart({ cart: standard, setCart, checkout, dealId }) {
 
 function Account({ current, cart, setCart }) {
   const { user, db, show } = useApp()
+  if (current === 'garage')
+    return (
+      <main className="shop-width section">
+        <Garage />
+      </main>
+    )
   if (current === 'statement' && db.statements.customer)
     return (
       <main className="shop-width section">
@@ -646,6 +653,9 @@ function Account({ current, cart, setCart }) {
       <div className="between wrap">
         <h1>Hi, {person?.name || user.name}</h1>
         <div className="row wrap">
+          <a className="btn" href="#garage">
+            My garage
+          </a>
           {db.statements.customer && (
             <a href="#statement" className="btn dark">
               My statement

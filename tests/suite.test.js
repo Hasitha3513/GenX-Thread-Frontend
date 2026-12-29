@@ -207,3 +207,53 @@ test('Asset, opening, cash plan and fiscal snapshot carry through balance sheet'
   s.op('Close year', { through: dateKey(-1), note: 'Checked' })
   assert.throws(() => s.post({ type: 'period', through: '' }))
 })
+import { lifetime } from '../src/commerce/suite/garage.js'
+test('Fitment, meter readings, removal and retreading preserve tyre lifetime', () => {
+  const s = scenario(),
+    unit = issued(s),
+    p = s.db.products[0]
+  const vehicle = s.op(
+    'Add vehicle',
+    { name: 'HM07', model: 'Loader', size: p.size, axles: 2, meter: 1120, measure: 'hours' },
+    'customer',
+  )
+  const fit = s.op('Fit tyre', { unit, vehicle, position: '1L' })
+  assert.throws(() => s.op('Fit tyre', { unit, vehicle, position: '2L' }))
+  assert.throws(() => s.op('Record work', { unit, service: 'Retread', cost: 500, note: 'R1' }))
+  s.op('Inspect tyre', { unit, depth: 6, pressure: 32, condition: 'Monitor', note: 'OK' })
+  s.op('Update meter', { id: vehicle, meter: 1220 }, 'customer')
+  s.op('Remove tyre', { id: fit, note: 'Scheduled' })
+  s.op('Record work', { unit, service: 'Retread', cost: 500, note: 'R1' })
+  const life = lifetime(s.db, records(s.db, 'unit')[0])
+  assert.equal(life.hours, 100)
+  assert.equal(life.cost, p.price + 500)
+})
+test('Mobile job completion posts cash once and buyback reduces a single POS sale', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    party = 'customer'
+  const vehicle = s.op('Add vehicle', {
+    party,
+    name: 'LORRY',
+    model: 'Truck',
+    size: p.size,
+    axles: 2,
+    meter: 0,
+    measure: 'km',
+  })
+  const id = s.op(
+    'Book service',
+    { vehicle, service: 'Fitting', location: 'Kandy', mode: 'Mobile', visit: dateKey() },
+    'customer',
+  )
+  s.op('Assign technician', { id, technician: 'Sam', slot: '14:00' })
+  s.op('Complete job', { id, amount: 5000, note: 'Completed' })
+  assert.throws(() => s.op('Complete job', { id, amount: 5000, note: 'Completed' }))
+  assert.equal(s.db.cash[0].amount, 5000)
+  const buyback = s.op('Issue buyback', { party, serial: 'ABC', note: 'Worn', value: 1000 })
+  s.op('Open till', { float: 100 })
+  const sale = { party, lines: [{ id: p.id, qty: 1 }], payments: { Cash: p.price - 1000 }, buyback }
+  s.op('POS sale', sale)
+  assert.equal(s.db.docs[0].total, p.price - 1000)
+  assert.throws(() => s.op('POS sale', sale))
+})

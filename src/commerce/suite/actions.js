@@ -2,7 +2,8 @@ import { records, ensure, get } from './core.js'
 import { counterActions } from './counter.js'
 import { inventoryActions } from './stock.js'
 import { financeActions } from './finance.js'
-const operations = { ...financeActions, ...inventoryActions, ...counterActions }
+import { workshopActions } from './garage.js'
+const operations = { ...workshopActions, ...financeActions, ...inventoryActions, ...counterActions }
 export function operation(ctx) {
   const { db, u, a, day, next } = ctx
   const entry = Object.hasOwn(operations, a.op) && operations[a.op]
