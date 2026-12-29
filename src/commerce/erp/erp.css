@@ -756,3 +756,42 @@
 .erp .panel {
   overflow-wrap: anywhere;
 }
+.agent-cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+}
+.score {
+  font-size: 0.94rem;
+}
+.score > div:last-child {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.target {
+  padding: 18px;
+  border-radius: 12px;
+  background: #18212d;
+  color: white;
+}
+.target b {
+  font-size: 1.4rem;
+}
+.target small {
+  color: #d4dae4;
+}
+.target span {
+  color: #ffcc58;
+  font-weight: bold;
+}
+.target progress {
+  width: 100%;
+  height: 9px;
+  display: block;
+  accent-color: var(--gold);
+  margin: 12px 0;
+}
+.page-head input[type='month'] {
+  max-width: 185px;
+}

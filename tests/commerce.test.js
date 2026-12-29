@@ -422,3 +422,30 @@ test('new territories route future orders and prevent disabling an assigned agen
   perform('agent', { ...details, id, active: false })
   assert.throws(() => checkout({ area: 'Negombo' }))
 })
+import { earnings } from '../src/commerce/performance.js'
+test('agent pay excludes delivery, prevents duplicate payout and flags returns after pay', () => {
+  const { db, perform, doc, cash } = setup()
+  const agent = 'agent',
+    month = dateKey().slice(0, 7),
+    target = 1
+  const score = () => earnings(db(), agent, month)
+  const plan = { agent, month, target, rate: '2.5', bonus: 1000, benefit: 'Fuel' }
+  perform('plan', plan)
+  const before = score().sales,
+    d = db().docs.find((x) => x.delivery === 'Delivery')
+  for (const step of ['Accept', 'Prepare', 'Dispatch', 'Deliver'])
+    perform('route', { id: d.id, step, collected: d.total, note: 'Signed' })
+  assert.equal(score().sales - before, d.total - d.fee)
+  const payment = { agent, month, amount: score().balance },
+    current = cash()
+  assert.equal(payment.amount, Math.round(score().sales * 0.025) + 1000)
+  assert.throws(() => perform('payout', payment, 'sales'))
+  perform('payout', payment)
+  assert.equal(current - cash(), payment.amount)
+  assert.throws(() => perform('payout', payment))
+  assert.throws(() => perform('plan', plan))
+  const ref = perform('return', { id: d.id, qty: 1, sku: doc(d.id).lines[0].id, reason: 'Wrong size' })
+  perform('resolve', { id: ref, approve: true, restock: true })
+  assert.equal(score().sales, before)
+  assert.ok(score().balance < 0)
+})

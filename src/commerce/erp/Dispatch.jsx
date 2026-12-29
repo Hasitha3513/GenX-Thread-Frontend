@@ -1,3 +1,4 @@
+import { Performance } from './Performance'
 import React, { useState } from 'react'
 import { Truck, MapPin, Plus, Phone, LogOut } from 'lucide-react'
 import { useApp, Field, Form, Empty, Badge, Logo, signOut, SearchBox } from '../context'
@@ -301,7 +302,16 @@ export function AgentPortal() {
           <LogOut /> Sign out
         </button>
       </header>
-      <main className="agent-main stack">{agent ? <Dispatch /> : <Empty>Agent inactive</Empty>}</main>
+      <main className="agent-main stack">
+        {agent ? (
+          <>
+            <Performance />
+            <Dispatch />
+          </>
+        ) : (
+          <Empty>Agent inactive</Empty>
+        )}
+      </main>
     </div>
   )
 }

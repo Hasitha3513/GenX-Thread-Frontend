@@ -1,5 +1,6 @@
 import { inventory, unknown, machines } from '../catalogue.js'
 
+import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
 import { allocate, sliceParts, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
@@ -328,6 +329,44 @@ function post(db, u, a, day) {
       address: a.address || '',
     })
     event = type === 'supplier' ? 'Supplier saved' : 'Customer saved'
+  } else if (type === 'plan' || type === 'payout') {
+    const agent = locate(db.agents, a.agent).id,
+      month = required(a.month)
+    check(/^\d{4}-(0[1-9]|1[0-2])$/.test(month), 'Choose a valid month.')
+    const performance = earnings(db, agent, month)
+    if (type === 'plan') {
+      check(!performance.paid, 'This plan already has payouts.')
+      const rate = Number(a.rate)
+      check(
+        a.rate !== '' &&
+          Number.isFinite(rate) &&
+          rate >= 0 &&
+          rate <= 100 &&
+          Math.abs(rate * 100 - Math.round(rate * 100)) < 1e-8,
+        'Use a rate from 0 to 100 with up to two decimals.',
+      )
+      ref = agent + '-' + month
+      upsert(db.plans, {
+        id: ref,
+        agent,
+        month,
+        target: number(a.target),
+        rate,
+        bonus: number(a.bonus, 0),
+        benefit: required(a.benefit),
+      })
+      event = 'Agent plan updated'
+    } else {
+      const amount = performance.balance
+      check(
+        amount > 0 && amount === Number(a.amount) && month <= day.slice(0, 7),
+        'Review the current payout balance.',
+      )
+      ref = next('PAY')
+      db.payouts.unshift({ id: ref, date: day, agent, month, amount, plan: performance.plan, user })
+      cash(-amount, 'Expense', ref, 'Cash', 'Agent incentive · ' + agent + ' · ' + month)
+      event = 'Agent incentive paid'
+    }
   } else if (type === 'agent') {
     const agent = a.id ? locate(db.agents, a.id) : { id: next('agent') }
     const zones = [
@@ -362,6 +401,7 @@ function post(db, u, a, day) {
       check(c.status === 'Deposited' && c.amount <= openBalance(d), 'Deposit before clearing.')
       cash(c.amount, 'Sales', d.id, 'Cheque', c.id)
       d.paid += c.amount
+      if (!openBalance(d)) d.settled = day
     } else if (a.status === 'Bounced' || a.status === 'Withdrawn') {
       check(a.status === (c.status === 'Pending' ? 'Withdrawn' : 'Bounced'), 'Invalid cheque transition.')
       c.reason = required(a.reason)
@@ -556,6 +596,7 @@ function post(db, u, a, day) {
         event = 'Cheque received'
       } else {
         d.paid += amt
+        if (!openBalance(d)) d.settled = day
         cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
         event = 'Payment recorded'
       }

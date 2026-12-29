@@ -5,6 +5,8 @@ export function upgrade(db) {
     { id: 'agent2', name: 'Anu Fernando', phone: '077 000 0022', areas: ['Kandy', 'Matale'], active: true },
     { id: 'agent3', name: 'Dilan Perera', phone: '077 000 0023', areas: ['Galle', 'Matara'], active: true },
   ]
+  db.payouts ??= []
+  db.plans ??= []
   db.cheques ??= []
   db.batches ??= db.products.map((p) => ({
     id: 'OPEN-' + p.id,

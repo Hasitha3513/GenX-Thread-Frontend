@@ -4,6 +4,7 @@ import {
   Boxes,
   Layers,
   Truck,
+  Target,
   MapPinned,
   FileText,
   ShoppingCart,
@@ -36,6 +37,7 @@ import { Page, Batches, Inventory, Movements, Docs, People, Returns, NewDoc, ope
 import { Finance, Reports, Settings as Preferences } from './Finance'
 import { Cheques } from './Cheques'
 import { Dispatch, AgentPortal } from './Dispatch'
+import { Performance } from './Performance'
 import './erp.css'
 
 const sections = [
@@ -72,6 +74,7 @@ const sections = [
   [
     'Management',
     [
+      ['performance', 'Agent incentives', Target, 'M'],
       ['finance', 'Income & expenses', Wallet, 'M'],
       ['reports', 'Reports', ChartNoAxesCombined, 'M'],
       ['history', 'Activity log', History, 'M'],
@@ -371,6 +374,8 @@ function MainView({ page, notices }) {
       return <Cheques />
     case 'dispatch':
       return <Dispatch />
+    case 'performance':
+      return <Performance />
     case 'finance':
       return <Finance />
     case 'reports':
