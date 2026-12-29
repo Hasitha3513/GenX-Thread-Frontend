@@ -88,6 +88,10 @@ In **Spending limits**, set a minimum line margin from 1 to 99 percent (0 turns 
 
 Manager reviews staff and customer requests. Accounts uses Spending limits to review a manager’s own low-margin or discount request. The requester cannot decide it. Approval repeats validation as the original operator. A changed floor, total, line cost, assigned serial or POS till requires rejection and resubmission. A quote or offer uses an estimated discount check before sale, followed by the final invoice check.
 
+### Exact returns (G04)
+
+In **Returns & exchanges** or **Approval centre**, review the return. Scan the tyre QR with a keyboard scanner or select each serial on the physical tyres. Mixed invoice lines require explicit confirmation of any untagged quantity. Fitted tyres, tyres under an open claim, wrong or repeated serials and already returned units cannot be released. Only the selected original lots and costs are restored. The issued invoice retains the original serials and lists the returned tags separately.
+
 ### Customer ledgers and petty cash
 
 - Open Customer ledgers in the ERP, or choose Ledger beside a customer in Customers or Customer credit. The consolidated view includes By customer. Select a name for a single running balance. Use Sales history, Payments or Returns to open the original invoice. Use the date and sale type filters before printing or exporting. The opening balance includes all prior matching activity. Positive balances are due to the shop.

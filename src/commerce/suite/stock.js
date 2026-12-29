@@ -1,4 +1,5 @@
 import { records, total, ensure, get, amount, required, date, choice, supply, review, days } from './core.js'
+import { returnOptions } from './returnUnits.js'
 import { addDays } from '../orders.js'
 export function dotDate(dot) {
   ensure(/^(0[1-9]|[1-4]\d|5[0-3])\d\d$/.test(dot), 'Use a four-digit DOT week and year, e.g. 1225.')
@@ -49,24 +50,6 @@ export function issueUnits(db, d, requested = []) {
     }
   ensure(!preferred.size, 'The scanned serial is unavailable in the FIFO batch. Check the stock location.')
 }
-export function releaseUnits(db, invoice, sku, qty, restock) {
-  for (const x of records(db, 'unit')
-    .reverse()
-    .filter((x) => x.invoice === invoice && x.sku === sku && x.status === 'Issued')
-    .slice(0, qty)) {
-    ensure(
-      !records(db, 'fit').some((f) => f.unit === x.id && !f.removed),
-      'Remove the fitted tyre before returning it.',
-    )
-    x.status = restock ? 'In stock' : 'Returned'
-    if (restock) {
-      x.invoice = ''
-      x.party = ''
-      x.until = ''
-      x.sold = ''
-    }
-  }
-}
 export function validateUnits(db) {
   const counts = new Map()
   for (const x of records(db, 'unit'))
@@ -107,17 +90,13 @@ export const inventoryActions = {
           d.type === 'Sale' && d.status === 'Completed' && made <= d.date,
           'Check invoice and manufacture date.',
         )
-        const sold = total(
-            (l.parts || []).filter((x) => x.batch === b.id),
-            'qty',
-          ),
-          returned = total(
-            db.returns.filter((r) => r.doc === d.id && r.sku === l.id && r.status === 'Approved'),
-            'qty',
-          )
+        const { parts, tags, loose } = returnOptions(db, d.id, l.id)
+        const slots = total(
+          parts.filter((p) => p.batch === b.id),
+          'qty',
+        )
         ensure(
-          sold > rows('unit').filter((x) => x.batch === b.id && x.invoice === d.id).length &&
-            (l.serials || []).length < l.qty - returned,
+          loose > 0 && slots > tags.filter((x) => x.batch === b.id).length,
           'No free units on that invoice and lot.',
         )
         ;(l.serials ??= []).push(serial)

@@ -566,3 +566,71 @@ test('G03 a quote above the initial floor is checked again when invoiced', () =>
   assert.equal(s.db.docs[1].status, 'Converted')
   assert.equal(s.db.docs[0].source, q)
 })
+
+test('G04 scan the correct tyre, including out-of-order partial returns across different lot costs', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    sku = p.id
+  tagged(s, p, 'OLD-A')
+  s.post({ type: 'stock', id: sku, qty: 1, cost: 50000, code: 'NEW', place: 'shop', note: 'Supplier' })
+  const batch = s.db.batches.at(-1).id
+  s.op('Register serial', { batch, serial: 'NEW-B', dot: '1225', warranty: 365 })
+  const invoice = s.post({
+    type: 'Sale',
+    party: 'customer',
+    method: 'Cash',
+    lines: [{ id: sku, qty: p.shop + 1 }],
+  })
+  const request = () => s.post({ type: 'return', id: invoice, sku, qty: 1, reason: 'Wrong size' })
+  const id = request(),
+    action = { type: 'resolve', id, approve: true, restock: true }
+  const before = structuredClone(s.db)
+  assert.throws(() => s.post(action), /serial/)
+  assert.throws(() => s.post({ ...action, serials: ['NEW-B', 'NEW-B'] }), /once/)
+  assert.throws(() => s.post({ ...action, serials: ['WRONG'] }), /eligible/)
+  assert.deepEqual(s.db, before)
+  s.post({ ...action, serials: ['new-b'] })
+  assert.equal(s.db.returns[0].returnCost, 50000)
+  assert.equal(s.db.batches.at(-1).shop, 1)
+  assert.equal(contribution(s.db, 'Batch').find((r) => r.name === batch).cost, 0)
+  assert.equal(records(s.db, 'unit').find((t) => t.serial === 'OLD-A').status, 'Issued')
+  assert.equal(records(s.db, 'unit').find((t) => t.serial === 'NEW-B').status, 'In stock')
+  const next = request()
+  assert.throws(() => s.post({ ...action, id: next, serials: ['NEW-B'] }), /eligible/)
+  s.post({ ...action, id: next, untagged: 1 })
+  assert.equal(s.db.returns[0].returnCost, p.cost)
+  assert.equal(records(s.db, 'unit').find((t) => t.serial === 'OLD-A').status, 'Issued')
+  s.post({ ...action, id: request(), serials: ['OLD-A'] })
+  assert.equal(s.db.returns[0].returnCost, p.cost)
+  assert.equal(s.db.batches.at(-1).shop, 1)
+  assert.throws(
+    () => s.op('Register serial', { invoice, batch, serial: 'THIRD', dot: '1225', warranty: 365 }),
+    /No free/,
+  )
+})
+test('G04 reject a fitted serial and a serial with a pending warranty claim without releasing either', () => {
+  const s = scenario(),
+    p = s.db.products[0],
+    party = 'customer'
+  const first = tagged(s, p, 'FITTED'),
+    second = tagged(s, p, 'CLAIM')
+  const doc = s.post({ type: 'Sale', party, method: 'Cash', lines: [{ id: p.id, qty: 2 }] })
+  const vehicle = s.op('Add vehicle', {
+    party,
+    name: 'Truck',
+    model: 'Truck',
+    size: p.size,
+    axles: 2,
+    meter: 0,
+    measure: 'km',
+  })
+  s.op('Fit tyre', { vehicle, unit: first, position: '1L' })
+  s.op('Open claim', { unit: second, note: 'Cracked' })
+  const id = s.post({ type: 'return', id: doc, sku: p.id, qty: 1, reason: 'Wrong size' })
+  const act = { type: 'resolve', id, approve: true, restock: true }
+  assert.throws(() => s.post(act), /exact serial/)
+  assert.throws(() => s.post({ ...act, serials: ['FITTED'] }), /fitted/)
+  assert.throws(() => s.post({ ...act, serials: ['CLAIM'] }), /warranty/)
+  assert.equal(s.db.returns[0].status, 'Pending')
+  assert.ok(records(s.db, 'unit').every((u) => u.status === 'Issued'))
+})

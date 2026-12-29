@@ -35,6 +35,7 @@ import { sheet } from './finance'
 import { profit } from '../profit'
 import { batchValue } from '../batches'
 import { decision, approvalText } from './Finance'
+import { ReturnReview } from '../erp/Operations'
 import { CountDecision } from './Stock'
 import { alerts, openBalance } from '../domain'
 import { adjustment } from '../billing'
@@ -489,27 +490,19 @@ function ApproveItem({ x }) {
     return user.id === x.user ? <span>Accounts review required</span> : decision(x.id)
   if (x.kind === 'count') return <CountDecision id={x.id} />
   if (x.kind === 'shift') return <Act op="Accept variance" params={{ id: x.id }} info={<p>{x.note}</p>} />
-  if (x.kind !== 'return' && user.id === x.user) return <span>Different reviewer required</span>
-  const type = { voucher: 'pettyReview', journal: 'reviewJournal', return: 'resolve' }[x.kind]
+  if (x.kind === 'return')
+    return <Button onClick={() => show(x.id, <ReturnReview id={x.id} />)}>Review return</Button>
+  if (user.id === x.user) return <span>Different reviewer required</span>
+  const type = { voucher: 'pettyReview', journal: 'reviewJournal' }[x.kind]
   const handle = (approve) =>
     show(
       'Review ' + x.id,
       <Form
         button={approve ? 'Approve' : 'Reject'}
-        submit={(data) =>
-          run(
-            { type, id: x.id, approve, reason: data.reason, restock: data.restock === 'on' },
-            'Decision recorded',
-          )
-        }
+        submit={(data) => run({ type, id: x.id, approve, reason: data.reason }, 'Decision recorded')}
       >
         <p>{describe(db, x)}</p>
         {!approve && <Field name="reason" title="Reason" required />}
-        {x.kind === 'return' && approve && (
-          <label className="row">
-            <input name="restock" type="checkbox" /> Inspected and suitable for resale
-          </label>
-        )}
       </Form>,
     )
   return (

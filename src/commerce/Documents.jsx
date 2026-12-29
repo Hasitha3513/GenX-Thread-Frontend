@@ -573,6 +573,7 @@ export function Document({ id }) {
       {returns.map((r) => (
         <div className="row wrap" key={r.id}>
           {r.id} · {r.qty} × {r.label}
+          {!!r.serials?.length && <small>Returned · {r.serials.join(', ')}</small>}
           <Badge>{r.status}</Badge>
           {r.status === 'Approved' && <b>Adjustment {money(r.delta)}</b>}
         </div>

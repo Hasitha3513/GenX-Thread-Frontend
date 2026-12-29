@@ -191,7 +191,8 @@ export function contribution(db, key) {
         .filter((r) => r.status === 'Approved' && r.doc === d.id && r.sku === l.id)
         .reverse()) {
         let refunded = 0
-        for (const p of sliceParts(parts, skip, r.qty)) {
+        const original = r.returnParts?.length ? r.returnParts : sliceParts(parts, skip, r.qty)
+        for (const p of original) {
           const value = l.price * p.qty - lineShare(d, l, d.bill?.discount || 0, skip, p.qty)
           add(d, l, p, -value, r.restock ? -p.cost * p.qty : 0, -p.qty)
           skip += p.qty

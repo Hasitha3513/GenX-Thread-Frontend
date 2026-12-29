@@ -1,7 +1,8 @@
 import { priceFor, syncCRM, companyFor } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
 import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
-import { issueUnits, releaseUnits, validateUnits } from './suite/stock.js'
+import { receiveUnits, cancelUnits } from './suite/returnUnits.js'
+import { issueUnits, validateUnits } from './suite/stock.js'
 import { operation } from './suite/actions.js'
 import { drawer } from './suite/counter.js'
 import { inventory, unknown, machines } from '../catalogue.js'
@@ -26,7 +27,7 @@ import { journalAction } from './books.js'
 import { wallet, redeemLimit, configurePlan, syncRewards } from './rewards.js'
 import { earnings } from './performance.js'
 import { upgrade } from './schema.js'
-import { allocate, sliceParts, costOf, batchValue } from './batches.js'
+import { allocate, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
 export const dateKey = (offset = 0) =>
   new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
@@ -698,7 +699,6 @@ function post(db, u, a, day, approved = false) {
     const r = locate(db.returns, a.id)
     check(r.status === 'Pending', 'Request already processed.')
     ref = r.id
-    r.status = a.approve ? 'Approved' : 'Rejected'
     if (a.approve) {
       const old = item(db, r.sku),
         swap = r.exchange && item(db, r.exchange)
@@ -707,14 +707,10 @@ function post(db, u, a, day, approved = false) {
         take(swap, r.qty, 'Exchange issued', r.id, r)
       }
       const line = locate(locate(db.docs, r.doc).lines, r.sku)
-      const skip = sum(
-        db.returns.filter((x) => x !== r && x.doc === r.doc && x.sku === r.sku && x.status === 'Approved'),
-        (x) => x.qty,
-      )
-      const restore = line.parts ? sliceParts(line.parts, skip, r.qty) : null
+      const restore = receiveUnits(db, r, a)
+      r.status = 'Approved'
       r.returnCost = restore ? costOf(restore) : line.cost * r.qty
       if (a.restock) move(old, r.qty, 'Return restocked', r.id, 'shop', { restore, cost: line.cost })
-      releaseUnits(db, r.doc, r.sku, r.qty, a.restock)
       r.restock = !!a.restock
       Object.assign(r, adjustment(db, r, swap))
       const orig = locate(db.docs, r.doc)
@@ -727,7 +723,7 @@ function post(db, u, a, day, approved = false) {
       }
       cash(r.delta + (r.credit || 0), swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
       r.resolved = day
-    }
+    } else r.status = 'Rejected'
     event = 'Return ' + r.status.toLowerCase()
   } else {
     const d = locate(db.docs, a.id)
@@ -825,7 +821,7 @@ function post(db, u, a, day, approved = false) {
           'Only outstanding orders can be cancelled.',
         )
         for (const l of d.lines) {
-          releaseUnits(db, d.id, l.id, l.qty, true)
+          cancelUnits(db, d.id, l.id)
           for (const [place, qty] of Object.entries(l.issued || { shop: l.qty })) {
             if (qty)
               move(item(db, l.id), qty, 'Order cancelled', d.id, place, {
