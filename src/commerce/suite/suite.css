@@ -237,3 +237,39 @@ dialog .field select {
   outline: 3px solid #ffbd26;
   outline-offset: 3px;
 }
+.op-banner,
+.op-geo {
+  background: #152333;
+  color: #ffcc65;
+  border-radius: 15px;
+  padding: clamp(20px, 3vw, 38px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.op-banner p,
+.op-banner small,
+.op-geo small {
+  color: #e0e9f2;
+}
+.op-banner h2 {
+  font-size: clamp(1.65rem, 3vw, 2.7rem);
+  letter-spacing: -0.035em;
+  margin: 0.25em 0;
+  color: #ffcd59;
+}
+.op-banner svg {
+  width: 50px;
+  height: 50px;
+  opacity: 0.85;
+}
+.suite .op-geo {
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  background: #182332;
+}
+.op-geo svg {
+  width: 100%;
+  height: 380px;
+}

@@ -173,6 +173,7 @@ function Stop({ d }) {
       <div className="two">
         <div>
           <h3>
+            {d.stop ? 'Stop ' + d.stop + ' · ' : ''}
             {d.name} · {d.area || 'Other'}
           </h3>
           <p>{d.address}</p>
@@ -259,6 +260,7 @@ export function Dispatch() {
     [q, search] = useState('')
   const field = user.role === 'Agent'
   const list = assigned(db).filter((d) => !field || d.agent === user.id)
+  list.sort((a, b) => (a.stop || Infinity) - (b.stop || Infinity))
   const rows = list.filter(
     (d) =>
       (!area || d.area === area) &&

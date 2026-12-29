@@ -17,11 +17,45 @@ This is a frontend demonstration. Sample stock, people, LKR prices, order histor
 | `customer` | `Demo123` | Store, price requests, order history, profile and returns |
 | `agent`, `agent2`, `agent3` | `Demo123` | Assigned deliveries and monthly performance |
 
-The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. The cart is shared within the same browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
+The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. Each branch has its own cart in the current browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
 
 ### Local sync
 
-Use `main` for the reviewed release or `feature/accounting-loyalty` for development. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. On the feature branch, add `--push` only to publish **all** locally committed work when ahead. On `main`, sync is pull-only. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
+Use `main` for the reviewed release or `feature/hmtp-operations-suite` for the six-phase operations preview. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. On the feature branch, add `--push` only to publish **all** locally committed work when ahead. On `main`, sync is pull-only. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
+
+### Operations preview guide
+
+Open `/login/` and choose **Manager** to explore all six phases. Use **Customer** in a separate tab of the same browser and branch to see the customer side. Sign out before switching roles in a single tab. The following menu names match the ERP sidebar. The numbers refer to the 50 requested features.
+
+| Phase | Features | Menu or page | What to try |
+| --- | --- | --- | --- |
+| 1 | 3 | Point of sale | Scan or enter a SKU or serial. Hold a bill, resume it, split the tender and print the invoice. |
+| 1 | 4, 10 | Cash control | Count a shift, review differences and settle agent COD collections in parts. |
+| 1 | 5 | Bank matching | Paste a statement with date, reference and signed amount. Match, review or reverse a match. |
+| 1 | 6 | Supplier ledger | Trace received orders, payments, returns and the running balance. |
+| 2 | 1, 2 | Tyre passports and Warranty claims | Link a serial and DOT week to a batch or delivered invoice. Print a QR, open a claim, inspect the tyre and handle replacement and recovery. |
+| 2 | 8, 9, 30 | Stock control | Count by serial, review a variance, receive a prepaid import at landed cost and check stock ageing. |
+| 3 | 7 | Returns & exchanges and Supplier ledger | Review customer credits and supplier debits under Financial planning. A credit return offsets outstanding debt before a cash refund. |
+| 3 | 11–17, 19 | Financial planning | Review the balance sheet, payable ageing, fixed assets and depreciation, department budgets, cash forecasts, margin breakdowns and year-end balances. |
+| 3 | 18, 20 | Spending limits | Set expense and purchase thresholds and minimum margin. Try an above-limit request from another staff role. |
+| 4 | 21–29 | Fleet & workshop and `/account/#garage` | Register vehicles, choose axle positions, fit serials, log readings and inspections, review cost per km or operating hour, record retreads, book workshop or mobile jobs and issue a buyback credit for the POS. |
+| 5 | 31–39 | Sales & CRM and `/account/#services` | Track leads and follow-ups, manage company buyers, dealer and contract prices, reminders, backorders, quotation reservations, support tickets and referral points. |
+| 5 | 40 | Homepage, store and customer account | Choose English, Sinhala or Tamil for the main shopping journey. Product specifications, some detailed forms, messages and staff screens remain in English. |
+| 6 | 41, 48 | Owner dashboard | Add a branch from Colombo, switch to it and compare results across branches. New branches copy the catalogue, contacts and initial settings with zero stock and no transactions. |
+| 6 | 42–45 | Business insights | Review demand estimates, slow stock, supplier performance and sales by territory. |
+| 6 | 46 | Team & payroll | Record attendance, leave, overtime and commission. Review and post the monthly payout once. |
+| 6 | 47 | Route planning | Select an agent, suggest a stop order, reorder it and save the run for that agent. |
+| 6 | 49 | Report builder | Save a selection of columns, filters and grouping, inspect the chart and download a CSV. |
+| 6 | 50 | Approval centre | Review pending spending, purchases, discounts, returns, stock counts, shifts, journals and petty cash requests. |
+
+For a quick workshop demo, open **Fleet & workshop → Vehicles** on the original branch. Pick a sample customer with a completed tyre sale and no vehicle, then use **Try sample fitment**. This adds a vehicle and links a tyre from the demo invoice. Select its wheel to inspect the history. This changes local demo records.
+
+#### Demo assumptions
+
+- QR codes carry a serial. A keyboard-style scanner or manual input works in the search field. Card, bank and payroll actions record sample entries locally. Bank import expects plain three-column rows without embedded commas.
+- Reminders are shown in the app. Route suggestions use approximate area locations and a simple nearest-stop calculation. No road network, traffic, live GPS or external messaging service is connected.
+- Review opening balances and policy settings before assessing the sample accounts. Year end records a snapshot and carries cumulative balances. Payroll illustrates staff payouts without statutory calculations. Use fictional data throughout.
+- Run `npm test` for business rules and route rendering. Run `npm run build` to build the application, generate the catalogue and validate the static HTML.
 
 ### Working across roles
 
@@ -70,7 +104,7 @@ Without configuration, the Google button displays a clearly labelled local custo
 2. Sign out, open the Manager demo in the same browser and find that invoice under Online orders. Record a payment for pay-later orders. Confirm, prepare and complete pickup orders. Use Area deliveries for delivery orders. The matching customer can now request a return or exchange.
 3. In Returns & exchanges, review a request. Approving it records a refund or exchange difference. Only checked, resaleable tyres go back into stock.
 4. In Inventory, choose a tyre to edit its price or threshold, adjust quantity, transfer between locations or reorder. Procurement supports draft orders, partial receipts and final settlement. A receipt updates the stock count and last unit cost.
-5. Generate a quotation, print it or save it as PDF and convert it once into an invoice. A quote does not reserve inventory. Issuing a sale deducts units from the showroom first, then the warehouse. Cancelling an open order restores the original allocations.
+5. Generate a quotation, print it or save it as PDF and convert it once into an invoice. To hold inventory for an open quotation, use Sales & CRM → Reservations before conversion. Issuing a sale deducts units from the showroom first, then the warehouse. Cancelling an open order restores the original allocations.
 6. Inspect cash movements, invoice balances, low stock and notifications. Reports include sales by item, cash flow, stock valuation, payable and receivable balances, and CSV export. Gross sales include open orders. Refunds and exchanges have separate reports. Cash flow is based on recorded payments.
 
 The transaction rules and fixtures live in `src/commerce/domain.js`, with reporting in `src/commerce/erp/reports.js`. Run `npm test` for the application scenarios and `npm run build` for the production HTML checks.

@@ -339,3 +339,129 @@ test('Restock triggers customer alert. Referral points post once and reverse on 
   s.post({ type: 'resolve', id: ret, approve: true })
   assert.equal(records(s.db, 'referral')[0].issued, 0)
 })
+import {
+  atBranch,
+  updateBranch,
+  planRoute,
+  demand,
+  supplierStats,
+  territory,
+  reportRows,
+  payEstimate,
+} from '../src/commerce/suite/management.js'
+test('New branch has independent stock, sales, expenses and versioned storage', () => {
+  const s = scenario(),
+    name = 'Kandy'
+  assert.throws(() => s.op('Add branch', { name, address: name, capital: 10000 }, 'stock'))
+  const id = s.op('Add branch', { name, address: name, capital: 10000 }),
+    root = s.db,
+    branch = atBranch(root, id)
+  assert.equal(branch.docs.length, 0)
+  assert.equal(stock(branch.products[0]), 0)
+  const change = transact(
+    branch,
+    { id: 'admin', role: 'Manager' },
+    {
+      type: 'entry',
+      category: 'Transport',
+      direction: 'Expense',
+      note: 'Sample',
+      method: 'Cash',
+      amount: 500,
+    },
+  )
+  const next = updateBranch(root, branch, change.db)
+  assert.equal(next.revision, root.revision + 1)
+  assert.equal(next.cash.length, root.cash.length)
+  assert.equal(atBranch(next, id).cash[0].amount, -500)
+  assert.equal(atBranch(next, 'HQ').branchId, undefined)
+})
+test('Monthly attendance, OT and commission reconcile with salary, duplicate payout fails', () => {
+  const s = scenario(),
+    employee = s.op('Add employee', { name: 'Demo', department: 'Sales', salary: 50000, rate: 250 }),
+    period = dateKey().slice(0, 7)
+  const data = { employee, shift: dateKey(), status: 'Present', hours: 2, commission: 1000 }
+  s.op('Attendance', data, 'accounts')
+  assert.throws(() => s.op('Attendance', data, 'accounts'))
+  assert.equal(payEstimate(s.db, employee, period).net, 51500)
+  s.op('Pay salary', { employee, period })
+  assert.equal(s.db.cash[0].amount, -51500)
+  assert.throws(() => s.op('Pay salary', { employee, period }))
+})
+test('Route covers current assigned stops once. Report, territory, supplier and demand data are linked', () => {
+  const s = scenario(),
+    agent = 'agent',
+    ids = planRoute(s.db, agent, 'Colombo')
+  assert.ok(ids.length)
+  s.op('Save route', { agent, ids, start: 'Colombo' }, 'sales')
+  assert.equal(s.db.docs.find((x) => x.id === ids[0]).stop, 1)
+  assert.throws(() => s.op('Save route', { agent, ids: [], start: 'Colombo' }))
+  const d = received(s.db)[0]
+  s.op('Rate delivery', { po: d.id, rating: 4, note: 'Good' }, 'stock')
+  assert.equal(supplierStats(s.db).find((x) => x.id === d.party).rating, '4.0/5')
+  assert.ok(territory(s.db).length > 1)
+  assert.ok(demand(s.db, dateKey()).some((x) => x.forecast > 0 && Number.isFinite(x.reorder)))
+  const spec = {
+    source: 'Sales',
+    columns: ['Customer', 'Amount'],
+    name: 'Sales per customer',
+    group: 'Customer',
+    metric: 'Amount',
+    filter: '',
+  }
+  s.op('Save report', spec, 'accounts')
+  assert.deepEqual(records(s.db, 'report')[0].columns, spec.columns)
+  assert.equal(reportRows(s.db, 'Inventory').length, s.db.products.length)
+})
+test('Lead history and support tickets track ownership and resolution', () => {
+  const s = scenario(),
+    id = s.op(
+      'New lead',
+      { party: 'customer', source: 'Web', due: dateKey(), note: 'Call', value: 30000 },
+      'sales',
+    )
+  s.op('Update lead', { id, stage: 'Won', note: 'Sale', due: dateKey() }, 'sales')
+  assert.equal(records(s.db, 'lead')[0].trail[0].stage, 'New')
+  const t = s.op('New ticket', { category: 'Product', note: 'Question', party: 'CUS-102' }, 'customer')
+  assert.equal(records(s.db, 'ticket')[0].party, 'customer')
+  assert.throws(() =>
+    s.op('Update ticket', { id: t, owner: 'Sales', status: 'Resolved', note: 'Done' }, 'customer'),
+  )
+  s.op('Update ticket', { id: t, owner: 'Sales', status: 'Resolved', note: 'Done' }, 'sales')
+  assert.equal(records(s.db, 'ticket')[0].status, 'Resolved')
+})
+test('Purchases above approval limit are held and enter the procurement flow once', () => {
+  const s = scenario()
+  s.op('Set limits', { margin: 0, expense: 1000, purchase: 100, terms: 30 })
+  const po = s.post(
+    { type: 'Purchase', party: s.db.suppliers[0].id, lines: [{ id: s.db.products[0].id, qty: 1 }] },
+    'stock',
+  )
+  const id = s.post({ type: 'order', id: po }, 'stock')
+  assert.equal(s.db.docs[0].status, 'Draft')
+  s.op('Review request', { id, approve: true })
+  assert.equal(s.db.docs[0].status, 'Ordered')
+})
+test('Manager demo links a real sample invoice to a visual fitment and inspection', () => {
+  const s = scenario()
+  s.op('Try sample fitment', { party: 'customer' })
+  assert.equal(lifetime(s.db, records(s.db, 'unit')[0]).hours, 320)
+  assert.equal(records(s.db, 'inspection').length, 1)
+  assert.throws(() => s.op('Try sample fitment', { party: 'customer' }))
+})
+test('Scanning the second serial in a lot issues the intended tyre and applies dealer price', () => {
+  const s = scenario(),
+    p = s.db.products[0]
+  tagged(s, p, 'DEMO-1')
+  tagged(s, p, 'DEMO-2')
+  s.op('Dealer terms', { party: 'customer', rate: 10, target: 500000 })
+  s.op('Open till', { float: 500 })
+  const data = {
+    party: 'customer',
+    lines: [{ id: p.id, qty: 1, scanned: ['DEMO-2'] }],
+    payments: { Cash: Math.round(0.9 * p.price) },
+  }
+  s.op('POS sale', data)
+  assert.deepEqual(s.db.docs[0].lines[0].serials, ['DEMO-2'])
+  assert.throws(() => s.op('POS sale', data), /unavailable/)
+})

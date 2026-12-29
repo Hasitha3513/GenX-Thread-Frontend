@@ -9,7 +9,7 @@ export function reports(db, from, to) {
     db.docs
       .filter((d) => d.type === type && openBalance(d) > 0 && (type === 'Sale' || d.status === 'Received'))
       .map((d) => [d.id, d.name, d.date, d.total, d.paid, openBalance(d)])
-  const dueCols = ['Document', 'Party', 'Date', 'Total', 'Paid', 'Outstanding']
+  const dueCols = ['Document', 'Party', 'Date', 'Total', 'Paid or credited', 'Outstanding']
   const products = db.products
   const byItem = products
     .map((p) => {

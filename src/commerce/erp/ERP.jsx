@@ -3,6 +3,7 @@ import { Financials, Limits } from '../suite/Finance'
 import { Garage } from '../suite/Garage'
 import { CRM } from '../suite/CRM'
 import { reminders } from '../suite/crm'
+import { Owner, Analytics, Routes, PeopleDesk, Approvals, Builder, pending } from '../suite/Management'
 import { POS, Tills, Suppliers, Bank } from '../suite/Counter'
 import { PettyCash } from './PettyCash'
 import { pettyBalance } from '../petty.js'
@@ -69,6 +70,8 @@ const sections = [
     'Workspace',
     [
       ['dashboard', 'Dashboard', LayoutDashboard],
+      ['approvals', 'Approval centre', CheckCheck],
+      ['owner', 'Owner dashboard', TrendingUp],
       ['notifications', 'Notifications', Bell],
     ],
   ],
@@ -85,7 +88,18 @@ const sections = [
       ['authorise', 'Spending limits', HandCoins],
       ['garage', 'Fleet & workshop', Truck],
       ['crm', 'Sales & CRM', Contact],
+
       ['supLedger', 'Supplier ledger', BookUser],
+    ],
+  ],
+  [
+    'Management tools',
+    [
+      ['insights', 'Business insights', ChartNoAxesCombined],
+      ['routes', 'Route planning', MapPinned],
+      ['payroll', 'Team & payroll', Users],
+
+      ['builder', 'Report builder', FileText],
     ],
   ],
   [
@@ -351,13 +365,23 @@ function Lookup() {
   const { db, user, show } = useApp()
   const [q, set] = useState('')
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
+  const modules = sections
+    .flatMap(([, links]) => links)
+    .filter(([key, title]) => canOpen(user.role, key, db) && match(title))
+    .slice(0, 6)
   const products = (canOpen(user.role, 'inventory') ? db.products : [])
     .filter((p) => match(label(p) + ' ' + p.id))
     .slice(0, 5)
   const docs = db.docs.filter((d) => canReadDoc(user, d) && match(d.id + ' ' + d.name)).slice(0, 5)
   return (
     <div className="stack">
-      <SearchBox value={q} onChange={set} placeholder="Tyre, size, invoice, customer…" />
+      <SearchBox value={q} onChange={set} placeholder="Module, tyre, invoice, customer…" />
+      {modules.map(([key, title, Icon]) => (
+        <a key={key} className="row record" href={'#' + key}>
+          <Icon />
+          {title}
+        </a>
+      ))}
       {docs.map((d) => (
         <button className="between record" key={d.id} onClick={() => showDoc(show, d.id)}>
           <strong>
@@ -372,7 +396,7 @@ function Lookup() {
           <small>{stock(p)} in stock</small>
         </button>
       ))}
-      {!docs.length && !products.length && <Empty />}
+      {!modules.length && !docs.length && !products.length && <Empty />}
     </div>
   )
 }
@@ -433,6 +457,18 @@ function MainView({ page, selected, notices, period, setPeriod }) {
       return <Garage />
     case 'crm':
       return <CRM />
+    case 'owner':
+      return <Owner />
+    case 'insights':
+      return <Analytics />
+    case 'routes':
+      return <Routes />
+    case 'payroll':
+      return <PeopleDesk />
+    case 'approvals':
+      return <Approvals />
+    case 'builder':
+      return <Builder />
     case 'pos':
       return <POS />
     case 'tills':
@@ -655,6 +691,7 @@ function BackOffice() {
   ]
   const unread = list.filter((x) => !read.includes(x.id)).length
   const counts = {
+    approvals: pending(db).length,
     offers: list.filter((n) => n.page === 'offers').length,
     notifications: unread,
     petty: list.filter((n) => n.page === 'petty').length,
@@ -734,7 +771,9 @@ function BackOffice() {
               </b>
               <div>
                 <strong>{user.name}</strong>
-                <small>Colombo · {user.role}</small>
+                <small>
+                  {db.branchName || 'Colombo'} · {user.role}
+                </small>
               </div>
             </div>
             <button className="icon" title="Sign out" aria-label="Sign out" onClick={signOut}>

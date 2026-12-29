@@ -247,6 +247,7 @@ function Import() {
 function Count() {
   const { db, run, notify } = useApp(),
     products = db.products.filter((p) => !p.verify)
+  const scanned = React.useRef(new Set())
   const [sku, set] = useState(products[0]?.id),
     [count, change] = useState(0)
   return (
@@ -261,10 +262,19 @@ function Count() {
         value={sku}
         set={(v) => {
           set(v)
+          scanned.current.clear()
           change(0)
         }}
       />
-      <Field title="Location" name="place" options={locations} />
+      <Field
+        title="Location"
+        name="place"
+        options={locations}
+        onChange={() => {
+          scanned.current.clear()
+          change(0)
+        }}
+      />
       <Field
         title="Scan a SKU or a serial, then press Enter"
         onKeyDown={(e) => {
@@ -278,6 +288,9 @@ function Count() {
             !(unit?.sku === sku || [sku, item(db, sku).code].some((v) => v?.toUpperCase() === code))
           )
             return notify('Scan a code for the selected tyre.', true)
+          if (unit && scanned.current.has(unit.id))
+            return notify('This serial has already been counted.', true)
+          if (unit) scanned.current.add(unit.id)
           change((n) => Number(n) + 1)
         }}
       />

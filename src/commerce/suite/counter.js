@@ -1,3 +1,4 @@
+import { priceFor } from './crm.js'
 import { records, total, ensure, get, amount, required, date, finance, selling, review } from './core.js'
 export const drawer = (db, id) => records(db, 'shift').find((x) => x.user === id && x.status === 'Open')
 export const expectedCash = (db, shift) =>
@@ -87,7 +88,11 @@ export const counterActions = {
     ({ db, a, add }) => {
       ensure(a.lines?.length, 'Add a tyre first.')
       const party = get(db.customers, a.party).id
-      const lines = a.lines.map((l) => ({ id: get(db.products, l.id).id, qty: amount(l.qty, 1, 999) }))
+      const lines = a.lines.map((l) => ({
+        id: get(db.products, l.id).id,
+        qty: amount(l.qty, 1, 999),
+        scanned: l.scanned || [],
+      }))
       return add('hold', { party, lines, status: 'Held' }, 'HOLD')
     },
   ],
@@ -102,10 +107,14 @@ export const counterActions = {
   ],
   'POS sale': [
     selling,
-    ({ db, u, a, find, make, cash }) => {
+    ({ db, u, a, find, make, cash, day }) => {
       const shift = drawer(db, u.id)
       ensure(shift, 'Open your till before collecting payments.')
-      const lines = a.lines.map((l) => ({ id: l.id, qty: l.qty }))
+      const lines = a.lines.map((l) => ({
+        id: l.id,
+        qty: l.qty,
+        price: priceFor(db, get(db.products, l.id), a.party, day),
+      }))
       const splits = Object.entries(a.payments || {}).filter(([, v]) => Number(v) !== 0)
       ensure(splits.length, 'Enter the payment amount.')
       for (const [m, v] of splits) {
@@ -120,6 +129,11 @@ export const counterActions = {
         ensure(
           credit.party === a.party && credit.status === 'Available',
           'Check trade-in ownership and status.',
+        )
+      if (credit)
+        ensure(
+          credit.value < total(lines, (l) => l.price * l.qty),
+          'Trade-in must be below the merchandise subtotal.',
         )
       const d = make('Sale', {
         party: a.party,

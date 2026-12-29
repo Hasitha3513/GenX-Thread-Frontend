@@ -4,7 +4,9 @@ import { inventoryActions } from './stock.js'
 import { financeActions } from './finance.js'
 import { workshopActions } from './garage.js'
 import { crmActions } from './crm.js'
+import { managementActions } from './management.js'
 const operations = {
+  ...managementActions,
   ...crmActions,
   ...workshopActions,
   ...financeActions,

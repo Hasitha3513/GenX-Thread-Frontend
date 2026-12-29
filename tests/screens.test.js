@@ -27,6 +27,12 @@ test('React screens render for representative demo roles and all storefront lang
   }
   globalThis.location = { pathname: '/erp/', hash: '' }
   for (const route of [
+    'owner',
+    'insights',
+    'payroll',
+    'builder',
+    'approvals',
+    'routes',
     'dashboard',
     'pos',
     'tills',

@@ -320,7 +320,7 @@ function post(db, u, a, day) {
           doc.dueDate = addDays(day, policy.days)
         }
       }
-      issueUnits(db, doc)
+      issueUnits(db, doc, a.op === 'POS sale' ? a.lines : [])
       if (method === 'Cheque') addCheque(doc, amount, src)
       if (delivery) {
         doc.area = src.area || 'Other'

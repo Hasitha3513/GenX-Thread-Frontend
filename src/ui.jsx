@@ -1,3 +1,4 @@
+import { Language, useCopy } from './PublicLanguage'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   UserRound,
@@ -60,13 +61,14 @@ export function SectionTitle({ children }) {
   )
 }
 export function Select({ label, value, change, options, blank, icon: Icon }) {
+  const { word } = useCopy()
   return (
     <label className="select">
-      <span>{label}</span>
+      <span>{word(label)}</span>
       <div>
         {Icon && <Icon />}
-        <select aria-label={label} value={value || ''} onChange={(e) => change(e.target.value)}>
-          <option value="">{blank}</option>
+        <select aria-label={word(label)} value={value || ''} onChange={(e) => change(e.target.value)}>
+          <option value="">{word(blank)}</option>
           {options.map((x) => (
             <option key={x} value={x}>
               {x}
@@ -79,6 +81,7 @@ export function Select({ label, value, change, options, blank, icon: Icon }) {
   )
 }
 export function Header({ open, shop, compareCount, qty, home }) {
+  const { word, lang } = useCopy()
   const [atTop, top] = useState(true)
   const [menu, set] = useState('')
   const ref = useRef()
@@ -116,7 +119,7 @@ export function Header({ open, shop, compareCount, qty, home }) {
         </div>
         <nav className={menu === 'mobile' ? 'expanded' : ''} aria-label="Main">
           <a href="/#home" data-home className={current === 'home' ? 'active' : ''} onClick={() => set('')}>
-            Home
+            {word('Home')}
           </a>
           <div className="drop">
             <button
@@ -128,53 +131,53 @@ export function Header({ open, shop, compareCount, qty, home }) {
                   : set(menu === 'tyres' ? '' : 'tyres')
               }
             >
-              Tyres <ChevronDown />
+              {word('Tyres')} <ChevronDown />
             </button>
             {menu === 'tyres' && (
               <div className="dropdown">
                 <a href={directory} onClick={() => set('')}>
-                  All tyres
+                  {word('All tyres')}
                 </a>
-                <button onClick={() => go(() => open('request'))}>Request any tyre</button>
+                <button onClick={() => go(() => open('request'))}>{word('Request any tyre')}</button>
                 <a href="/#finder" onClick={() => set('')}>
-                  Tyre finder
+                  {word('Tyre finder')}
                 </a>
                 {['Radial', 'Bias'].map((construction) => (
                   <button key={construction} onClick={() => go(() => shop({ construction }))}>
                     {construction} tyres
                   </button>
                 ))}
-                <button onClick={() => go(() => open('guide'))}>Tyre guide</button>
-                <button onClick={() => go(() => open('compare'))}>Compare tyres</button>
+                <button onClick={() => go(() => open('guide'))}>{word('Tyre guide')}</button>
+                <button onClick={() => go(() => open('compare'))}>{word('Compare tyres')}</button>
               </div>
             )}
           </div>
           <a href="/#machinery" className={current === 'machinery' ? 'active' : ''} onClick={() => set('')}>
-            Machinery
+            {word('Machinery')}
           </a>
           <a href="/#guide" className={current === 'guide' ? 'active' : ''} onClick={() => set('')}>
-            3D view
+            {word('3D view')}
           </a>
           <a href="/#brands" className={current === 'brands' ? 'active' : ''} onClick={() => set('')}>
-            Brands
+            {word('Brands')}
           </a>
           <a href="/#about" className={current === 'about' ? 'active' : ''} onClick={() => set('')}>
-            About
+            {word('About')}
           </a>
           <a className="mobile" href="/login/">
-            Sign in / My account
+            {word('Sign in / My account')}
           </a>
           <button className="mobile" onClick={() => go(() => open('search'))}>
-            Search catalogue
+            {word('Search catalogue')}
           </button>
           <a href="/#finder" className="mobile" onClick={() => set('')}>
-            Tyre finder
+            {word('Tyre finder')}
           </a>
           <a href="/#world" className="mobile" onClick={() => set('')}>
             Explore tyres
           </a>
           <button className="mobile" onClick={() => go(() => open('request'))}>
-            Request any tyre
+            {word('Request any tyre')}
           </button>
           <button className="mobile" onClick={() => go(() => open('guide'))}>
             Tyre Guide
@@ -184,8 +187,9 @@ export function Header({ open, shop, compareCount, qty, home }) {
           </button>
         </nav>
         <div className="header-tools">
+          <Language lang={lang} />
           <a className="btn primary store-link" href="/store/">
-            <ShoppingCart /> Store
+            <ShoppingCart /> {word('Store')}
           </a>
           <a
             className="icon login-link"
@@ -213,7 +217,7 @@ export function Header({ open, shop, compareCount, qty, home }) {
             onClick={() => go(() => open('quote'))}
           >
             <ClipboardList />
-            <span>Get a Quote</span>
+            <span>{word('Get a Quote')}</span>
             {qty > 0 && <b>{qty}</b>}
           </button>
           <button
@@ -231,6 +235,7 @@ export function Header({ open, shop, compareCount, qty, home }) {
 }
 
 export function Finder({ shop, open }) {
+  const { word } = useCopy()
   const [choice, pick] = useState({})
   const change = (k, v) => pick((x) => ({ ...x, [k]: v }))
   const options = (k) => filterMatches({ ...choice, [k]: '' })
@@ -278,17 +283,18 @@ export function Finder({ shop, open }) {
         />
         <button className="btn primary" type="submit">
           <Search />
-          Find Tyres
+          {word('Find Tyres')}
         </button>
       </form>
       <p className="more-sizes">
         Can’t find your size?{' '}
-        <button onClick={() => open('request', { mark: choice.size })}>Request any tyre</button>
+        <button onClick={() => open('request', { mark: choice.size })}>{word('Request any tyre')}</button>
       </p>
     </div>
   )
 }
 export function Machinery({ shop }) {
+  const { word } = useCopy()
   const rail = useRef(null)
   const [ends, set] = useState([true, false])
   useEffect(() => {
@@ -314,7 +320,7 @@ export function Machinery({ shop }) {
   return (
     <section className="wrap machine-section" id="machinery">
       <div className="heading">
-        <SectionTitle>Shop by Machinery</SectionTitle>
+        <SectionTitle>{word('Shop by Machinery')}</SectionTitle>
         <div className="stepper">
           <button aria-label="Previous machines" disabled={ends[0]} onClick={() => scroll(-1)}>
             <ChevronLeft />
@@ -352,6 +358,7 @@ export function Brands({ shop }) {
 }
 
 export function Catalogue({ full = false, open, filters, setFilters, shop, showProduct, toggle, compare }) {
+  const { word } = useCopy()
   const [expanded, more] = useState(false)
   const [showFilters, show] = useState(false)
   const [order, sort] = useState('Featured')
@@ -376,10 +383,10 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
         {full ? (
           <h1 className="sectitle">
             <i className="slant" />
-            Tyre Catalogue
+            {word('Tyre Catalogue')}
           </h1>
         ) : (
-          <SectionTitle>Tyre Catalogue</SectionTitle>
+          <SectionTitle>{word('Tyre Catalogue')}</SectionTitle>
         )}
         <div className="actions">
           <button
@@ -388,7 +395,7 @@ export function Catalogue({ full = false, open, filters, setFilters, shop, showP
             onClick={() => show(!showFilters)}
           >
             <SlidersHorizontal />
-            Filters
+            {word('Filters')}
           </button>
           <div className="sort">
             <ListFilter />

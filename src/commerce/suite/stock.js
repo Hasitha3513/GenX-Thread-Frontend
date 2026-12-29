@@ -27,11 +27,16 @@ export function photo(v) {
 }
 export const currentUnits = (db, b) =>
   records(db, 'unit').filter((x) => x.batch === b && x.status === 'In stock')
-export function issueUnits(db, d) {
+export function issueUnits(db, d, requested = []) {
+  const preferred = new Set(requested.flatMap((l) => l.scanned || []))
   for (const l of d.lines)
     for (const part of l.parts || []) {
-      const units = currentUnits(db, part.batch).reverse().slice(0, part.qty)
+      const units = currentUnits(db, part.batch)
+        .reverse()
+        .sort((a, b) => Number(preferred.has(b.serial)) - Number(preferred.has(a.serial)))
+        .slice(0, part.qty)
       for (const unit of units) {
+        preferred.delete(unit.serial)
         Object.assign(unit, {
           invoice: d.id,
           party: d.party,
@@ -42,6 +47,7 @@ export function issueUnits(db, d) {
         ;(l.serials ??= []).push(unit.serial)
       }
     }
+  ensure(!preferred.size, 'The scanned serial is unavailable in the FIFO batch. Check the stock location.')
 }
 export function releaseUnits(db, invoice, sku, qty, restock) {
   for (const x of records(db, 'unit')
@@ -78,6 +84,10 @@ export const inventoryActions = {
         serial = required(a.serial).toUpperCase(),
         made = dotDate(a.dot)
       ensure(made <= day, 'Manufacture week is in the future.')
+      ensure(
+        !db.products.some((p) => [p.id, p.code].some((code) => code?.toUpperCase() === serial)),
+        'Serial is already a product code.',
+      )
       ensure(
         !rows('unit').some((x) => x.serial === serial) && /^[A-Z0-9-]{2,45}$/.test(serial),
         'Use a distinct serial with letters, digits or hyphens.',

@@ -1694,3 +1694,47 @@ dialog .toast {
     }
   }
 }
+.header-tools .public-lang {
+  border: 1px solid #ffffff50;
+  border-radius: 7px;
+  background: #151b22;
+  color: #fff;
+  padding: 6px;
+  width: 62px;
+  min-height: 38px;
+  font-size: 0.9rem;
+}
+html:is([lang='si'], [lang='ta']) .billboard .film-title {
+  font-size: clamp(2rem, 4.4vw, 4.5rem);
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+html:is([lang='si'], [lang='ta']) .billboard .film-title span {
+  overflow: visible;
+}
+html:is([lang='si'], [lang='ta']) .head nav {
+  font-size: 0.83rem;
+  gap: 12px;
+}
+@media (max-width: 1280px) {
+  .header-tools .quote span {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .header-tools .public-lang {
+    padding: 2px;
+    width: 45px;
+    font-size: 0.8rem;
+  }
+  .header-tools .store-link {
+    font-size: 0;
+    gap: 0;
+  }
+  .head .header-tools {
+    gap: 4px;
+  }
+  .head .header-tools .quote {
+    display: none;
+  }
+}

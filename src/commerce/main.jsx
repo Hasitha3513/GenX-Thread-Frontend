@@ -2,7 +2,16 @@ import React, { lazy, Suspense, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Eye, EyeOff, ShoppingCart, UserRound, Warehouse } from 'lucide-react'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
-import { Logo, buyerProfiles, agentProfiles, Provider, signIn, signOut, readSession } from './context'
+import {
+  BranchSelector,
+  Logo,
+  buyerProfiles,
+  agentProfiles,
+  Provider,
+  signIn,
+  signOut,
+  readSession,
+} from './context'
 import { profile, staff, matchesDemo } from './domain'
 import './base.css'
 const Store = lazy(() => import('./Store'))
@@ -111,6 +120,7 @@ function Login() {
           <ShoppingCart /> Back to store
         </a>
         <h1>Sign in</h1>
+        <BranchSelector />
         <p>Customers can track orders. Staff go directly to their ERP workspace.</p>
         <form className="stack" onSubmit={submit} autoComplete="off">
           <label className="field">

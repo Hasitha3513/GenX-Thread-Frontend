@@ -1,3 +1,4 @@
+import { priceFor } from './crm.js'
 import React, { useState } from 'react'
 import { ScanLine, Trash2 } from 'lucide-react'
 import {
@@ -32,7 +33,7 @@ export function POS() {
   const [credit, trade] = useState('')
   const credits = records(db, 'buyback').filter((x) => x.party === party && x.status === 'Available')
   const buyback = credits.find((c) => c.id === credit)
-  const lines = cart.map((l) => ({ ...l, price: item(db, l.id).price })),
+  const lines = cart.map((l) => ({ ...l, price: priceFor(db, item(db, l.id), party, dateKey()) })),
     invoice = bill(lines, db.taxes, false, buyback?.value || 0)
   const left = invoice.grand - total(Object.values(pay), Number)
   const products = db.products.filter((p) => sellable(p) && stock(p) > 0)
@@ -45,12 +46,17 @@ export function POS() {
     trade('')
     tender({})
   }
-  function change(p, n) {
+  function change(p, n, serial) {
+    const scanned = cart.find((l) => l.id === p.id)?.scanned?.slice(0, n) || []
+    if (serial) {
+      if (scanned.includes(serial)) return notify('Serial already scanned.', true)
+      scanned.push(serial)
+    }
     if (!Number.isInteger(n) || n < 0 || n > stock(p)) return notify('Check available stock.', true)
-    set([...cart.filter((l) => l.id !== p.id), ...(n ? [{ id: p.id, qty: n }] : [])])
+    set([...cart.filter((l) => l.id !== p.id), ...(n ? [{ id: p.id, qty: n, scanned }] : [])])
     tender({})
   }
-  const add = (p) => change(p, (cart.find((l) => l.id === p.id)?.qty || 0) + 1)
+  const add = (p, serial) => change(p, (cart.find((l) => l.id === p.id)?.qty || 0) + 1, serial)
   return (
     <Desk
       title="Point of sale"
@@ -77,16 +83,21 @@ export function POS() {
               e.preventDefault()
               const input = e.currentTarget.elements.scan
               const code = input.value.trim().toLowerCase()
-              const p = products.find((x) => [x.id, x.code].some((v) => v && v.toLowerCase() === code))
+              const unit = records(db, 'unit').find(
+                (x) => x.status === 'In stock' && x.serial.toLowerCase() === code,
+              )
+              const p = products.find((x) =>
+                unit ? unit.sku === x.id : [x.id, x.code].some((v) => v && v.toLowerCase() === code),
+              )
               if (p) {
-                add(p)
+                add(p, unit?.serial)
                 input.value = ''
               } else notify('No in-stock tyre matches this code.', true)
             }}
             className="row"
           >
             <ScanLine />
-            <input name="scan" aria-label="Scan code" placeholder="Scan barcode or enter SKU" required />
+            <input name="scan" aria-label="Scan code" placeholder="Scan serial, barcode or SKU" required />
             <button className="btn dark">Add</button>
           </form>
           <Pick products={products} onPick={add} />
@@ -96,20 +107,30 @@ export function POS() {
             <h2>{hold || 'Current bill'}</h2>
             <Button onClick={reset}>Clear</Button>
           </div>
-          <Picker title="Customer" rows={db.customers} value={party} set={setParty} />
+          <Picker
+            title="Customer"
+            rows={db.customers}
+            value={party}
+            set={(v) => {
+              setParty(v)
+              trade('')
+              tender({})
+            }}
+          />
           {!cart.length && <p>Scan or select a tyre to start.</p>}
           {lines.map((l) => {
             const p = item(db, l.id)
             return (
               <div key={l.id} className="stack op-detail">
                 <b>{label(p)}</b>
+                {l.scanned?.length > 0 && <small>{l.scanned.join(', ')}</small>}
                 <div className="between wrap">
                   <div className="row">
                     <Button onClick={() => change(p, l.qty - 1)}>−</Button>
                     {l.qty}
                     <Button onClick={() => add(p)}>+</Button>
                   </div>
-                  <strong>{money(p.price * l.qty)}</strong>
+                  <strong>{money(l.price * l.qty)}</strong>
                   <button className="icon" aria-label={'Remove ' + label(p)} onClick={() => change(p, 0)}>
                     <Trash2 />
                   </button>

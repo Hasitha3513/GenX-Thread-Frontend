@@ -32,7 +32,11 @@ import { variantPath } from '../routes'
 import './store.css'
 
 const shopLink = '/store/'
-const qtyKey = 'hmtp:cart'
+const basketKey = () =>
+  'hmtp:cart' +
+  (sessionStorage.getItem('hmtp:branch') && sessionStorage.getItem('hmtp:branch') !== 'HQ'
+    ? ':' + sessionStorage.getItem('hmtp:branch')
+    : '')
 function Quantity({ value, max, update }) {
   return (
     <div className="qty">
@@ -739,7 +743,7 @@ function Account({ current, cart, setCart }) {
 export default function Store({ account }) {
   const { db, user, notify, close } = useApp()
   const current = useHash('shop')
-  const [cart, setCart] = useLocal(qtyKey, [])
+  const [cart, setCart] = useLocal(basketKey(), [])
   const [wishes, save] = useLocal('hmtp:wishes:' + (user?.id || 'guest'), [])
   function add(p, n) {
     const prev = cart.find((x) => x.id === p.id)
@@ -756,6 +760,11 @@ export default function Store({ account }) {
   const toggle = (id) => save(wishes.includes(id) ? wishes.filter((x) => x !== id) : [...wishes, id])
   return (
     <div className="shop" lang={localStorage.getItem('hmtp:lang') || 'en'}>
+      {db.branchName && (
+        <div className="shop-width demo-strip">
+          {db.branchName} · {db.settings.address}
+        </div>
+      )}
       <header>
         <div className="shop-width between">
           <div className="row">

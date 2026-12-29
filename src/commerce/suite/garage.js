@@ -24,6 +24,48 @@ export function lifetime(db, unit) {
 }
 const customer = ({ u, a, db }) => (u.role === 'Customer' ? u.id : get(db.customers, a.party).id)
 export const workshopActions = {
+  'Try sample fitment': [
+    [],
+    ({ a, db, rows, execute, next }) => {
+      const d = db.docs.find(
+        (x) =>
+          x.type === 'Sale' &&
+          x.status === 'Completed' &&
+          x.party === a.party &&
+          x.date >= '2025-04-01' &&
+          x.lines[0]?.parts?.length &&
+          !x.lines[0].serials?.length &&
+          !db.returns.some((r) => r.doc === x.id),
+      )
+      ensure(
+        d && !rows('vehicle').some((v) => v.party === a.party),
+        'Select a demo customer with an eligible completed sale and no vehicles.',
+      )
+      const l = d.lines[0],
+        p = get(db.products, l.id)
+      const op = (op, data) => execute({ ...data, type: 'operation', op })
+      const unit = op('Register serial', {
+        invoice: d.id,
+        batch: l.parts[0].batch,
+        serial: next('SAMPLE'),
+        dot: '1225',
+        warranty: 365,
+      })
+      const vehicle = op('Add vehicle', {
+        party: a.party,
+        name: next('DEMO'),
+        model: p.category,
+        axles: 2,
+        size: p.size,
+        measure: 'hours',
+        meter: 500,
+      })
+      op('Fit tyre', { unit, vehicle, position: '1L' })
+      op('Update meter', { id: vehicle, meter: 820 })
+      op('Inspect tyre', { unit, depth: 12, pressure: 35, condition: 'Monitor', note: 'Sample reading' })
+      return { id: vehicle }
+    },
+  ],
   'Add vehicle': [
     publicDesk,
     (ctx) => {

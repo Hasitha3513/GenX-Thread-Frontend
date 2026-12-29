@@ -216,7 +216,21 @@ export function Garage() {
             <Fitment key={v.id} vehicle={v} units={units} customer={customer} />
           </>
         ) : (
-          <p className="op-detail">Add a vehicle to map wheel positions or request a mobile visit.</p>
+          <div className="op-detail stack">
+            <p>Add a vehicle to map wheel positions or request a mobile visit.</p>
+            {user.role === 'Manager' && (
+              <Act
+                op="Try sample fitment"
+                params={{ party }}
+                info={
+                  <p>
+                    Attach a sample tyre to an existing completed demo sale and add a two-axle vehicle with a
+                    320-hour inspection history.
+                  </p>
+                }
+              />
+            )}
+          </div>
         ))}
       {tab === 'Tyre history' && (
         <Table

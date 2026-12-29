@@ -1,3 +1,4 @@
+import { atBranch, updateBranch, branches } from './suite/management.js'
 import { storeData } from './suite/crm.js'
 import { dateKey } from './domain.js'
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react'
@@ -18,12 +19,36 @@ const Context = createContext(null)
 export const useApp = () => useContext(Context)
 const key = 'hmtp:commerce:1',
   session = 'hmtp:session'
+const currentBranch = () => sessionStorage.getItem('hmtp:branch') || 'HQ'
+function activeDB() {
+  return atBranch(load(), currentBranch())
+}
+export function changeBranch(id) {
+  sessionStorage.setItem('hmtp:branch', id)
+  location.reload()
+}
+export function BranchSelector() {
+  const root = load()
+  if (!root.branches?.length) return null
+  return (
+    <label className="field">
+      Branch
+      <select value={currentBranch()} onChange={(e) => changeBranch(e.target.value)}>
+        {branches(root).map((x) => (
+          <option value={x.branchId || 'HQ'} key={x.branchId || 'HQ'}>
+            {x.branchName || 'Colombo'}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 export function buyerProfiles() {
-  return load().customers.filter((c) => c.id.startsWith('CUS-'))
+  return activeDB().customers.filter((c) => c.id.startsWith('CUS-'))
 }
 export function agentProfiles() {
   return Object.fromEntries(
-    load()
+    activeDB()
       .agents.filter((x) => x.active)
       .map((x) => [x.id, { role: 'Agent', name: x.name }]),
   )
@@ -32,7 +57,7 @@ export function readSession() {
   const id = sessionStorage.getItem(session)
   if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
   if (id?.startsWith('CUS-')) {
-    const person = load().customers.find((c) => c.id === id)
+    const person = activeDB().customers.find((c) => c.id === id)
     return person ? { id, role: 'Customer', name: person.name } : null
   }
   if (id?.startsWith('agent')) {
@@ -90,7 +115,8 @@ function load() {
   return db
 }
 export function Provider({ children }) {
-  const [db, setDB] = useState(load),
+  const [root, setDB] = useState(load),
+    db = atBranch(root, currentBranch()),
     user = readSession()
   const [modal, open] = useState(null),
     [message, set] = useState(null)
@@ -127,11 +153,13 @@ export function Provider({ children }) {
     let result
     try {
       const current = load()
-      if (db.revision !== current.revision) {
+      if (root.revision !== current.revision) {
         setDB(current)
         throw Error('Data changed in another tab. Review and try again.')
       }
-      result = transact(current, user, a)
+      const branch = atBranch(current, currentBranch())
+      result = transact(branch, user, a)
+      result.db = updateBranch(current, branch, result.db)
       localStorage.setItem(key, JSON.stringify(result.db))
       setDB(result.db)
     } catch (error) {
@@ -159,7 +187,9 @@ export function Provider({ children }) {
   return (
     <Context.Provider
       value={{
-        db: location.pathname.startsWith('/store/') ? storeData(db, user?.id, dateKey()) : db,
+        root,
+        changeBranch,
+        db: location.pathname.split('/')[1] === 'store' ? storeData(db, user?.id, dateKey()) : db,
         user,
         run,
         show,
