@@ -10,6 +10,7 @@ HMTP is one deployable frontend. Keep static catalogue pages and React hydration
 | src/app/ | Composition, route policy, configuration, providers | Resolves allowed entry, redirect or refusal |
 | src/layouts/AdminLayout/ | ERP navigation context | Receives permitted links and labels |
 | src/features/auth/ | Login, credentials schema and optional Google identity | Public entry via index.tsx |
+| src/features/subscription/ | Tenant-scoped billing, alerts, plan review and invoices | Public entry via index.tsx, independent storage and domain rules |
 | src/features/staff-access/ | Typed account form draft and operation builder | Public entry via index.ts |
 | src/domain/ | Shared types, totals and access window rules | Pure logic, no UI or persistence |
 | src/components/ and src/styles/ | Reusable controls and semantic tokens | Data and actions passed by callers |
@@ -39,3 +40,9 @@ Use @/ for source-root paths or relative paths within nearby modules. Import oth
 ## Migration boundaries
 
 Strict mode covers TypeScript and opted-in JavaScript. Legacy JS and JSX stay executable for the Node tests and existing renderer. Migrate the transaction engine by extracting one tested rule family at a time. Maintain one implementation for preview and save. Keep UI redesigns and data migrations separate from extraction. Public demo identities and mutable browser records provide no production security boundary. Only fictional data is appropriate.
+
+## Subscriber boundary
+
+The staff form resolves `Username.HMTP` before local credential matching. Other company codes have no matching tenant in this public preview. A successful company lookup grants no module permissions. The role shortcuts are still available for demonstrations.
+
+The subscription panel derives eligibility from the head office branch, principal and payer grant on navigation, search, rendering and write. A separate browser adapter checks the current session and revision before saving. The billing domain calculates from dated quantities and payment evidence. The operator service is external to the frontend. See [SUBSCRIBER.md](SUBSCRIBER.md) for the supported part of the Revision 9 contract and remaining server work.

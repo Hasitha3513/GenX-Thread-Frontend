@@ -4,6 +4,10 @@
 
 This React and Vite site presents the Colombo shop's catalogue with a guided finder, product links, size comparisons and a local quote draft. Use Node.js 22.12 or later. Run `npm ci`, `npm run dev`, `npm test`, `npm run build` and `npm run preview` for setup, development, tests, static output and preview respectively.
 
+## GenX Tread · HMTP subscription
+
+See [the subscription walkthrough](SUBSCRIBER.md) for the two-tab manager and payer demo, the Revision 9 mapping, monthly charges and invoice checks. Use the head office branch. Open `/erp/#subscription` as `admin.HMTP`, then appoint `accounts.HMTP` to simulate payments. Only HMTP is configured. Type the company suffix for all staff, employee and agent sign-ins. The customer login stays separate.
+
 ## React store and ERP preview
 
 Open `/` for the original film sequence and tyre guide, `/store/` for the shop and `/login/` for the shared login. Customers return to `/store/#checkout` when they sign in from their basket. Otherwise they open `/account/`. Staff open `/erp/`. The four new routes are client-rendered and excluded from the search sitemap. Deploy the entire built `dist/` folder on a host that serves directory indexes at the domain root.
@@ -12,13 +16,13 @@ This is a frontend demonstration. Sample stock, people, LKR prices, order histor
 
 | Demo username | Password | Workspace |
 | --- | --- | --- |
-| `admin` | `Demo123` | Manager, all modules |
-| `hr` | `Demo123` | HR, attendance, recruitment, leave requests and compensation review |
-| `accounts` | `Demo123` | Payroll preparation, accounts, journals, collections, credit terms, supplier payments and reports |
-| `sales` | `Demo123` | Sales, customers, returns, stock lookup |
-| `stock` | `Demo123` | Inventory, suppliers, transfers and procurement |
+| `admin.HMTP` | `Demo123` | Manager, all modules |
+| `hr.HMTP` | `Demo123` | HR, attendance, recruitment, leave requests and compensation review |
+| `accounts.HMTP` | `Demo123` | Payroll preparation, accounts, journals, collections, credit terms, supplier payments and reports |
+| `sales.HMTP` | `Demo123` | Sales, customers, returns, stock lookup |
+| `stock.HMTP` | `Demo123` | Inventory, suppliers, transfers and procurement |
 | `customer` | `Demo123` | Store, price requests, order history, profile and returns |
-| `agent`, `agent2`, `agent3` | `Demo123` | Assigned deliveries and monthly performance |
+| `agent.HMTP`, `agent2.HMTP`, `agent3.HMTP` | `Demo123` | Assigned deliveries and monthly performance |
 
 The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. Each branch has its own cart in the current browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
 
@@ -26,12 +30,12 @@ The role shortcuts open the same demo workspaces. A browser tab remembers its se
 
 Use fictitious staff data only. Payroll, HR files, exported tables and browser backups may include compensation and contact details. Demo roles operate within one browser profile. Anyone with access to the browser data or manager demo can read it. No server enforces these roles, transfers money, files returns or synchronises separate devices.
 
-1. Sign in as `admin` and open HR & payroll at `/erp/#payroll`. An empty head office demo opens with eight fictional staff plus shifts, attendance, example earnings and training tasks. An existing team keeps its records and has an optional Add sample staff action. Branches with no staff can use Create sample team. Demo setup never issues payments or grants access. Use Employees to enter profiles and effective terms. Bank details accept only a label and the last four digits.
-2. As `hr`, plan a roster, mark attendance once per person per day and check Roster exceptions. A shift ending earlier on the clock rolls into the next day. Approved leave posts to attendance. Only a different manager can approve a request. Initiate staff leave as HR or the employee. Leave limits count calendar days, including the first and last date.
+1. Sign in as `admin.HMTP` and open HR & payroll at `/erp/#payroll`. An empty head office demo opens with eight fictional staff plus shifts, attendance, example earnings and training tasks. An existing team keeps its records and has an optional Add sample staff action. Branches with no staff can use Create sample team. Demo setup never issues payments or grants access. Use Employees to enter profiles and effective terms. Bank details accept only a label and the last four digits.
+2. As `hr.HMTP`, plan a roster, mark attendance once per person per day and check Roster exceptions. A shift ending earlier on the clock rolls into the next day. Approved leave posts to attendance. Only a different manager can approve a request. Initiate staff leave as HR or the employee. Leave limits count calendar days, including the first and last date.
 3. Check Pay items for bonuses, arrears and deductions. Check whether each additional earning belongs in each contribution base. The sample bases include basic earnings, fixed allowance and commission. Overtime is separate. APIT requires a reviewed manual amount. Check the current Department of Labour, ETF Board and IRD guidance linked in Settings before assessing any sample figures.
 4. Review partial months in Settings. Manual mode assumes full monthly pay and allowance before adjustments. Calendar days mode prorates monthly basic and fixed allowance by employment days in the month. Unpaid time uses the configured divisor. Missing shifts generate review flags and do not directly reduce pay.
-5. In `accounts` select Payroll and prepare an unpaid run. Use `admin` to review it, then record either individual payments or the approved batch. Reprepare after editing inputs. Paid periods lock payroll inputs. A payment records a local sample cash or bank movement, staff advance recovery and liabilities. In Contributions record simulated settlement separately. Use Reports to reconcile payroll and the payment register.
-6. In HR files, the manager can enable self service. Sign in with the assigned `staff-` username and `Demo123` in another tab of the same browser profile. Verify the employee's own paid slips, shifts, attendance and leave. Close assigned asset and offboarding tasks, settle advances and resolve outstanding leave before recording an exit. Exit deactivates the linked portal.
+5. In `accounts.HMTP` select Payroll and prepare an unpaid run. Use `admin.HMTP` to review it, then record either individual payments or the approved batch. Reprepare after editing inputs. Paid periods lock payroll inputs. A payment records a local sample cash or bank movement, staff advance recovery and liabilities. In Contributions record simulated settlement separately. Use Reports to reconcile payroll and the payment register.
+6. In HR files, the manager can enable self service. Sign in with the assigned `staff-` username with the `.HMTP` suffix and `Demo123` in another tab of the same browser profile. Verify the employee's own paid slips, shifts, attendance and leave. Close assigned asset and offboarding tasks, settle advances and resolve outstanding leave before recording an exit. Exit deactivates the linked portal.
 
 Run `npm run check` and `npm run test:browser` for calculation, permission, integration and desktop/mobile journeys. Production use requires authenticated backend access, validated labour and tax policies, secure personal data handling, reconciled payments and audit controls.
 
@@ -39,7 +43,7 @@ Run `npm run check` and `npm run test:browser` for calculation, permission, inte
 
 Open Settings → Users & access at `/erp/#settings/access` as the manager. Demo shortcuts remain available. Only fictional data belongs in this browser simulation.
 
-1. In HR directory, select Grant access on an eligible employee. Use a unique short username. For example, entering `maya` creates `staff-maya` with the shared demo password `Demo123`. Existing accounts created with a free-text name need Link HR record before they can sign in. Confirm the identity yourself. No name matching or automatic reassignment occurs.
+1. In HR directory, select Grant access on an eligible employee. Use a unique short username. For example, entering `maya` creates `staff-maya.HMTP` with the shared demo password `Demo123`. Existing accounts created with a free-text name need Link HR record before they can sign in. Confirm the identity yourself. No name matching or automatic reassignment occurs.
 2. Choose Sales, Inventory, Accounts or HR. Each employee can have one named ERP account and a separate employee portal login. Use HR files for the portal. Role determines screen access. Changing roles starts in view-only mode. Select Read and write to adjust individual allowed actions. Linked actions can depend on other permitted operations.
 3. Set optional department and site locks, validity dates, weekdays and Colombo shift hours. Both dates are inclusive. End times are exclusive. Overnight hours follow the starting weekday. Preview access at a chosen date and time before saving. Changes require a reason and appear under History.
 4. Sign in using another tab in the same browser profile and branch. The application rechecks active employment, current terms, the account rules and the selected branch. Updating access ends the previous session. Employee exit disables both linked logins. Use Edit ABAC to adjust the policy or disable a named account.

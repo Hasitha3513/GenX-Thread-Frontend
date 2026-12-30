@@ -1,3 +1,4 @@
+import { Subscription, SubscriptionNotice, useSubscription } from '../../features/subscription'
 import { Breadcrumbs } from '../../layouts/AdminLayout/Breadcrumbs'
 import { PeoplePortal } from '../hr/HR'
 import { TyreCare, CareReminders } from '../care/Desk'
@@ -161,6 +162,7 @@ const sections = [
       ['treasury', 'Collections & close', Layers],
       ['engagement', 'Customer programmes', Layers],
       ['planning', 'Management planning', Layers],
+      ['subscription', 'Subscription', ReceiptText],
       ['settings', 'Settings', Settings],
     ],
   ],
@@ -390,6 +392,7 @@ function Dashboard({ period, set }) {
 }
 function Lookup() {
   const { db, user, show } = useApp()
+  const subscription = useSubscription(user)
   const [q, set] = useState('')
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
   const modules = sections
@@ -398,7 +401,9 @@ function Lookup() {
       ['settings/seasons', 'Seasonal animations', Settings],
       ['settings/access', 'Users & access', Users],
     ])
-    .filter(([key, title]) => canOpen(user.role, key, db) && match(title))
+    .filter(
+      ([key, title]) => (key === 'subscription' ? subscription : canOpen(user.role, key, db)) && match(title),
+    )
     .slice(0, 6)
   const products = (canOpen(user.role, 'inventory') ? db.products : [])
     .filter((p) => match(label(p) + ' ' + p.id))
@@ -601,7 +606,8 @@ export default function ERP() {
 }
 function BackOffice() {
   useScheduledReports()
-  const { user, db, show, close } = useApp()
+  const { user, db, show, close, root } = useApp()
+  const subscription = useSubscription(user)
   const [period, setPeriod] = useState(7)
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
@@ -623,7 +629,10 @@ function BackOffice() {
       ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''
       : ''
   const nav = sections
-    .map(([section, arr]) => [section, arr.filter(([key]) => canOpen(user.role, key, db))])
+    .map(([section, arr]) => [
+      section,
+      arr.filter(([key]) => (key === 'subscription' ? subscription : canOpen(user.role, key, db))),
+    ])
     .filter(([, arr]) => arr.length)
   const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === route) || [
     'dashboard',
@@ -885,16 +894,21 @@ function BackOffice() {
         </header>
         <main>
           <Breadcrumbs items={path} />
-          <MainView
-            key={page}
-            page={page}
-            seasonal={seasonal}
-            access={access}
-            selected={selected}
-            period={period}
-            setPeriod={setPeriod}
-            notices={{ list, read, setRead }}
-          />
+          {page !== 'subscription' && <SubscriptionNotice account={subscription} />}
+          {page === 'subscription' ? (
+            <Subscription account={subscription} root={root} />
+          ) : (
+            <MainView
+              key={page}
+              page={page}
+              seasonal={seasonal}
+              access={access}
+              selected={selected}
+              period={period}
+              setPeriod={setPeriod}
+              notices={{ list, read, setRead }}
+            />
+          )}
         </main>
       </div>
     </div>

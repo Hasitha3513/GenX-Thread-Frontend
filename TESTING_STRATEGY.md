@@ -26,11 +26,13 @@ With a compatible managed Chromium binary, supply HMTP_CHROMIUM instead of insta
 | node tests/all-routes.mjs | Render workspace combinations by role and locale |
 | npm run build | Vite client and SSR, static generation, links, catalogue and search metadata |
 | npm run analyze | Per-file and aggregate raw and gzip application JavaScript |
-| npm run test:browser | Six Playwright scripts at desktop and mobile widths |
+| npm run test:browser | Seven Playwright scripts at desktop and mobile widths |
 
 npm run check includes every command in the table through bundle analysis. Browser checks run separately in CI and locally. Use the failing command in isolation, then repeat the full suites. Never disable a guardrail to obtain a pass.
 
 ## Browser coverage
+
+- GenX Tread subscription deep link, invalid company code, manager and Accounts separation, live payer appointment, timeout recovery after refresh, partial and final payment, add-on acceptance, revocation and sales denial. The subscription journey includes an axe scan of the billing panel. Use [the reference check](SUBSCRIBER.md) to validate exported invoice JSON against the pinned Revision 9 schema.
 
 - Direct ERP entry, sign-in by keyboard, Settings return, modal Escape and focus recovery. Check employee sorting, columns, selected-row download and mobile overflow.
 - HR directory, eligibility, permissions preview, account changes, audit records and cross-tab revocation.

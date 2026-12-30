@@ -71,3 +71,15 @@ Code splitting keeps the optional Google and query code out of the default entry
 2. [UNCONFIRMED] Agree real API contracts, server identity, authorization, session expiry and synchronization before using private records. No backend work is included.
 3. [UNCONFIRMED] Complete assistive technology, device and full-site WCAG 2.2 AA reviews. Extend keyboard coverage to existing drawers and menus.
 4. Exercise high-volume inventory and long-ledger sorting. Measure interaction latency and load real-device traces before setting budgets.
+
+## GenX Tread tenant subscription · Revision 9
+
+Branch `feature/genx-tread-saas-standards` starts from `9e88d00` on `feature/hmtp-frontend-architecture`. The branch includes the existing HR and shop changes. Review the [HMTP walkthrough and limitations](SUBSCRIBER.md) against [SAAS-Standards](https://github.com/Hasitha3513/SAAS-Standards/tree/60d5cc9adcc272cd8d5c901618c2b5e7f8eed0ff). The standards repository stays independent.
+
+- [x] Resolve the typed HMTP staff suffix before checking credentials. Preserve the customer flow, sample shortcuts and Settings URLs.
+- [x] Add a tenant subscription ledger with one company billing group, an explicit payer appointment, daily proration and a separate invoice history. Use live HR-linked counts only to quote capacity. Recheck the roster before saving.
+- [x] Add a React view for the head office manager and appointed payer, including notices, invoice details, effective expiry, limit, price acceptance, partial payments, electronic holds and simulated resolution.
+- [x] Add a Chapter 43 export validator and regression coverage for stale writes, access, amounts, billing dates and payment replay.
+- [ ] Future work requires server authorization, trusted identity verification, durable assignment events, contract publication, isolated database provisioning and independently reconciled provider outcomes. The private operator portal and deployment are outside this branch.
+
+No existing workspace schema changes. The new company-level ledger has its own validated storage key. Review was limited to the HMTP frontend. A successful local check does not satisfy the separate G1, G2 or G3 release approvals.

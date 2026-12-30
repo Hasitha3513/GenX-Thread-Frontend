@@ -34,8 +34,14 @@ def exercise(browser, width):
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), p.url
 
     def login(who):
-        go('/login/' if not p.url.startswith(base) else '/store/')
-        p.evaluate("who=>sessionStorage.setItem('hmtp:session',who)",who)
+        if p.url.startswith(base):
+            p.evaluate("sessionStorage.removeItem('hmtp:session')")
+        go('/login/')
+        p.get_by_placeholder('Demo username').fill(who + '.HMTP')
+        p.get_by_placeholder('Demo password').fill('Demo123')
+        click('Sign in')
+        p.wait_for_url('**/erp/**')
+        p.locator('main h1').first.wait_for()
         go('/erp/#payroll')
         expect(p.get_by_text('HR & payroll',exact=True).last).to_be_visible()
 
