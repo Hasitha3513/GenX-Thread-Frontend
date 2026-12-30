@@ -13,15 +13,6 @@ HMTP සමාගම GenX වෙත ගෙවන මාසික ගාස්ත
 5. In the Accounts tab enter 2,000 and choose **Timeout**. Confirm the simulated request. Refresh both tabs. Electronic availability stays zero while the original result is unknown. Manual instructions remain informational. Select **Simulate success** to leave 3,000 open on the sample 5,000 invoice. A failure releases the original amount without a receipt. A confirmed second payment can clear the balance.
 6. Review **Plan & seats**. Enable an additional staff login through Settings, then review the new count as payer. Accept or leave the current agreement in place. Review the Reports charge the same way. Compare the estimate with the posted month. Select **Revoke payer** from the manager tab and confirm that the second tab loses the page. Existing receipts remain intact.
 
-## Billing review
-
-- **Paid through** follows consecutive completed months, starting with the first invoice. Select **Oldest open** to locate the first unpaid month even when the current search excludes it. A later paid invoice cannot close an earlier gap. Service expiry and the payer appointment remain independent.
-- **Received** includes only confirmed payments. **Overdue** and **Unconfirmed** can overlap with outstanding debt. Do not add those figures together. **Available to pay** sums the outstanding balance on invoices without a pending attempt. The appointment limit applies separately to each payment.
-- Enter a fictional **Demo reference** such as `DEMO_123` or leave it empty for automatic numbering. A reference is reserved even after a timeout or failure. New references use up to 64 ASCII letters, digits, underscores or hyphens, starting with a letter or digit. Matching ignores surrounding spaces and letter case. Printed history may show references. Never enter real banking data.
-- Find invoices by month (`YYYY-MM`), ID or reference. The status filters select overlapping sets. **Statement CSV** includes the ten public reconciliation columns for matching months. The totals above the list cover all periods. The export omits individual references, activity, HR data and grants.
-- In **Plan & seats** open **Estimate a plan change**. Try eight seats with Reports. At the demo rates the next full month is LKR 9,500. The current month changes only for the proposed days including the start date. Use **Use HR count** to restore current inputs. Only the separate review and confirmation controls can accept today's HR count or change Reports.
-- **Notifications** includes open balances, confirmation holds and payer expiry within seven days. If Accounts is revoked or expires, the manager retains visibility. The warning concerns the payer appointment. It cannot disable the live ERP.
-
 ## Standards applied
 
 | Revision 9 chapters | HMTP implementation | Boundary |

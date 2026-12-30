@@ -83,22 +83,3 @@ Branch `feature/genx-tread-saas-standards` starts from `9e88d00` on `feature/hmt
 - [ ] Future work requires server authorization, trusted identity verification, durable assignment events, contract publication, isolated database provisioning and independently reconciled provider outcomes. The private operator portal and deployment are outside this branch.
 
 No existing workspace schema changes. The new company-level ledger has its own validated storage key. Review was limited to the HMTP frontend. A successful local check does not satisfy the separate G1, G2 or G3 release approvals.
-
-## GenX Link comparison and subscriber improvements
-
-Branch `feature/genx-tread-link-alignment` starts from TyreShop main `92e2f70`. The [comparison](GENX-LINK-GAP-REPORT.md) was committed before implementation. GenX Link `6702103` was read as a reference. No operator code, credentials, application data or generated bundles were imported.
-
-- [x] A1. Normalize optional demo references and protect against reuse across periods, including failed attempts. Preserve the legacy read format and the v3 invoice export.
-- [x] A2. Derive contiguous settlement, later paid months, earliest gap and dates from the original monthly ledger. Do not extend authentication or employee permissions.
-- [x] A3. Separate unconfirmed, overdue, applied and available amounts. Search by reference, filter, export a statement and clear a stale payment draft when the selected invoice changes.
-- [x] A4. Estimate a dated seat count and Reports change with the existing price engine. Accept only actual reviewed terms. The calculator has no write path.
-- [x] B1. Add user and branch scoped dashboard panels with reset and storage error handling.
-- [x] B2. Route subscription notices through the existing permission check and add keyboard access to notifications and permitted POS routes.
-
-### Local verification
-
-Node 24.24.0. `npm run check` passed type, lint, import graph (176 files and 709 edges), formatting, 216 business tests, 28 Vitest cases, 145 route and locale renders and 5 static page tests. Vite produced 113 pages. Five preview routes responded with all referenced local script and style assets. All application JavaScript including lazy chunks totalled 1,319,513 bytes or 433,758 bytes gzipped, up 3,739 gzip bytes over the previous subscriber build measured with the same script. No new dependencies.
-
-All seven Playwright scripts passed at 1280 and 390 px. The subscription test used separate manager, payer and sales tabs. It verified timeout recovery, reference matching, filtered CSV, grant removal, restricted search and alerts, dashboard persistence and allowed and refused POS shortcuts. The login, staff access and billing axe scans reported no violations within their configured scope. Both downloaded invoice fixtures passed the pinned Revision 9 schema and reconciliation checks. This provides local Chromium evidence only.
-
-The release boundary remains unchanged. No backend, provider portal, deployment or merge is included. To roll back, check out the previous reviewed frontend with a clean worktree. Prior billing records and the workspace remain in their original formats. Older builds ignore the separate dashboard preference key.

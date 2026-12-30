@@ -1,10 +1,4 @@
-import { DashboardOptions, useDashboard, useWorkspaceKeys } from '../../features/dashboard'
-import {
-  Subscription,
-  SubscriptionNotice,
-  useSubscription,
-  billingNotices,
-} from '../../features/subscription'
+import { Subscription, SubscriptionNotice, useSubscription } from '../../features/subscription'
 import { Breadcrumbs } from '../../layouts/AdminLayout/Breadcrumbs'
 import { PeoplePortal } from '../hr/HR'
 import { TyreCare, CareReminders } from '../care/Desk'
@@ -243,7 +237,6 @@ function Dashboard({ period, set }) {
   const low = canOpen(user.role, 'inventory') ? alerts(db) : []
   const manager = canOpen(user.role, 'finance'),
     supply = user.role === 'Inventory'
-  const layout = useDashboard(user.id, manager)
   const stats = manager
     ? [
         ['Cash received', money(receipts), HandCoins, 'finance', 'All inflows'],
@@ -304,113 +297,96 @@ function Dashboard({ period, set }) {
         </>
       }
     >
-      <DashboardOptions controls={layout} />
       <CareReminders />
-      {layout.visible('earnings') && <EarningsBand from={dateKey(1 - period)} to={dateKey()} />}
-      {layout.visible('summary') && (
-        <div className="stats">
-          {stats.map(([name, val, Icon, to, caption]) => (
-            <a className="panel stat" key={name} href={'#' + to}>
-              <div className="between">
-                <strong>{name}</strong>
-                <span>
-                  <Icon />
-                </span>
-              </div>
-              <h2>{val}</h2>
-              <small>{caption}</small>
-            </a>
-          ))}
-        </div>
-      )}
-      {layout.visible('insights') && <Insights key={period} period={period} cash={current.cash} />}
-      {(layout.visible('cash') || layout.visible('attention')) && (
-        <div
-          className={'dash-body ' + (!layout.visible('cash') || !layout.visible('attention') ? 'single' : '')}
-        >
-          {layout.visible('cash') && (
-            <div className="panel">
-              <div className="between">
-                <h2>Cash flow</h2>
-                <a className="link" href="#reports">
-                  View reports
-                </a>
-              </div>
-              <CashChart key={period} cash={current.cash} period={period} />
+      {manager && <EarningsBand from={dateKey(1 - period)} to={dateKey()} />}
+      <div className="stats">
+        {stats.map(([name, val, Icon, to, caption]) => (
+          <a className="panel stat" key={name} href={'#' + to}>
+            <div className="between">
+              <strong>{name}</strong>
+              <span>
+                <Icon />
+              </span>
             </div>
-          )}
-          {layout.visible('attention') &&
-            (user.role === 'Accounts' ? (
-              <div className="panel stack">
-                <h2>Open balances</h2>
-                {['Sale', 'Purchase'].map((type) => (
-                  <a key={type} className="between tile" href={type === 'Sale' ? '#sales' : '#purchases'}>
-                    <span>{type === 'Sale' ? 'Customer receivables' : 'Supplier payables'}</span>
-                    <strong>
-                      {money(
-                        sum(
-                          db.docs.filter(
-                            (d) => d.type === type && (type === 'Sale' || d.status === 'Received'),
-                          ),
-                          openBalance,
-                        ),
-                      )}
-                    </strong>
-                  </a>
-                ))}
-                <a className="link" href="#cheques">
-                  Cheque register
-                </a>
-              </div>
-            ) : (
-              <div className="panel shortages">
-                <div className="between">
-                  <h2>
-                    Stock alerts <sup>{low.length}</sup>
-                  </h2>
-                  <a className="link" href="#alerts">
-                    View all
-                  </a>
-                </div>
-                {low.slice(0, 4).map((p) => (
-                  <button className="between" key={p.id} onClick={() => openProduct(show, p)}>
-                    <Photo p={p} />
-                    <Badge>{stock(p) ? stock(p) + ' left' : 'Out of stock'}</Badge>
-                  </button>
-                ))}
-                {!low.length && <Empty>All stock is above threshold.</Empty>}
-              </div>
+            <h2>{val}</h2>
+            <small>{caption}</small>
+          </a>
+        ))}
+      </div>
+      {manager && <Insights key={period} period={period} cash={current.cash} />}
+      <div className={'dash-body ' + (!manager ? 'single' : '')}>
+        {manager && (
+          <div className="panel">
+            <div className="between">
+              <h2>Cash flow</h2>
+              <a className="link" href="#reports">
+                View reports
+              </a>
+            </div>
+            <CashChart key={period} cash={current.cash} period={period} />
+          </div>
+        )}
+        {user.role === 'Accounts' ? (
+          <div className="panel stack">
+            <h2>Open balances</h2>
+            {['Sale', 'Purchase'].map((type) => (
+              <a key={type} className="between tile" href={type === 'Sale' ? '#sales' : '#purchases'}>
+                <span>{type === 'Sale' ? 'Customer receivables' : 'Supplier payables'}</span>
+                <strong>
+                  {money(
+                    sum(
+                      db.docs.filter((d) => d.type === type && (type === 'Sale' || d.status === 'Received')),
+                      openBalance,
+                    ),
+                  )}
+                </strong>
+              </a>
             ))}
-        </div>
-      )}
-      {layout.visible('recent') && (
-        <div className="panel dash-recent">
-          <div className="between">
-            <h2>{supply ? 'Recent purchase orders' : 'Recent sales'}</h2>
-            <a className="link" href={supply ? '#purchases' : '#sales'}>
-              View all
+            <a className="link" href="#cheques">
+              Cheque register
             </a>
           </div>
-          <Grid
-            compact
-            cols={['Reference', supply ? 'Supplier' : 'Customer', 'Date', 'Amount', 'Status', 'Payment']}
-            rows={recent.slice(0, 6)}
-            draw={(d) => [
-              <DocButton d={d} />,
-              d.name,
-              d.date,
-              <strong>{money(d.total)}</strong>,
-              <Badge>{d.status}</Badge>,
-              <Badge>{d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid'}</Badge>,
-            ]}
-          />
+        ) : (
+          <div className="panel shortages">
+            <div className="between">
+              <h2>
+                Stock alerts <sup>{low.length}</sup>
+              </h2>
+              <a className="link" href="#alerts">
+                View all
+              </a>
+            </div>
+            {low.slice(0, 4).map((p) => (
+              <button className="between" key={p.id} onClick={() => openProduct(show, p)}>
+                <Photo p={p} />
+                <Badge>{stock(p) ? stock(p) + ' left' : 'Out of stock'}</Badge>
+              </button>
+            ))}
+            {!low.length && <Empty>All stock is above threshold.</Empty>}
+          </div>
+        )}
+      </div>
+      <div className="panel dash-recent">
+        <div className="between">
+          <h2>{supply ? 'Recent purchase orders' : 'Recent sales'}</h2>
+          <a className="link" href={supply ? '#purchases' : '#sales'}>
+            View all
+          </a>
         </div>
-      )}
-      {!layout.panels.some(layout.visible) && (
-        <p className="panel">
-          All optional panels are hidden. Open Customize dashboard to restore your layout.
-        </p>
-      )}
+        <Grid
+          compact
+          cols={['Reference', supply ? 'Supplier' : 'Customer', 'Date', 'Amount', 'Status', 'Payment']}
+          rows={recent.slice(0, 6)}
+          draw={(d) => [
+            <DocButton d={d} />,
+            d.name,
+            d.date,
+            <strong>{money(d.total)}</strong>,
+            <Badge>{d.status}</Badge>,
+            <Badge>{d.paid === d.total ? 'Paid' : d.paid ? 'Partial' : 'Unpaid'}</Badge>,
+          ]}
+        />
+      </div>
     </Page>
   )
 }
@@ -436,10 +412,6 @@ function Lookup() {
   return (
     <div className="stack">
       <SearchBox value={q} onChange={set} placeholder="Module, tyre, invoice, customer…" />
-      <small>
-        Ctrl / Cmd K · Search &nbsp; Alt N · Notifications{' '}
-        {canOpen(user.role, 'pos', db) && ' · Alt P · Point of sale'}
-      </small>
       {modules.map(([key, title, Icon]) => (
         <a key={key} className="row record" href={'#' + key}>
           <Icon />
@@ -674,11 +646,14 @@ function BackOffice() {
   useEffect(() => {
     const handle = (e) => {
       if (e.key === 'Escape') set(false)
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault()
+        show('Search workspace', <Lookup />)
+      }
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [])
-  useWorkspaceKeys(canOpen(user.role, 'pos', db), () => show('Search workspace', <Lookup />))
   const sectionName = nav.find(([, links]) => links.some(([id]) => id === page))?.[0]
   const detail =
     page === 'settings'
@@ -702,7 +677,6 @@ function BackOffice() {
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
   const list = [
-    ...billingNotices(subscription),
     ...db.ops
       .filter((x) => x.kind === 'approval' && canReviewRequest(user, x))
       .map((x) => ({
