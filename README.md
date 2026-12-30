@@ -1,6 +1,12 @@
 # Heavy Machinery Tyre Point
 
+[Migration results](TASKS.md) · [Architecture](ARCHITECTURE.md) · [Development](DEVELOPMENT_GUIDE.md) · [Design](DESIGN_SYSTEM.md) · [Tests](TESTING_STRATEGY.md) · [Business contract](SPEC.md) · [Contributor instructions](AGENTS.md)
+
 This React and Vite site presents the Colombo shop's catalogue with a guided finder, product links, size comparisons and a local quote draft. Use Node.js 22.12 or later. Run `npm ci`, `npm run dev`, `npm test`, `npm run build` and `npm run preview` for setup, development, tests, static output and preview respectively.
+
+## GenX Tread · HMTP subscription
+
+See [the subscription walkthrough](SUBSCRIBER.md) for the two-tab manager and payer demo, the Revision 9 mapping, monthly charges and invoice checks. Use the head office branch. Open `/erp/#subscription` as `admin.HMTP`, then appoint `accounts.HMTP` to simulate payments. Only HMTP is configured. Type the company suffix for all staff, employee and agent sign-ins. The customer login stays separate.
 
 ## React store and ERP preview
 
@@ -10,14 +16,39 @@ This is a frontend demonstration. Sample stock, people, LKR prices, order histor
 
 | Demo username | Password | Workspace |
 | --- | --- | --- |
-| `admin` | `Demo123` | Manager, all modules |
-| `accounts` | `Demo123` | Accounts, journals, collections, credit terms, supplier payments and reports |
-| `sales` | `Demo123` | Sales, customers, returns, stock lookup |
-| `stock` | `Demo123` | Inventory, suppliers, transfers and procurement |
+| `admin.HMTP` | `Demo123` | Manager, all modules |
+| `hr.HMTP` | `Demo123` | HR, attendance, recruitment, leave requests and compensation review |
+| `accounts.HMTP` | `Demo123` | Payroll preparation, accounts, journals, collections, credit terms, supplier payments and reports |
+| `sales.HMTP` | `Demo123` | Sales, customers, returns, stock lookup |
+| `stock.HMTP` | `Demo123` | Inventory, suppliers, transfers and procurement |
 | `customer` | `Demo123` | Store, price requests, order history, profile and returns |
-| `agent`, `agent2`, `agent3` | `Demo123` | Assigned deliveries and monthly performance |
+| `agent.HMTP`, `agent2.HMTP`, `agent3.HMTP` | `Demo123` | Assigned deliveries and monthly performance |
 
 The role shortcuts open the same demo workspaces. A browser tab remembers its selected role in session storage. The browser keeps its sample business records locally under `hmtp:commerce:1` and refreshes them on storage changes. Each branch has its own cart in the current browser profile. A private browser window starts a fresh demonstration. There is no cross-device synchronisation, secure database, or concurrent transaction guarantee.
+
+### HR & payroll demo
+
+Use fictitious staff data only. Payroll, HR files, exported tables and browser backups may include compensation and contact details. Demo roles operate within one browser profile. Anyone with access to the browser data or manager demo can read it. No server enforces these roles, transfers money, files returns or synchronises separate devices.
+
+1. Sign in as `admin.HMTP` and open HR & payroll at `/erp/#payroll`. An empty head office demo opens with eight fictional staff plus shifts, attendance, example earnings and training tasks. An existing team keeps its records and has an optional Add sample staff action. Branches with no staff can use Create sample team. Demo setup never issues payments or grants access. Use Employees to enter profiles and effective terms. Bank details accept only a label and the last four digits.
+2. As `hr.HMTP`, plan a roster, mark attendance once per person per day and check Roster exceptions. A shift ending earlier on the clock rolls into the next day. Approved leave posts to attendance. Only a different manager can approve a request. Initiate staff leave as HR or the employee. Leave limits count calendar days, including the first and last date.
+3. Check Pay items for bonuses, arrears and deductions. Check whether each additional earning belongs in each contribution base. The sample bases include basic earnings, fixed allowance and commission. Overtime is separate. APIT requires a reviewed manual amount. Check the current Department of Labour, ETF Board and IRD guidance linked in Settings before assessing any sample figures.
+4. Review partial months in Settings. Manual mode assumes full monthly pay and allowance before adjustments. Calendar days mode prorates monthly basic and fixed allowance by employment days in the month. Unpaid time uses the configured divisor. Missing shifts generate review flags and do not directly reduce pay.
+5. In `accounts.HMTP` select Payroll and prepare an unpaid run. Use `admin.HMTP` to review it, then record either individual payments or the approved batch. Reprepare after editing inputs. Paid periods lock payroll inputs. A payment records a local sample cash or bank movement, staff advance recovery and liabilities. In Contributions record simulated settlement separately. Use Reports to reconcile payroll and the payment register.
+6. In HR files, the manager can enable self service. Sign in with the assigned `staff-` username with the `.HMTP` suffix and `Demo123` in another tab of the same browser profile. Verify the employee's own paid slips, shifts, attendance and leave. Close assigned asset and offboarding tasks, settle advances and resolve outstanding leave before recording an exit. Exit deactivates the linked portal.
+
+Run `npm run check` and `npm run test:browser` for calculation, permission, integration and desktop/mobile journeys. Production use requires authenticated backend access, validated labour and tax policies, secure personal data handling, reconciled payments and audit controls.
+
+### HR-linked staff accounts
+
+Open Settings → Users & access at `/erp/#settings/access` as the manager. Demo shortcuts remain available. Only fictional data belongs in this browser simulation.
+
+1. In HR directory, select Grant access on an eligible employee. Use a unique short username. For example, entering `maya` creates `staff-maya.HMTP` with the shared demo password `Demo123`. Existing accounts created with a free-text name need Link HR record before they can sign in. Confirm the identity yourself. No name matching or automatic reassignment occurs.
+2. Choose Sales, Inventory, Accounts or HR. Each employee can have one named ERP account and a separate employee portal login. Use HR files for the portal. Role determines screen access. Changing roles starts in view-only mode. Select Read and write to adjust individual allowed actions. Linked actions can depend on other permitted operations.
+3. Set optional department and site locks, validity dates, weekdays and Colombo shift hours. Both dates are inclusive. End times are exclusive. Overnight hours follow the starting weekday. Preview access at a chosen date and time before saving. Changes require a reason and appear under History.
+4. Sign in using another tab in the same browser profile and branch. The application rechecks active employment, current terms, the account rules and the selected branch. Updating access ends the previous session. Employee exit disables both linked logins. Use Edit ABAC to adjust the policy or disable a named account.
+
+All access checks and the clock run in the browser. Demo credentials are public. Real deployments need server-side identity, authorisation, trusted time and independent audit records.
 
 ### Local sync
 
@@ -43,7 +74,7 @@ Open `/login/` and choose **Manager** to explore all six phases. Use **Customer*
 | 5 | 40 | Homepage, store and customer account | Choose English, Sinhala or Tamil for the main shopping journey. Product specifications, some detailed forms, messages and staff screens remain in English. |
 | 6 | 41, 48 | Owner dashboard | Add a branch from Colombo, switch to it and compare results across branches. New branches copy the catalogue, contacts and initial settings with zero stock and no transactions. |
 | 6 | 42–45 | Business insights | Review demand estimates, slow stock, supplier performance and sales by territory. |
-| 6 | 46 | Team & payroll | Record attendance, leave, overtime and commission. Review and post the monthly payout once. |
+| 6 | 46 | HR & payroll | Check terms, attendance and earnings. Prepare, approve and record monthly payments. |
 | 6 | 47 | Route planning | Select an agent, suggest a stop order, reorder it and save the run for that agent. |
 | 6 | 49 | Report builder | Save a selection of columns, filters and grouping, inspect the chart and download a CSV. |
 | 6 | 50 | Approval centre | Review pending spending, purchases, discounts, returns, stock counts, shifts, journals and petty cash requests. |
@@ -54,7 +85,7 @@ For a quick workshop demo, open **Fleet & workshop → Vehicles** on the origina
 
 - QR codes carry a serial. A keyboard-style scanner or manual input works in the search field. Card, bank and payroll actions record sample entries locally. Bank import expects plain three-column rows without embedded commas.
 - Reminders are shown in the app. Route suggestions use approximate area locations and a simple nearest-stop calculation. No road network, traffic, live GPS or external messaging service is connected.
-- Review opening balances and policy settings before assessing the sample accounts. Year end records a snapshot and carries cumulative balances. Payroll illustrates staff payouts without statutory calculations. Use fictional data throughout.
+- Review opening balances and policy settings before assessing the sample accounts. Year end records a snapshot and carries cumulative balances. HR & payroll includes illustrative contribution calculations. Legacy employee records retain the original calculation until upgraded. Use fictional data throughout.
 - Run `npm test` for business rules and route rendering. Run `npm run build` to build the application, generate the catalogue and validate the static HTML.
 
 ### Working across roles
@@ -217,7 +248,7 @@ To review artwork, open `/?previewSeason=christmas`, replacing the last value wi
 
 ### Operations expansion · frontend only
 
-**Workspace controls (G06–10)** provides a till retry and conflict simulation, branch-local employee logins (Demo123), a before/after history for the last 100 actions, three branch recovery snapshots with isolated restore checks, and simulated card settlement and refund reconciliation. Use fictional records only. Browser storage has a finite quota. Sessions, permissions, event history, snapshots, and duplicate prevention are demonstrations, with no server enforcement or device synchronization. No external payments or messages are sent.
+**Workspace controls (G06–10)** provides a till retry and conflict simulation, a shortcut to Settings → Users & access, a before/after history for the last 100 actions, three branch recovery snapshots with isolated restore checks, and simulated card settlement and refund reconciliation. Use fictional records only. Browser storage has a finite quota. Sessions, permissions, event history, snapshots, and duplicate prevention are demonstrations, with no server enforcement or device synchronization. No external payments or messages are sent.
 
 **Supply desk (G11–15)** compares bids, creates purchase drafts, checks partial receipts against supplier bills and allocates prepaid container costs by weight or value. Assign warehouse bins by lot. Managers dispatch and receive branch transfers from Colombo. Short quantities stay in transit.
 
@@ -229,4 +260,20 @@ G26–G30 • Collections & close includes promise tracking, bank groups with fe
 
 G31–G35 • Customer programmes covers expiring campaign awards, company CSV requests, communication consent, simulated sends, ticket escalation and reviewed seasonal drafts. Select the branch before drafting. The storefront sees that browser’s published design. Use separate sales and manager logins for review.
 
-G36–G40 • Management planning consolidates branch results using closing capital. A signed-in branch manager processes due schedules in the open app. Under Payroll review, Accounts prepares the payslip and a separate manager approves before posting. Agent outbox receipts are queued on the device and replayed while the agent desk is open. All records remain prototype data in this browser.
+G36–G40 • Management planning consolidates branch results using closing capital. A signed-in branch manager processes due schedules in the open app. Under HR & payroll, Accounts prepares the payslip and a separate manager approves before posting. Financial planning retains the legacy payslip view. Agent outbox receipts are queued on the device and replayed while the agent desk is open. All records remain prototype data in this browser.
+
+## Frontend review release
+
+The five implementation commits cover the 50 review items in order. This is a browser-local demonstration. Use sample records. All permissions, accounts, costs, notifications and settlements are simulated in the frontend. Each browser has independent data. No external payment, email, identity or accounting service is required.
+
+| Review items | Where to try them |
+| --- | --- |
+| 01–10 | Open Tyre lifecycle for recall tracing and workshop restrictions. Test credit holds through Area deliveries, supplier exceptions through Invoice matching, and original tender refunds through Returns. Sales operators cannot approve their own refund. Managers retain override access. |
+| 11–20 | Try POS scans, backorder allocation, campaign expiry and workshop booking. Compare partial goods receipts, branch transfers, till reconciliation and dated capital in the reports. |
+| 21–30 | In Sales fulfilment, open Catalogue, Fitment, Changes and Store activity. Confirm verified data before publishing. Use the Customer demo to accept a quotation and check out. Standard unpaid cash orders support item changes before confirmation. Local activity counts require opt-in. |
+| 31–40 | Under Tyre lifecycle, select Axle & site inspections or Retreads & mobile. In Sourcing use Pick & pack and Imports & returns. Assign an order bin to require scanning. DOT agreements require known, eligible serials. Configure delivery zones before checkout. Manager refusal processing is limited to unpaid standard partial COD orders. Shipment deposits and FX variances are tracking estimates. |
+| 41–50 | In Collections & close, open Adjustments, Day end, Chart & journals, Tax simulator or Commission recovery. A different manager handles pending decisions through Approval centre. In Workspace controls, use Access preview or All-branch backup. Owner dashboard includes period comparisons. |
+
+The tax simulator is for comparing sample data only. No tax rules are certified. Full backup files include local contact details and photos. The import screen performs a read-only comparison. It cannot replace live records. UI translations cover the main shopping steps, with some English help text and exceptions.
+
+Run `npm ci` and `npm run check` on Node 22. Browser tests use Python 3 with Playwright and Chromium installed. Run `python3 -m pip install playwright`, `python3 -m playwright install chromium`, then `npm run test:browser`. Use HMTP_CHROMIUM to select an installed Chromium executable. The test starts its own loopback Vite server. Its disposable browser profiles receive sample quotation and draft PO fixtures through the same transaction module used by the UI.

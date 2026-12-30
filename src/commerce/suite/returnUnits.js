@@ -28,7 +28,7 @@ export function returnOptions(db, invoice, sku) {
     (x) =>
       x.invoice === invoice &&
       x.sku === sku &&
-      ['Issued', 'Replaced'].includes(x.status) &&
+      ['Issued', 'Replaced', 'Bought back'].includes(x.status) &&
       line.serials?.includes(x.serial),
   )
   const issued = tags.filter((x) => x.status === 'Issued')
@@ -68,7 +68,7 @@ export function receiveUnits(db, r, a) {
       'Remove the fitted tyre before returning it.',
     )
     ensure(
-      !records(db, 'claim').some((c) => c.unit === unit.id && ['Submitted', 'Inspected'].includes(c.status)),
+      !records(db, 'claim').some((c) => c.unit === unit.id && c.status !== 'Declined'),
       'Resolve the open warranty claim first.',
     )
     return unit

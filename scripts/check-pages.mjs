@@ -2,15 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { origin } from './metadata.mjs'
-import { directory, routes, models, modelName, modelPath, variantPath, modelForPath } from '../src/routes.js'
+import {
+  vehiclePages,
+  directory,
+  routes,
+  models,
+  modelName,
+  modelPath,
+  variantPath,
+  modelForPath,
+} from '../src/routes.js'
 import { variantList, unknown, catalogue, groupPatterns } from '../src/catalogue.js'
 
 const pages = new Map(routes.map((path) => [path, readFileSync('dist' + path + 'index.html', 'utf8')]))
 const graph = (page) =>
   JSON.parse(page.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1])['@graph']
 const hrefs = (html) => [...html.matchAll(/<a [^>]*?href="([^"]+)"/g)].map((m) => m[1])
-test('sitemap includes only the canonical homepage, complete catalogue and each model once', () => {
-  assert.equal(pages.size, 2 + groupPatterns(catalogue).length)
+test('sitemap includes each canonical model and vehicle guide once', () => {
+  assert.equal(pages.size, 2 + groupPatterns(catalogue).length + vehiclePages.length)
+  assert.equal(vehiclePages.length, 32)
+  for (const v of vehiclePages) {
+    assert.ok(hrefs(pages.get(directory)).includes(v.path))
+    for (const p of v.variants) assert.ok(hrefs(pages.get(v.path)).includes(variantPath(p)))
+  }
   const xml = readFileSync('dist/sitemap.xml', 'utf8')
   assert.deepEqual(
     [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]),

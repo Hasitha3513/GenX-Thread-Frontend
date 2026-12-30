@@ -5,7 +5,6 @@ import {
   Metrics,
   Table,
   Button,
-  Picker,
   num,
   note,
   when,
@@ -134,6 +133,31 @@ export function CRM() {
             actions={([id]) => (
               <>
                 {trail(leads.find((x) => x.id === id))}
+                {leads
+                  .filter((x) => x.id === id)
+                  .map((x) => (
+                    <div className="stack" key={x.id}>
+                      {x.callback}
+                      {x.photo && <img src={x.photo} alt="Tyre sidewall" width="152" />}
+                      {!x.quote ? (
+                        <Act
+                          op="Quote enquiry"
+                          params={{ id }}
+                          fields={[
+                            [
+                              'sku',
+                              'SKU',
+                              db.products.filter((p) => p.active && !p.verify).map((p) => [p.id, p.id]),
+                            ],
+                            num('qty', 'Quantity', 1, 1),
+                            when('expiry', 'Valid until', dateKey(7)),
+                          ]}
+                        />
+                      ) : (
+                        x.quote
+                      )}
+                    </div>
+                  ))}
                 <Act
                   op="Update lead"
                   params={{ id }}
@@ -374,8 +398,16 @@ export function CRM() {
             </div>
           )}
           <Table
-            headers="Request|Date|Customer|Tyre|Quantity|Status"
-            rows={orders.map((x) => [x.id, x.date, name(x.party), sku(x.sku), x.qty, x.status])}
+            headers="Request|Date|Customer|Tyre|Quantity|Status|Hold through"
+            rows={orders.map((x) => [
+              x.id,
+              x.date,
+              name(x.party),
+              sku(x.sku),
+              x.qty,
+              x.status,
+              x.until || '—',
+            ])}
             actions={([id, , , , , status]) => (
               <>
                 {status === 'Ready' && (

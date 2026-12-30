@@ -1,0 +1,108 @@
+.tyre-tree-row {
+  --indent: 18px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(180px, 1.5fr) minmax(150px, 1fr) auto;
+  gap: 12px;
+  padding: 14px;
+  border-bottom: 1px solid var(--line, #e1e4ea);
+}
+.tyre-tree-row.trunk {
+  background: #f1f3f5;
+  border-radius: 9px;
+  margin-top: 12px;
+}
+.tyre-tree-label,
+.tyre-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tyre-tree-label {
+  padding-left: calc(var(--level) * var(--indent));
+  overflow-wrap: anywhere;
+}
+.tyre-tree-label svg {
+  color: #967127;
+  flex: none;
+}
+.tyre-tree-row small,
+.tyre-checklist small {
+  display: block;
+  margin-top: 3px;
+}
+.tyre-fieldset {
+  border: 1px solid var(--line, #dedede);
+  border-radius: 12px;
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: 16px;
+  margin: 0;
+}
+.tyre-fieldset legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.tyre-preview {
+  background: #f3f4f7;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.tyre-preview svg {
+  width: 52px;
+  height: 52px;
+}
+.tyre-checklist {
+  overflow: auto;
+  max-height: 40vh;
+  border: 1px solid #dee2e6;
+  border-radius: 12px;
+}
+.tyre-checklist label {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  gap: 12px;
+  border-bottom: 1px solid #eaecf0;
+  font-size: 14px;
+  cursor: pointer;
+}
+.tyre-checklist label:has(:checked) {
+  background: #fff5dc;
+}
+.tyre-checklist strong {
+  margin-left: auto;
+}
+.tyre-checklist small {
+  overflow-wrap: anywhere;
+}
+.tyre-tree .row {
+  justify-content: flex-end;
+}
+.tyre-tree-row .btn svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 1080px) {
+  .tyre-tree-row {
+    grid-template-columns: 1fr auto;
+    --indent: 8px;
+  }
+  .tyre-tree .row {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 560px) {
+  .tyre-tree-row {
+    grid-template-columns: 1fr;
+  }
+  .tyre-numbers {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+}

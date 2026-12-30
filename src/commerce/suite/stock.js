@@ -1,4 +1,4 @@
-import { records, total, ensure, get, amount, required, date, choice, supply, review, days } from './core.js'
+import { records, total, ensure, get, amount, required, choice, supply, review } from './core.js'
 import { returnOptions, putBack } from './returnUnits.js'
 import { addDays } from '../orders.js'
 export function dotDate(dot) {
@@ -36,6 +36,7 @@ export function issueUnits(db, d, requested = []) {
         .reverse()
         .sort((a, b) => Number(preferred.has(b.serial)) - Number(preferred.has(a.serial)))
         .slice(0, part.qty)
+      ;(l.issueSlots ??= []).push(...Array.from({ length: part.qty }, (_, i) => units[i]?.serial ?? null))
       for (const unit of units) {
         preferred.delete(unit.serial)
         Object.assign(unit, {
@@ -105,9 +106,10 @@ export const inventoryActions = {
       const b = get(db.batches, a.batch),
         serial = required(a.serial).toUpperCase(),
         made = dotDate(a.dot)
+      ensure(!b.dot || b.dot === a.dot, 'Serial DOT must match the batch manufacture week.')
       ensure(made <= day, 'Manufacture week is in the future.')
       ensure(
-        !db.products.some((p) => [p.id, p.code].some((code) => code?.toUpperCase() === serial)),
+        !db.products.some((p) => [p.id, p.barcode, p.code].some((code) => code?.toUpperCase() === serial)),
         'Serial is already a product code.',
       )
       ensure(

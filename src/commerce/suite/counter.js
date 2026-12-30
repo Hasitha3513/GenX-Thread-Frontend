@@ -40,6 +40,9 @@ export function supplierLedger(db, party) {
     ...db.cash
       .filter((c) => refs.has(c.ref) && c.category === 'Procurement')
       .map((c) => ({ ...c, label: c.method })),
+    ...records(db, 'creditOffset')
+      .filter((x) => refs.has(x.ref))
+      .map((x) => ({ ...x, label: 'Credit · ' + x.source, amount: -x.amount })),
     ...records(db, 'supplierReturn')
       .filter((x) => refs.has(x.ref))
       .map((x) => ({ ...x, label: 'Return · ' + x.reason, amount: -x.amount })),
@@ -171,16 +174,17 @@ export const counterActions = {
     finance,
     ({ a, rows, add, db }) => {
       let last
+      const account = a.account && a.account !== 'Main' ? get(rows('bankAccount'), a.account).name : 'Main'
       for (const r of parseStatement(a.csv)) {
         ensure(
-          !rows('bank').some((b) => b.reference === r.reference),
+          !rows('bank').some((b) => b.reference === r.reference && (b.account || 'Main') === account),
           'Duplicate bank reference ' + r.reference,
         )
         const matches = unmatched(db).filter(
           (c) =>
             c.amount === r.amount && c.date === r.posted && (r.reference === c.id || r.reference === c.ref),
         )
-        last = add('bank', { ...r, tx: matches.length === 1 ? matches[0].id : '' }, 'BANK')
+        last = add('bank', { ...r, account, tx: matches.length === 1 ? matches[0].id : '' }, 'BANK')
       }
       return last
     },

@@ -1,15 +1,5 @@
-import {
-  get,
-  ensure,
-  choice,
-  amount,
-  required,
-  records,
-  total,
-  date,
-  supply,
-  finance,
-} from '../suite/core.js'
+import { batchBlocked } from '../../tyreProfile.js'
+import { get, ensure, amount, required, records, total, date, supply, finance } from '../suite/core.js'
 import { branches } from '../suite/management.js'
 import { currentUnits, validateUnits } from '../suite/stock.js'
 import { allocate } from '../batches.js'
@@ -95,6 +85,7 @@ function moveBranch(db, p, lot, qty, id, day, user) {
     sku: p.id,
     label: p.name,
     qty,
+    transferValue: Math.abs(qty) * lot.cost,
     place: 'depot',
     reason: 'Branch transfer',
     ref: id,
@@ -106,6 +97,27 @@ function moveBranch(db, p, lot, qty, id, day, user) {
   return parts[0].batch
 }
 export const sourcingActions = {
+  'Close short PO': [
+    [],
+    ({ db, a, day }) => {
+      const po = get(db.docs, a.id)
+      ensure(
+        po.type === 'Purchase' &&
+          po.status === 'Partial' &&
+          !po.bill.tax &&
+          !records(db, 'supplierBill').some((b) => b.po === po.id && b.variance),
+        'Resolve tax or bill discrepancies first.',
+      )
+      po.shortReason = required(a.note)
+      po.orderedLines = structuredClone(po.lines)
+      po.lines = po.lines.filter((l) => l.received).map((l) => ({ ...l, qty: l.received }))
+      po.status = 'Received'
+      po.receivedOn = day
+      po.total = total(po.lines, (l) => l.price * l.qty)
+      po.bill = { ...po.bill, base: po.total, merchandise: po.total, grand: po.total }
+      return po
+    },
+  ],
   'Record bid': [
     supply,
     ({ db, a, add, day }) => {
@@ -179,6 +191,17 @@ export const sourcingActions = {
       )
     },
   ],
+  'Correct supplier bill': [
+    finance,
+    ({ db, a, find, day, u }) => {
+      const b = find('supplierBill'),
+        l = get(matchRows(db), b.po + '|' + b.sku)
+      ensure(b.variance && amount(a.price) === l.price, 'Confirm the original PO price.')
+      const qty = amount(a.qty, 1, l.open + b.matched)
+      ;(b.corrections ??= []).push({ day, user: u.id, price: b.price, qty: b.qty, note: required(a.note) })
+      return Object.assign(b, { qty, price: l.price, matched: qty, variance: 0 })
+    },
+  ],
   'Recheck bill': [
     finance,
     ({ db, find }) => {
@@ -231,7 +254,16 @@ export const sourcingActions = {
     supply,
     ({ db, a }) => {
       const lot = get(db.batches, a.id)
-      ensure(lot.depot > 0, 'No warehouse units.')
+      ensure(
+        lot.depot + lot.shop > 0 ||
+          db.docs.some(
+            (d) =>
+              d.delivery === 'Delivery' &&
+              ['Placed', 'Confirmed', 'Ready'].includes(d.status) &&
+              d.lines.some((l) => l.parts?.some((p) => p.batch === lot.id)),
+          ),
+        'No units to locate.',
+      )
       lot.bin = required(a.bin).toUpperCase()
       return lot
     },
@@ -243,7 +275,7 @@ export const sourcingActions = {
       ensure(
         lot.bin === required(a.bin).toUpperCase() &&
           lot.depot &&
-          db.batches.find((b) => b.sku === lot.sku && b.depot && !b.recall)?.id === lot.id,
+          db.batches.find((b) => b.sku === lot.sku && b.depot && !batchBlocked(b))?.id === lot.id,
         'Scan the FIFO warehouse bin.',
       )
       const tags = currentUnits(db, lot.id)
@@ -298,11 +330,13 @@ export const sourcingActions = {
         p = get(to.products, x.sku)
       ensure(!db.branchId && x.received < x.qty, 'Transfer closed.')
       ensure(
-        !get(from.batches, x.lot).recall,
+        !batchBlocked(get(from.batches, x.lot)),
         'Recall hold at origin. Keep these units in transit until reviewed.',
       )
       const qty = amount(a.qty, 1, x.qty - x.received)
       const batch = moveBranch(to, p, x, qty, x.id, day, u.id)
+      const { dot, origin } = get(from.batches, x.lot)
+      Object.assign(get(to.batches, batch), { dot, origin })
       for (const serial of x.serials.slice(x.received, x.received + qty)) {
         const old = records(from, 'unit').find((t) => t.serial === serial && t.status === 'In transit')
         const existing = records(to, 'unit').find((t) => t.serial === serial)

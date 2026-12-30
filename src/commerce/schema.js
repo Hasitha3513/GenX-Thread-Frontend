@@ -4,7 +4,10 @@ import { statementDefaults } from './statements.js'
 import { defaultPlan } from './rewards.js'
 import { initialTaxes } from './billing.js'
 // Opening balances also migrate old browser databases without inventing receipt dates.
+import { prepareTyres } from '../tyreProfile.js'
 export function upgrade(db) {
+  prepareTyres(db)
+  for (const branch of db.branches || []) prepareTyres(branch)
   db.ops ??= []
   db.agents ??= [
     { id: 'agent', name: 'Kasun Silva', phone: '077 000 0021', areas: ['Colombo', 'Gampaha'], active: true },

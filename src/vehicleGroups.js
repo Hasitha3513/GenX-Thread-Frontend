@@ -1,3 +1,4 @@
+import { visibleGroup } from './tyreProfile.js'
 import { machines } from './catalogue.js'
 
 // Preserve the machine indexes used by the original catalogue and film sequence.
@@ -50,7 +51,7 @@ export const enquiryTypes = [
 // Read only the active branch on click. The public homepage never seeds ERP demo records.
 export function branchStoreLink(category, root, branchId) {
   const db = branchId && branchId !== 'HQ' ? root?.branches?.find((b) => b.branchId === branchId) : root
-  if (db?.products?.some((p) => p.active && p.category === category)) {
+  if (db?.products?.some((p) => p.active && visibleGroup(db, p) && p.category === category)) {
     return '/store/?category=' + encodeURIComponent(category)
   }
   return ''

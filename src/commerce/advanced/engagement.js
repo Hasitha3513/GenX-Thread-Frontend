@@ -36,6 +36,9 @@ function validate(db, r, day) {
     !current.some((l, i) => l.error || l.price !== r.lines[i].price),
     'Check stock and contract prices, then resubmit.',
   )
+  const limit = co.limits?.[r.party]
+  if (limit != null && r.lines.reduce((n, l) => n + l.price * l.qty, 0) > limit)
+    ensure(r.exception && r.exception.limit === limit, 'Company spending exception required.')
   return co
 }
 export function bulkCheckout(db, a, party, day) {
@@ -128,6 +131,9 @@ export const engagementActions = {
         company: co.id,
         party: u.id,
         raw: a.lines,
+        po: a.po?.trim() || '',
+        site: a.site?.trim() || '',
+        exception: null,
         lines,
         status: lines.some((l) => l.error) ? 'Fix lines' : 'Pending',
       }
@@ -145,7 +151,10 @@ export const engagementActions = {
       const r = find('bulk'),
         co = find('company', r.company)
       ensure(co.party === u.id && r.party !== u.id, 'Company owner approval required.')
-      if (a.status === 'Approved') validate(db, r, day)
+      if (a.status === 'Approved') {
+        if (a.note?.trim()) r.exception = { note: a.note.trim(), limit: co.limits?.[r.party], by: u.id }
+        validate(db, r, day)
+      }
       return review(r, u, day, choice(a.status, ['Approved', 'Rejected']))
     },
   ],

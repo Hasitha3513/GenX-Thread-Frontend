@@ -49,6 +49,8 @@ export const grants = {
       'pettyReverse',
     ]),
   ],
+  Employee: ['operation'],
+  HR: ['operation'],
   Accounts: finance,
   Sales: sales,
   Inventory: stock,
@@ -57,7 +59,9 @@ export const grants = {
 }
 for (const role of ['Manager', 'Sales', 'Accounts', 'Inventory', 'Customer']) grants[role].push('operation')
 const pages = {
+  HR: ['payroll'],
   Accounts: [
+    'approvals',
     'planning',
     'treasury',
     'sourcing',
@@ -85,6 +89,7 @@ const pages = {
     'credit',
   ],
   Sales: [
+    'tyre-care',
     'engagement',
     'trade',
     'service',
@@ -112,6 +117,8 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'tyre-care',
+    'tyre-categories',
     'planning',
     'treasury',
     'trade',
@@ -145,7 +152,13 @@ export function canReadDoc(user, d) {
   return canOpen(user.role, { Purchase: 'purchases', Sale: 'sales', Quote: 'quotes' }[d.type])
 }
 export function permit(user, action) {
-  return !!user?.id && Object.hasOwn(grants, user.role) && grants[user.role].includes(action)
+  return (
+    !!user?.id &&
+    !user.readOnly &&
+    !user.denied?.includes(action) &&
+    Object.hasOwn(grants, user.role) &&
+    grants[user.role].includes(action)
+  )
 }
 export const canVerifyTransfer = (user) => !!user?.id && ['Manager', 'Accounts'].includes(user.role)
 export function authorize(db, user, a) {

@@ -1,3 +1,4 @@
+import { device } from '../services/storage/browser.js'
 import React, { useEffect, useState, useRef } from 'react'
 import { Pause, Play, X } from 'lucide-react'
 import { greetings, previewEvent } from './calendar'
@@ -23,14 +24,14 @@ export function Scene({ season, design, placement, preview, exit, messages, lang
   const [reduce, setReduce] = useState(true)
   const [paused, setPaused] = useState(() => {
     try {
-      return !studio && localStorage.getItem(preference) === 'yes'
+      return !studio && device.read(preference) === 'yes'
     } catch {
       return false
     }
   })
   const [visitorLang] = useState(() => {
     try {
-      return { si: 1, ta: 2 }[localStorage.getItem('hmtp:lang')] || 0
+      return { si: 1, ta: 2 }[device.read('hmtp:lang')] || 0
     } catch {
       return 0
     }
@@ -81,7 +82,7 @@ export function Scene({ season, design, placement, preview, exit, messages, lang
     setPaused(!paused)
     if (studio) return
     try {
-      localStorage.setItem(preference, paused ? 'no' : 'yes')
+      device.write(preference, paused ? 'no' : 'yes')
     } catch {}
   }
   const caption = (paused ? labels.play : labels.pause)[lang]

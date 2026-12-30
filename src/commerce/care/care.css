@@ -1,0 +1,231 @@
+.care-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.care-tools button,
+.care-current,
+.care-match.btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #d9dfe5;
+  border-radius: 12px;
+  background: white;
+  padding: 14px 18px;
+  color: #202934;
+  min-width: 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+}
+.care-tools button:hover,
+.care-tools button:focus-visible {
+  background: #fff8e7;
+  border-color: #e5aa30;
+}
+.care-tools button span {
+  flex: 1;
+}
+.care-tools svg:first-child {
+  color: #98670d;
+  width: 22px;
+}
+.care-tools svg:last-child {
+  width: 16px;
+  color: #606774;
+}
+.care-current {
+  background: #fff7db;
+  margin: 0 0 12px;
+  flex-wrap: wrap;
+}
+.care-match span,
+.care-match small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.care-reader img {
+  max-height: 210px;
+  max-width: 100%;
+  object-fit: contain;
+  background: #f3f4f5;
+  border-radius: 10px;
+}
+.care-reader {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.care-scan summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.care-scan .care-reader {
+  margin-top: 14px;
+}
+@media (max-width: 680px) {
+  .care-tools {
+    gap: 6px;
+  }
+  .care-tools button {
+    flex-direction: column;
+    text-align: center;
+    font-size: 13px;
+    gap: 6px;
+    padding: 10px 4px;
+    line-height: 1.25;
+  }
+  .care-tools svg:last-child {
+    display: none;
+  }
+}
+
+.care-controls,
+.care-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.care-controls input[type='range'] {
+  flex: 1;
+  min-width: 72px;
+  width: auto;
+  accent-color: #d99006;
+  min-height: 20px;
+  padding: 0;
+}
+.care-actions .btn {
+  flex: 1;
+  font-size: 14px;
+}
+.care-actions .btn[aria-pressed='true'] {
+  background: #fff3cd;
+  border-color: #e9ae36;
+}
+.care-spin,
+.care-scene {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  cursor: crosshair;
+  background: #e9ecef;
+}
+.care-spin {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.care-spin:active {
+  cursor: grabbing;
+}
+.care-spin img,
+.care-scene img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+.care-spin img {
+  height: clamp(176px, 27vw, 320px);
+  object-fit: contain;
+}
+.care-scene img + img {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  object-fit: fill;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.care-grades {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.care-grades > div {
+  border-radius: 8px;
+  background: #ecf3f1;
+  color: #174438;
+  padding: 9px;
+}
+.care-grades strong {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.care-fits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
+}
+.care-fits > section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.care-tag {
+  border-radius: 26px;
+  background: #eff3f7;
+  color: #2a3949;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+}
+.care-tag.warn {
+  background: #fff0d9;
+  color: #9f330b;
+}
+.care-pin {
+  position: relative;
+  cursor: crosshair;
+  overflow: hidden;
+  border-radius: 12px;
+  max-width: 100%;
+  width: fit-content;
+  margin: auto;
+}
+.care-pin img {
+  display: block;
+  max-width: 100%;
+  max-height: 370px;
+}
+.care-pin i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  border: 3px solid #f5b328;
+  border-radius: 100%;
+  box-shadow:
+    0 0 0 2px #15191c,
+    0 0 0 4px white;
+}
+
+.care-offer {
+  color: #734809;
+  font-size: 0.87rem;
+  background: #fff4d3;
+  padding: 4px;
+  border-radius: 5px;
+}
+.care-filter {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+}
+.care-filter label {
+  min-width: 0;
+}
+.care-bars i {
+  display: block;
+  height: 6px;
+  border-radius: 4px;
+  background: #263b52;
+  margin-top: 4px;
+}
+.care-bars i + i {
+  background: #eea415;
+}

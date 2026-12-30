@@ -13,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Settings2,
+  ShieldCheck,
   Snowflake,
   Sparkles,
   Sun,
@@ -64,12 +65,16 @@ function range(row) {
     pretty(start, !annual) + (start !== end ? ' – ' + pretty(end, !annual) : '') + (annual ? ' · Yearly' : '')
   )
 }
-export function SettingsTabs({ seasonal = false }) {
+export function SettingsTabs({ seasonal = false, access = false }) {
   return (
     <nav className="season-nav" aria-label="Settings sections">
-      <a href="#settings" aria-current={!seasonal ? 'page' : undefined}>
+      <a href="#settings" aria-current={!seasonal && !access ? 'page' : undefined}>
         <Settings2 />
         General
+      </a>
+      <a href="#settings/access" aria-current={access ? 'page' : undefined}>
+        <ShieldCheck />
+        Users & access
       </a>
       <a href="#settings/seasons" aria-current={seasonal ? 'page' : undefined}>
         <Sparkles />

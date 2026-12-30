@@ -1,7 +1,8 @@
 import { eventsOn, watchCalendarDate, localDate } from './calendar.js'
 
 // Public pages read only the calendar. They must not seed or modify the demo ERP.
-export const workspaceKey = 'hmtp:commerce:1'
+import { workspaceKey } from '../services/storage/browser.js'
+export { workspaceKey }
 export function readCalendar(browser = window) {
   try {
     const root = JSON.parse(browser.localStorage.getItem(workspaceKey))

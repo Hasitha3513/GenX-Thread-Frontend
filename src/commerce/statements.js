@@ -72,16 +72,28 @@ export function statement(db, user, party = '', from = '', to = '9999', group = 
       cancellations.set(d.id, c)
       record(d, c.date, seq(c.id), 'Cancellation refund', c.id, -c.amount, c.method, c.note || '')
     }
-    if (c.category === 'Refund' || c.category === 'Exchange') settlements.set(c.ref, c)
+    if (c.category === 'Refund' || c.category === 'Exchange')
+      settlements.set(c.ref, [...(settlements.get(c.ref) || []), c])
   }
   let unapplied = 0
   for (const r of db.ops || []) {
     if (r.date > to || !people.has(r.party)) continue
     if (r.kind === 'deposit') unapplied += r.amount
+    if (r.kind === 'depositRefund') unapplied -= r.amount
     if (r.kind === 'allocation') {
       unapplied -= r.amount
       const d = docs.get(r.doc)
-      if (d) record(d, r.date, seq(r.id), 'Deposit applied', r.id, -r.amount, 'Deposit', r.deposit)
+      if (d)
+        record(
+          d,
+          r.date,
+          seq(r.id),
+          r.original ? 'Deposit reversed' : 'Deposit applied',
+          r.id,
+          -r.amount,
+          'Deposit',
+          r.deposit,
+        )
     }
   }
   const voids = new Map(db.history.filter((h) => h.event === 'Sale cancelled').map((h) => [h.ref, h]))
@@ -102,7 +114,8 @@ export function statement(db, user, party = '', from = '', to = '9999', group = 
   for (const r of adjustments) {
     if (r.status !== 'Approved') continue
     const d = docs.get(r.doc),
-      c = settlements.get(r.id),
+      payouts = settlements.get(r.id) || [],
+      c = payouts[0],
       date = r.resolved || c?.date || r.date
     record(
       d,
@@ -114,7 +127,7 @@ export function statement(db, user, party = '', from = '', to = '9999', group = 
       '',
       r.qty + ' × ' + r.label,
     )
-    if (c)
+    for (const c of payouts)
       record(
         d,
         c.date,

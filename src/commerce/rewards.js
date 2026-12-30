@@ -34,7 +34,8 @@ export function wallet(db, id, day = new Date(Date.now() + 19800000).toISOString
   const plan = db.rewardPlan
   const entries = db.points.filter((x) => x.party === id)
   // Spend soonest-expiring grants first. Expiry never removes already redeemed points.
-  const grants = []
+  const grants = [],
+    usages = new Map()
   let balance = 0
   for (const x of entries.slice().reverse()) {
     if (x.until) {
@@ -43,10 +44,21 @@ export function wallet(db, id, day = new Date(Date.now() + 19800000).toISOString
       continue
     }
     let debit = x.points
+    if (x.label === 'Points returned')
+      for (const allocation of usages.get(x.ref) || []) {
+        const restore = Math.min(allocation.used, debit)
+        allocation.used -= restore
+        allocation.grant.left += restore
+        debit -= restore
+      }
     if (debit < 0 && !x.earned)
       for (const g of grants) {
         if (g.until < x.date) continue
         const used = Math.min(-debit, g.left)
+        if (used) {
+          if (!usages.has(x.ref)) usages.set(x.ref, [])
+          usages.get(x.ref).push({ grant: g, used })
+        }
         g.left -= used
         debit += used
       }

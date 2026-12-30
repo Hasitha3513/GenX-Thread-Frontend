@@ -247,7 +247,34 @@ export function Treasury() {
           Taxes,
           team,
         ],
+        [
+          'Adjustments',
+          'A manager must review advance changes. Record recovery against the original failed cheque.',
+          Adjustments,
+          team,
+        ],
+        ['Day end', 'Count each settlement location independently.', Closing, team],
+        [
+          'Chart & journals',
+          'Group manual postings into a balanced batch for independent review.',
+          Journals,
+          team,
+        ],
+        [
+          'Tax simulator',
+          'What-if preview only. Each line uses the selected rule set without modifying issued invoices.',
+          Simulator,
+          team,
+        ],
+        [
+          'Commission recovery',
+          'Review overpayments and carry approved adjustments into the next incentive period.',
+          Incentives,
+          team,
+        ],
       ]}
     />
   )
 }
+
+import { Adjustments, Closing, Journals, Simulator, Incentives } from '../review/Office'

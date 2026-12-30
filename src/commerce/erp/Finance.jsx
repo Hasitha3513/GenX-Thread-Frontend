@@ -1,3 +1,4 @@
+import { UserAccess } from './UserAccess'
 import { SeasonalSettings, SettingsTabs } from './SeasonalSettings'
 import { TenderSettings } from './TenderSettings'
 import { PettySettings } from './PettyCash'
@@ -79,7 +80,7 @@ export function EarningsBand({ from, to, detail = false }) {
         <strong>{roi == null ? '—' : roi.toFixed(2) + '%'}</strong>
       </div>
       <div>
-        <small>Invested capital · demo</small>
+        <small>Capital at period end</small>
         <b>{money(capital)}</b>
         {(!detail || permit(user, 'settings')) && (
           <a href={detail ? '#settings' : '#profit'}>{detail ? 'Edit capital' : 'View P&L'} →</a>
@@ -128,8 +129,8 @@ export function Profit({ period }) {
           <div className="panel stack">
             <h3>How these figures work</h3>
             <p>
-              ROI = net profit for this period ÷ invested capital × 100. Set your capital in Settings. Zero
-              capital leaves ROI unavailable.
+              ROI = net profit for this period ÷ invested capital × 100. Dated capital in Management planning
+              takes precedence over Settings. Zero capital leaves ROI unavailable.
             </p>
             <p>
               Sales count at completion, including unpaid invoices. Cheque clearance changes cash receipts.
@@ -274,13 +275,38 @@ export function Reports() {
     </Page>
   )
 }
-export function Settings({ seasonal = false }) {
+export function Settings({ seasonal = false, access = false }) {
   const { db, run } = useApp()
   const cfg = db.settings
   if (seasonal) return <SeasonalSettings />
+  if (access)
+    return (
+      <Page title="Settings" note="Users and access rules for this branch.">
+        <SettingsTabs access />
+        <UserAccess />
+      </Page>
+    )
   return (
     <Page title="Settings" note="Changes apply to this browser’s demo workspace.">
       <SettingsTabs />
+      <div className="panel between wrap">
+        <div>
+          <h3>Users & access</h3>
+          <p>Link ERP logins to HR employees and manage individual ABAC rules.</p>
+        </div>
+        <a className="btn" href="#settings/access">
+          Manage access
+        </a>
+      </div>
+      <div className="panel between wrap">
+        <div>
+          <h3>Tyre categories</h3>
+          <p>Organise stock, move SKUs and manage store visibility.</p>
+        </div>
+        <a className="btn" href="#tyre-categories">
+          Manage categories
+        </a>
+      </div>
       <div className="panel stack settings">
         <h2>Documents & checkout</h2>
         <form

@@ -1,3 +1,4 @@
+import { device } from '../../services/storage/browser.js'
 import React, { useState, useEffect } from 'react'
 import { useApp, Field, Form } from '../context'
 import { money } from '../domain'
@@ -8,7 +9,7 @@ export function Offline() {
   const storage = 'hmtp:handover:' + (db.branchId || 'HQ') + ':' + user.id
   const [items, set] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem(storage)) || []
+      return JSON.parse(device.read(storage)) || []
     } catch {
       return []
     }
@@ -16,7 +17,7 @@ export function Offline() {
   const [connected, online] = useState(() => typeof navigator !== 'undefined' && navigator.onLine !== false)
   function save(rows) {
     try {
-      localStorage.setItem(storage, JSON.stringify(rows))
+      device.write(storage, JSON.stringify(rows))
       set(rows)
       return true
     } catch {

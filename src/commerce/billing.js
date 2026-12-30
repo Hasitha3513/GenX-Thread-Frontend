@@ -126,6 +126,14 @@ export function taxRegister(db, from = '', to = '9999') {
     if (d.type === 'Purchase' && d.status === 'Received')
       record(d.id, d.receivedOn || d.date, d.bill?.charges, true)
   }
+  for (const r of db.ops || [])
+    if (r.kind === 'rma' && r.credited && r.tax)
+      record(
+        r.id,
+        r.credited,
+        [{ name: 'Supplier credit adjustment', rate: 0, base: 0, amount: -r.tax }],
+        true,
+      )
   for (const r of db.returns) if (r.status === 'Approved') record(r.id, r.resolved, r.charges)
   return rows.sort((a, b) => b.date.localeCompare(a.date))
 }

@@ -1,3 +1,4 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import React, { useState } from 'react'
 import {
   Desk,
@@ -20,7 +21,7 @@ import {
 } from './kit'
 import { PhotoField, Passport, NewClaim } from './Stock'
 import { item } from '../domain'
-import { wheelSlots, jobs, lifetime, mounted } from './garage.js'
+import { axleSize, wheelSlots, jobs, lifetime, mounted } from './garage.js'
 function Inspect({ unit }) {
   const { run } = useApp(),
     [photo, set] = useState('')
@@ -39,15 +40,16 @@ function Inspect({ unit }) {
 }
 function Fitment({ vehicle: v, units, customer }) {
   const { db, show } = useApp(),
-    [pos, selectPos] = useState('1L')
+    [pos, selectPos] = useState(wheelSlots(v)[0][0])
   const fits = records(db, 'fit').filter((f) => f.vehicle === v.id && !f.removed)
   const current = fits.find((x) => x.position === pos),
     unit = units.find((x) => x.id === current?.unit)
   const spare = units.filter(
     (x) =>
       x.status === 'Issued' &&
+      !batchBlocked(db.batches.find((b) => b.id === x.batch)) &&
       !mounted(db, x.id) &&
-      item(db, x.sku).size.toLowerCase() === v.size.toLowerCase(),
+      item(db, x.sku).size.toLowerCase() === axleSize(v, pos).toLowerCase(),
   )
   return (
     <div className="panel stack">
@@ -86,7 +88,7 @@ function Fitment({ vehicle: v, units, customer }) {
         </div>
         <div className="stack">
           <small>
-            Axle {pos} · {v.size} · {v.meter} {v.measure}
+            Axle {pos} · {axleSize(v, pos)} · {v.meter} {v.measure}
           </small>
           {unit ? (
             <>
@@ -111,7 +113,7 @@ function Fitment({ vehicle: v, units, customer }) {
                   />
                 ) : (
                   <p>
-                    Register an issued {v.size} tyre for this customer in{' '}
+                    Register an issued {axleSize(v, pos)} tyre for this customer in{' '}
                     <a className="link" href="#serials">
                       Tyre passports
                     </a>
@@ -310,6 +312,8 @@ export function Garage() {
                     fields={[
                       ['technician', 'Technician'],
                       ['slot', 'Time', 'time'],
+                      num('duration', 'Duration in minutes', 60, 1, 1440),
+                      num('travelMinutes', 'Travel buffer in minutes', 0, 0, 720),
                     ]}
                   />
                 )}
@@ -329,6 +333,18 @@ export function Garage() {
                         { optional: true },
                       ],
                       num('amount', 'Cash received', 0),
+                      ...(r.costing
+                        ? [
+                            ['labourMode', 'Labour cost', ['Direct', 'Payroll']],
+                            [
+                              'actual',
+                              'New expenses only (LKR) · blank uses estimate excluding payroll',
+                              'number',
+                              '',
+                              { optional: true, min: 0 },
+                            ],
+                          ]
+                        : []),
                       note('Work performed'),
                     ]}
                   />

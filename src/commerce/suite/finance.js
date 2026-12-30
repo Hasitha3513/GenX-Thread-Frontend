@@ -5,8 +5,11 @@ import { sliceParts } from '../batches.js'
 import { received } from './counter.js'
 import { addDays } from '../orders.js'
 export const assetAccounts = [
+  'Supplier credits',
+  'Supplier returns in transit',
   'Cash & bank',
   'Equipment',
+  'Branch clearing',
   'Inventory',
   'Trade receivables',
   'Input tax',
@@ -17,6 +20,7 @@ export const assetAccounts = [
 ]
 export const liabilities = [
   'Trade payables',
+  'Goods received clearing',
   'Accrued expenses',
   'Output tax',
   'Levy payable',

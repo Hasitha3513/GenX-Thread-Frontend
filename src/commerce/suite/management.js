@@ -1,7 +1,6 @@
 import {
   amount,
   choice,
-  date,
   days,
   ensure,
   finance,
@@ -13,9 +12,11 @@ import {
   total,
 } from './core.js'
 import { month } from './finance.js'
+import { free } from './crm.js'
 import { earnings } from '../performance.js'
 import { addDays } from '../orders.js'
 import { batchValue } from '../batches.js'
+import { refreshHolds } from '../advanced/service.js'
 import { upgrade } from '../schema.js'
 export function branches(root) {
   return [root, ...(root.branches || [])]
@@ -27,6 +28,7 @@ export function updateBranch(root, active, result) {
   if (active === root) return result
   const updated = structuredClone(root)
   updated.branches[updated.branches.findIndex((b) => b.branchId === active.branchId)] = result
+  refreshHolds(updated)
   updated.revision++
   return updated
 }
@@ -37,6 +39,7 @@ export function newBranch(root, id, name, address, capital) {
     sequence: root.sequence * 1000,
     branchId: id,
     branchName: name,
+    tyreCategories: root.tyreCategories,
     settings: { ...settings, address, capital },
     products: products.map((p) => ({ ...p, shop: 0, depot: 0 })),
     suppliers,
@@ -76,7 +79,7 @@ export function demand(db, today, window = 30, horizon = 30) {
               'qty',
             )
       }
-      const stock = p.shop + p.depot,
+      const stock = Math.max(0, free(db, p, today)),
         forecast = Math.ceil((sold * horizon) / window)
       const onOrder = total(
         db.docs.filter((x) => x.type === 'Purchase' && ['Ordered', 'Partial'].includes(x.status)),
@@ -193,20 +196,10 @@ export function planRoute(db, agent, start) {
   }
   return out
 }
-export function payEstimate(db, id, period) {
-  const x = get(records(db, 'employee'), id)
-  const logs = records(db, 'attendance').filter((r) => r.employee === id && r.shift.startsWith(period))
-  const overtime = total(logs, 'hours') * x.rate
-  const commission = total(logs, 'commission')
-  return {
-    base: x.salary,
-    days: logs.filter((l) => l.status === 'Present').length,
-    leave: logs.filter((l) => l.status === 'Leave').length,
-    overtime,
-    commission,
-    net: x.salary + overtime + commission,
-  }
-}
+export { estimate as payEstimate } from '../hr/pay.js'
+import { estimate as payEstimate, methods } from '../hr/pay.js'
+import { mark } from '../hr/people.js'
+import { reference, validateRun } from '../hr/payroll.js'
 export const reportSources = {
   Purchases: ['Date', 'PO', 'Supplier', 'Status', 'Amount', 'Balance'],
   Returns: ['Date', 'Return', 'Invoice', 'Status', 'Amount'],
@@ -326,26 +319,7 @@ export const managementActions = {
         'EMP',
       ),
   ],
-  Attendance: [
-    finance,
-    ({ a, rows, find, day, add, db }) => {
-      const employee = find('employee', a.employee).id,
-        shift = date(a.shift, '1900-01-01', day)
-      ensure(
-        shift > db.closedThrough &&
-          !rows('attendance').some((x) => x.employee === employee && x.shift === shift) &&
-          !rows('payroll').some((x) => x.employee === employee && x.period === shift.slice(0, 7)),
-        'Closed period, paid month or duplicate attendance.',
-      )
-      return add('attendance', {
-        employee,
-        shift,
-        status: choice(a.status, ['Present', 'Leave', 'Absent']),
-        hours: a.status === 'Present' ? amount(a.hours, 0, 24) : 0,
-        commission: amount(a.commission, 0),
-      })
-    },
-  ],
+  Attendance: [finance, (ctx) => mark(ctx)],
   'Pay salary': [
     [],
     ({ db, a, day, cash, rows, add }) => {
@@ -364,6 +338,9 @@ export const managementActions = {
         JSON.stringify(payEstimate(db, employee, period)) === JSON.stringify(slip.base),
         'Attendance changed. Prepare a new slip.',
       )
+      validateRun(db, employee, period, day)
+      const method = choice(a.method || 'Bank transfer', methods)
+      const ref = slip.base.hr ? reference(db, a.reference) : ''
       const r = add(
         'payroll',
         {
@@ -371,13 +348,15 @@ export const managementActions = {
           period,
           ...slip.base,
           slip: slip.id,
+          method,
+          reference: ref,
           additions: slip.additions,
           deductions: slip.deductions,
           net: slip.net,
         },
         'SAL',
       )
-      cash(-slip.net, 'Expense', r.id, 'Bank transfer', 'Salaries')
+      cash(-slip.net, 'Expense', r.id, method, 'Salaries' + (ref ? ' · ' + ref : ''))
       slip.status = 'Paid'
       slip.payout = r.id
       return r

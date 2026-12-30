@@ -1,6 +1,7 @@
+import { free } from '../suite/crm.js'
 import { lineShare } from '../billing.js'
 import { batchValue } from '../batches.js'
-import { sum, summary, openBalance, label, stock, alerts, stockState } from '../domain.js'
+import { dateKey, sum, summary, openBalance, label, alerts, stockState } from '../domain.js'
 export function reports(db, from, to) {
   const { cash, sales } = summary(db, from, to)
   const within = (x) => x.date >= from && x.date <= to
@@ -71,7 +72,7 @@ export function reports(db, from, to) {
     row(
       'Reorder list',
       ['Tyre', 'Available', 'Minimum', 'Status'],
-      alerts(db).map((p) => [label(p), stock(p), p.min, stockState(p)]),
+      alerts(db).map((p) => [label(p), Math.max(0, free(db, p, dateKey())), p.min, stockState(p, db)]),
       null,
       true,
     ),

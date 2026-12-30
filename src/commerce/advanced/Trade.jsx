@@ -1,4 +1,7 @@
 import React, { useState } from 'react'
+import { Publish, FitRequest, Suggestions, Amendments, Funnel } from '../review/Shop'
+import { t } from '../suite/locale'
+import { exactVariant } from './trade.js'
 import { catalogue } from '../../catalogue'
 import {
   Board,
@@ -15,37 +18,38 @@ import {
   useApp,
   dateKey,
   money,
-  Form,
-  Inputs,
   label,
 } from './Board'
 import { listing, matches, remaining } from './trade'
 function Mapping() {
   const { db } = useApp()
   return (
-    <Table
-      headers="Model ID|Public tyre|ERP SKU|Readiness"
-      rows={catalogue.map((m) => {
-        const { p, state } = listing(db, m, dateKey())
-        return [m.id, label(m), p?.id || '—', state]
-      })}
-      actions={([model]) => {
-        const m = catalogue.find((x) => x.id === model),
-          options = db.products.filter((p) => p.active && p.size === m.size && p.brand === m.brand)
-        return options.length ? (
-          <Act
-            op="Map variant"
-            params={{ model }}
-            fields={[
-              select('sku', 'Matching stock', options, (p) => label(p) + ' · ' + p.id),
-              note('Source / verification'),
-            ]}
-          />
-        ) : (
-          <small>Add matching stock</small>
-        )
-      }}
-    />
+    <>
+      <Publish />
+      <Table
+        headers="Model ID|Public tyre|ERP SKU|Readiness"
+        rows={catalogue.map((m) => {
+          const { p, state } = listing(db, m, dateKey())
+          return [m.id, label(m), p?.id || '—', state]
+        })}
+        actions={([model]) => {
+          const m = catalogue.find((x) => x.id === model),
+            options = db.products.filter((p) => exactVariant(m, p))
+          return options.length ? (
+            <Act
+              op="Map variant"
+              params={{ model }}
+              fields={[
+                select('sku', 'Matching stock', options, (p) => label(p) + ' · ' + p.id),
+                note('Source / verification'),
+              ]}
+            />
+          ) : (
+            <small>Add matching stock</small>
+          )
+        }}
+      />
+    </>
   )
 }
 const vehicle = [
@@ -58,14 +62,21 @@ const vehicle = [
 export function Lookup() {
   const { db } = useApp(),
     [q, set] = useState(null),
-    found = q ? matches(db, q) : []
+    found = q
+      ? matches(db, q).filter((x) =>
+          db.products.some((p) => p.id === x.sku && p.active && !p.verify && x.size === p.size),
+        )
+      : []
   return (
-    <details className="panel">
-      <summary>Find a verified tyre size by vehicle</summary>
-      <Form button="Check fitment" submit={(data) => set({ ...data })}>
-        <Inputs fields={vehicle} />
-      </Form>
-      {q && !found.length && <p>No verified match. Ask the shop to check your vehicle details.</p>}
+    <details
+      id="verified-vehicle"
+      className="panel"
+      open={(typeof location !== 'undefined' && location.hash === '#fitment') || undefined}
+    >
+      <summary>{t('Find a verified tyre size by vehicle')}</summary>
+      <Suggestions fields={vehicle} set={set} />
+      <FitRequest />
+      {q && !found.length && <p>{t('No verified match. Ask the shop to check your vehicle details.')}</p>}
       {found.map((r) => {
         const p = db.products.find((p) => p.id === r.sku)
         return (
@@ -91,6 +102,7 @@ function Fitment() {
           op="Verify fitment"
           fields={[
             ...vehicle,
+            ['through', 'Through year (optional)', 'number', '', { min: 1900, max: 2100, optional: true }],
             sku(db),
             txt('source', 'Manufacturer reference'),
             when('verified', 'Checked on'),
@@ -104,7 +116,7 @@ function Fitment() {
           .filter((r) => r.active)
           .map((r) => [
             r.id,
-            [r.make, r.model, r.year].join(' '),
+            [r.make, r.model, r.year + (r.through > r.year ? '–' + r.through : '')].join(' '),
             r.variant,
             r.axle,
             r.size,
@@ -234,7 +246,18 @@ export function Trade() {
       title="Sales fulfilment"
       subtitle="Link the public catalogue to stock and follow orders to handover."
       panels={[
-        ['Catalogue', 'Match the brand and size. Unavailable variants stay on enquiry.', Mapping],
+        [
+          'Catalogue',
+          'Match the exact pattern, size, construction and rating. Unavailable variants stay on enquiry.',
+          Mapping,
+        ],
+        [
+          'Changes',
+          'Review customer amendments. The buyer confirms before replacement.',
+          Amendments,
+          ['Sales'],
+        ],
+        ['Store activity', 'Local event counts', Funnel, ['Sales']],
         ['Fitment', 'Only a manager can verify vehicle specifications.', Fitment],
         ['Revisions', 'A revised offer needs customer acceptance before conversion.', Versions, ['Sales']],
         [

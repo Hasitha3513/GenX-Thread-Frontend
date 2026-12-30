@@ -1,5 +1,5 @@
 import { journalImpact } from './books.js'
-import { sum } from './domain.js'
+import { sum } from '../domain/rules/sum.js'
 import { costOf } from './batches.js'
 
 export function profit(db, from, to) {
@@ -31,10 +31,15 @@ export function profit(db, from, to) {
     cash.filter((c) => c.category === 'Other income'),
     (c) => c.amount,
   )
-  const expenses = -sum(
-    cash.filter((c) => c.category === 'Expense'),
-    (c) => c.amount,
-  )
+  const expenses =
+    sum(
+      (db.ops || []).filter((p) => p.kind === 'payroll' && p.hr && within(p.date)),
+      (p) => p.cost - p.net,
+    ) -
+    sum(
+      cash.filter((c) => c.category === 'Expense'),
+      (c) => c.amount,
+    )
   const journals =
     journalImpact(db, from, to) -
     sum(
@@ -42,7 +47,10 @@ export function profit(db, from, to) {
       (x) => x.amount,
     )
   const net = gross + other - expenses - writeoffs - levy + journals
-  const capital = db.settings.capital
+  const capital =
+    (db.ops || [])
+      .filter((x) => x.kind === 'capital' && x.from <= to)
+      .sort((a, b) => b.from.localeCompare(a.from))[0]?.amount ?? db.settings.capital
   return {
     gross,
     revenue: billed + changes,

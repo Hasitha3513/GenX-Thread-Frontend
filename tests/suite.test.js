@@ -333,6 +333,11 @@ test('Restock triggers customer alert. Referral points post once and reverse on 
     supplier: s.db.suppliers[0].id,
   })
   assert.ok(reminders(s.db, dateKey()).some((x) => x.type === 'Restocked'))
+  assert.throws(
+    () => s.post({ type: 'Sale', party: buyer, method: 'Cash', lines: [{ id: p.id, qty: 1 }] }),
+    /backorder/,
+  )
+  s.op('Close backorder', { id: records(s.db, 'backorder')[0].id }, 'customer')
   const id = s.post({ type: 'Sale', party: buyer, method: 'Cash', lines: [{ id: p.id, qty: 1 }] })
   const ret = s.post({ type: 'return', id, sku: p.id, qty: 1, reason: 'Changed' })
   assert.equal(s.db.points.filter((x) => x.label === 'Referral bonus').length, 1)

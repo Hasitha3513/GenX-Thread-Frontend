@@ -1,3 +1,4 @@
+@import '../styles/tokens.css';
 @font-face {
   font-family: DM;
   src: url(/type/sans.woff);
@@ -10,12 +11,6 @@
   font-display: swap;
 }
 :root {
-  --gold: #ffbb21;
-  --ink: #15191f;
-  --muted: #626c76;
-  --line: #e1e5e9;
-  --soft: #f5f7f9;
-  --display: 'Barlow Condensed', Impact, sans-serif;
   font:
     16px/1.45 DM,
     Arial,
@@ -46,10 +41,10 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(1.65rem, 2.15vw, 2.1rem);
+  font-size: var(--text-title);
 }
 h2 {
-  font-size: 1.3rem;
+  font-size: var(--text-lg);
 }
 h3 {
   font-size: 1.05rem;
@@ -325,11 +320,11 @@ small {
 .grid-box {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   min-width: 0;
 }
 .panel {
-  padding: 22px;
+  padding: var(--space-5);
 }
 .panel > .grid-box {
   border: 0;
@@ -456,7 +451,7 @@ dialog {
   border: 0;
   border-radius: 16px;
   padding: 0;
-  box-shadow: 0 12px 70px #161c2244;
+  box-shadow: var(--shadow-dialog);
   color: var(--ink);
 }
 dialog.wide {
@@ -475,7 +470,7 @@ dialog::backdrop {
   z-index: 3;
 }
 .dialog-main {
-  padding: 22px;
+  padding: var(--space-5);
 }
 .form-end {
   margin-top: 5px;
@@ -657,7 +652,21 @@ dialog::backdrop {
 }
 .login .hint .row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.login .hint .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 42px;
+  min-width: 0;
+}
+.login .hint .btn svg {
+  flex-shrink: 0;
+}
+@media (max-width: 370px) {
+  .login .hint .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-height: 820px) and (min-width: 761px) {
   .login main {
@@ -719,4 +728,33 @@ dialog::backdrop {
 .chat-log + form input {
   min-width: 0;
   flex: 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.search:focus-within {
+  border-color: var(--focus);
+}
+#login-error:empty {
+  display: none;
+}
+.loading-line {
+  display: block;
+  width: min(260px, 80%);
+  height: 6px;
+  margin: 12px auto;
+  background: linear-gradient(90deg, var(--gold) 40%, #d1d7de 40%);
+  border-radius: var(--radius-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp *,
+  .shop *,
+  .login * {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

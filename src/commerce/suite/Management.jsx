@@ -13,7 +13,6 @@ import {
   useApp,
   records,
   num,
-  when,
   note,
   select,
   money,
@@ -28,7 +27,6 @@ import {
   planRoute,
   reportRows,
   reportSources,
-  payEstimate,
 } from './management'
 import { total } from './core'
 import { sheet } from './finance'
@@ -41,7 +39,7 @@ import { alerts, openBalance } from '../domain'
 import { adjustment } from '../billing'
 import { handed, collections, received } from './counter'
 export function Owner() {
-  const { db, root, changeBranch } = useApp(),
+  const { db, user, root, changeBranch } = useApp(),
     [period, set] = useState(30)
   const from = dateKey(1 - period),
     today = dateKey()
@@ -132,6 +130,7 @@ export function Owner() {
           )
         }
       />
+      <Outcome from={from} to={today} />
       <div className="op-layout">
         <BarList data={data.map((x) => [x.name, x.net])} />
         <div className="panel stack">
@@ -139,7 +138,7 @@ export function Owner() {
           {[
             [active.low + ' low stock items', 'alerts'],
             [due + ' overdue credit invoices', 'credit'],
-            [pending(db).length + ' decisions', 'approvals'],
+            [pending(db, user).length + ' decisions', 'approvals'],
             [money(active.cod) + ' delivery cash to settle', 'tills'],
           ].map(([msg, url]) => (
             <a className="row" key={url} href={'#' + url}>
@@ -386,99 +385,42 @@ export function Routes() {
     </Desk>
   )
 }
-export function PeopleDesk() {
-  const { db, user } = useApp(),
-    [period, set] = useState(dateKey().slice(0, 7))
-  const employees = records(db, 'employee'),
-    payroll = records(db, 'payroll')
-  return (
-    <Desk
-      title="Team & payroll"
-      note="Monthly base plus recorded overtime and commissions. Leave and absence are recorded separately."
-      actions={
-        <>
-          {user.role === 'Manager' && (
-            <Act
-              primary
-              op="Add employee"
-              fields={[
-                ['name', 'Employee name'],
-                ['department', 'Department'],
-                num('salary', 'Monthly salary', undefined, 1),
-                num('rate', 'Hourly overtime rate', 0),
-              ]}
-            />
-          )}
-          <Act
-            op="Attendance"
-            disabled={!employees.length}
-            fields={[
-              select('employee', 'Employee', employees),
-              when('shift', 'Day'),
-              ['status', 'Attendance', ['Present', 'Leave', 'Absent']],
-              num('hours', 'Overtime hours', 0, 0, 24),
-              num('commission', 'Commission earned', 0),
-            ]}
-          />
-        </>
-      }
-    >
-      <Field title="Payroll period" type="month" value={period} onChange={(e) => set(e.target.value)} />
-      <Table
-        headers="Employee|Department|Days|Leave|Base|Overtime|Commission|Gross pay"
-        rows={employees.map((x) => {
-          const p = payEstimate(db, x.id, period)
-          return [
-            x.id + ' · ' + x.name,
-            x.department,
-            p.days,
-            p.leave,
-            money(p.base),
-            money(p.overtime),
-            money(p.commission),
-            money(p.net),
-          ]
-        })}
-        actions={([name]) => {
-          const employee = name.split(' · ')[0]
-          return payroll.some((x) => x.employee === employee && x.period === period) ? (
-            'Paid'
-          ) : (
-            <a href="#planning/payroll" className="btn">
-              Review payroll
-            </a>
-          )
-        }}
-      />
-      <h2>Time register</h2>
-      <Table
-        headers="Day|Employee|Attendance|Overtime hours|Commission"
-        rows={records(db, 'attendance')
-          .filter((x) => x.shift.startsWith(period))
-          .map((x) => [x.shift, x.employee, x.status, x.hours, money(x.commission)])}
-      />
-      <h2>Payments</h2>
-      <Table
-        headers="Reference|Employee|Date|Period|Paid"
-        rows={payroll.map((x) => [x.id, x.employee, x.date, x.period, money(x.net)])}
-      />
-    </Desk>
-  )
-}
-export function pending(db) {
-  return [
-    ...records(db, 'approval'),
-    ...records(db, 'count'),
-    ...records(db, 'shift'),
-    ...db.vouchers.map((x) => ({ ...x, kind: 'voucher' })),
-    ...db.journals.map((x) => ({ ...x, kind: 'journal' })),
-    ...db.returns.map((x) => ({ ...x, kind: 'return' })),
-  ]
-    .filter((x) => x.status === 'Pending')
-    .sort((a, b) => a.date.localeCompare(b.date))
+export { PeopleDesk } from '../hr/HR'
+export { inbox as pending } from '../review/office.js'
+import { inbox as pending } from '../review/office.js'
+import { Outcome } from '../review/Office'
+const decisions = {
+  slip: 'Review payslip',
+  taxVersion: 'Approve tax rate',
+  designDraft: 'Approve design',
+  advanceReview: 'Review advance',
+  multi: 'Review journal batch',
+  clawback: 'Review commission recovery',
 }
 function ApproveItem({ x }) {
   const { run, db, user, show } = useApp()
+  if (decisions[x.kind])
+    return (
+      <Act
+        op={decisions[x.kind]}
+        params={{ id: x.id }}
+        info={
+          <>
+            <p>{describe(db, x)}</p>
+            {x.lines?.map((line, i) => (
+              <p key={i}>
+                {line.side} · {line.account} · {line.centre} · {money(line.amount)}
+              </p>
+            ))}
+          </>
+        }
+        fields={
+          ['taxVersion', 'designDraft'].includes(x.kind)
+            ? []
+            : [['status', 'Decision', ['Approved', 'Rejected']]]
+        }
+      />
+    )
   if (x.kind === 'approval')
     return user.id === x.user ? <span>Accounts review required</span> : decision(x.id)
   if (x.kind === 'count') return <CountDecision id={x.id} />
@@ -506,6 +448,26 @@ function ApproveItem({ x }) {
   )
 }
 function describe(db, x) {
+  if (decisions[x.kind])
+    return [
+      x.employee,
+      x.period,
+      x.tax,
+      x.rate && x.rate + '%',
+      x.from,
+      x.to,
+      x.name,
+      x.design,
+      x.mode,
+      x.deposit,
+      x.payout,
+      x.agent,
+      x.note,
+      money(x.amount ?? x.net ?? 0),
+      x.user,
+    ]
+      .filter(Boolean)
+      .join(' · ')
   if (x.kind === 'approval') return approvalText(db, x)
   if (x.kind === 'return') {
     const delta = adjustment(
@@ -520,8 +482,8 @@ function describe(db, x) {
   return [x.payee || x.debit, x.credit || x.category, money(x.amount), x.note].join(' · ')
 }
 export function Approvals() {
-  const { db } = useApp(),
-    rows = pending(db)
+  const { db, user } = useApp(),
+    rows = pending(db, user)
   return (
     <Desk
       title="Approval centre"

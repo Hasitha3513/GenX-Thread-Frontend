@@ -7,17 +7,49 @@
     "dev": "vite",
     "build": "vite build && vite build --ssr src/app.jsx --outDir .vite/ssr --emptyOutDir && node scripts/pages.mjs && node --test scripts/check-pages.mjs",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "check": "npm run typecheck && npm run lint && npm run test:architecture && npm run format:check && npm test && npm run test:ui && node tests/all-routes.mjs && npm run build && npm run analyze",
+    "test:browser": "bash scripts/browser-tests.sh",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests --max-warnings 0",
+    "test:ui": "vitest run",
+    "test:architecture": "node scripts/architecture.mjs",
+    "analyze": "node scripts/bundle.mjs",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\" scripts/{architecture,bundle}.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.2.0",
     "@fontsource/barlow-condensed": "^5.2.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "lucide-react": "^0.542.0",
     "qrcode.react": "^4.2.0",
     "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "react-dom": "19.2.9",
+    "tesseract.js": "7.0.0",
+    "react-router-dom": "6.30.3",
+    "zustand": "5.0.8",
+    "react-hook-form": "7.85.0",
+    "@hookform/resolvers": "5.7.1",
+    "zod": "3.25.76",
+    "@tanstack/react-table": "8.21.3",
+    "@tanstack/react-query": "5.90.5"
   },
   "devDependencies": {
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "typescript": "5.9.3",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "eslint": "9.39.4",
+    "typescript-eslint": "8.59.3",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "globals": "16.4.0",
+    "prettier": "3.6.2",
+    "vitest": "4.0.18",
+    "@testing-library/react": "16.3.0",
+    "@testing-library/dom": "10.4.1",
+    "jsdom": "26.1.0",
+    "axe-core": "4.11.4"
   }
 }

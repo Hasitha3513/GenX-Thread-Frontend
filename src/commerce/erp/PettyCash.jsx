@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Plus, Settings2, Wallet } from 'lucide-react'
 import { useApp, Field, Badge, Form, Grid, Print } from '../context'
-import { dateKey, money, sum, permit } from '../domain'
+import { money, sum, permit } from '../domain'
 import { pettyBalance, mayPostPetty } from '../petty.js'
 import { Page } from './Operations'
 

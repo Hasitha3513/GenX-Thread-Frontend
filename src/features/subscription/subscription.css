@@ -1,0 +1,203 @@
+.gx-billing,
+.gx-billing .stack {
+  min-width: 0;
+}
+.gx-alert,
+.gx-review {
+  border: 1px solid #e6bf60;
+  background: #fff7df;
+  color: #5f4100;
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+}
+.gx-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.gx-alert svg {
+  flex: none;
+}
+.gx-alert span {
+  flex: 1;
+}
+.gx-alert:hover {
+  text-decoration: underline;
+}
+.gx-metrics,
+.gx-views,
+.gx-pay,
+.gx-review {
+  display: grid;
+  gap: 16px;
+}
+.gx-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gx-metrics > div {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  font-weight: 600;
+}
+.gx-metrics > div:first-child {
+  background: #142133;
+  color: white;
+}
+.gx-metrics svg {
+  float: right;
+  width: 20px;
+}
+.gx-metrics strong {
+  display: block;
+  font: 700 clamp(1.6rem, 2.5vw, 2.2rem) / 1.2 var(--display);
+  margin-block: 8px;
+}
+.gx-metrics small,
+.gx-list small {
+  display: block;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.gx-metrics > div:first-child small {
+  color: #d7e2f1;
+}
+.gx-views {
+  grid-template-columns: minmax(290px, 2fr) minmax(0, 3fr);
+  align-items: start;
+}
+.gx-billing .panel {
+  padding: 20px;
+  min-width: 0;
+}
+.gx-billing h2 {
+  margin: 0;
+  font-size: 1.45rem;
+}
+.gx-billing p {
+  margin: 0;
+  line-height: 1.45;
+}
+.gx-list {
+  max-height: 280px;
+  overflow: auto;
+  padding: 3px;
+  display: grid;
+  gap: 6px;
+}
+.gx-list button,
+.gx-lines > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.gx-list button {
+  text-align: left;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  font: 600 1rem var(--body, sans-serif);
+  cursor: pointer;
+  color: var(--text);
+}
+.gx-list button span:last-child {
+  text-align: right;
+}
+.gx-list button[aria-pressed='true'] {
+  background: #fff7df;
+  border-color: #ab7300;
+}
+.gx-lines b {
+  text-align: right;
+}
+.gx-billing summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.gx-billing details p {
+  margin-top: 10px;
+}
+.gx-pay {
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+}
+.gx-pay label {
+  min-width: 0;
+}
+.gx-pay input,
+.gx-pay select {
+  min-width: 0;
+  width: 100%;
+}
+.gx-message:not(:empty) {
+  position: sticky;
+  bottom: 12px;
+  background: #142133;
+  color: white;
+  padding: 12px 16px;
+  border-radius: 10px;
+  z-index: 1;
+}
+@media (max-width: 1120px) {
+  .gx-views {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .gx-metrics,
+  .gx-pay {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .gx-metrics > div,
+  .gx-billing .panel {
+    padding: 14px;
+  }
+  .gx-metrics strong {
+    margin-block: 4px;
+  }
+  .gx-views,
+  .gx-billing .btn {
+    max-width: 100%;
+  }
+  .gx-billing .btn {
+    white-space: normal;
+    height: auto;
+  }
+}
+@media print {
+  .gx-views {
+    display: block;
+  }
+  .gx-billing .gx-invoice {
+    border: 0;
+    box-shadow: none;
+  }
+  .gx-billing .noprint {
+    display: none !important;
+  }
+}
+
+.gx-billing h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gx-review {
+  position: relative;
+}
+.gx-billing .gx-message:not(:empty) {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  max-width: min(400px, 90vw);
+  pointer-events: none;
+}

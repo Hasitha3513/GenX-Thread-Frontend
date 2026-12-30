@@ -126,6 +126,7 @@ test('React screens render for representative demo roles and all storefront lang
       staff = {
         kind: 'staff',
         id: 'EMP1',
+        employee: 'HR1',
         role: 'Accounts',
         branch: 'HQ',
         active: true,
@@ -133,10 +134,14 @@ test('React screens render for representative demo roles and all storefront lang
         name: 'Accounts',
         readOnly: false,
       }
-    data.ops.push(staff)
+    const profile = [
+      { kind: 'employee', id: 'HR1', name: 'Pay', code: 'HR1', joined: '2020-01-01' },
+      { kind: 'employment', id: 'TERMS1', employee: 'HR1', from: '2020-01' },
+    ]
+    data.ops.push(staff, ...profile)
     const branch = seed()
     branch.branchId = 'BR2'
-    branch.ops.push({ ...staff, branch: 'BR2' })
+    branch.ops.push({ ...staff, branch: 'BR2' }, ...profile)
     data.branches = [branch]
     db = JSON.stringify(data)
     signIn(staff.login)

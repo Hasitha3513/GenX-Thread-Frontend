@@ -1,4 +1,9 @@
-import { effectiveTaxes } from './billing.js'
+import { device, tab } from '../services/storage/browser.js'
+import { Showcase } from './care/Showcase'
+import { FinderTools } from './care/Find'
+import { belongs, groupsOf, groupPath, seasons, treads } from '../tyreProfile.js'
+import { TreadPicker, TyreBits, TyreSpecs } from '../TreadPicker'
+import { eventHit, Preferences, Pickup, BranchAvailability } from './review/Shop'
 import { CustomerOptions } from './advanced/Engagement'
 import { Lookup } from './advanced/Trade'
 import { Act as TradeAct } from './advanced/Board'
@@ -7,7 +12,6 @@ import { CRM, Backorder } from './suite/CRM'
 import { reminders } from './suite/crm'
 import { Statements } from './Statements.jsx'
 import { PriceButton, Ask, Requests } from './Negotiation'
-import { areas, dateKey } from './domain'
 import { paymentChoices, terms, addDays } from './orders.js'
 import { wallet, redeemLimit, projected } from './rewards.js'
 import { MemberCard } from './MemberCard'
@@ -15,6 +19,8 @@ import { Tracking } from './Tracking'
 import { Garage } from './suite/Garage'
 import React, { useState, useEffect } from 'react'
 import {
+  ZoomIn,
+  ZoomOut,
   ShoppingCart,
   UserRound,
   Heart,
@@ -27,9 +33,21 @@ import {
   Store as Shop,
   Truck,
 } from 'lucide-react'
-import { label, stock, sellable, sum, total, money, item, staff } from './domain'
-import { useApp, Logo, useHash, useLocal, Field, Photo, Badge, SearchBox, Empty, signOut } from './context'
-import { bill } from './billing.js'
+import { areas, dateKey, label, stock, sellable, sum, total, money, item, staff } from './domain'
+import {
+  BranchSelector,
+  useApp,
+  Logo,
+  useHash,
+  useLocal,
+  Field,
+  Photo,
+  Badge,
+  SearchBox,
+  Empty,
+  signOut,
+} from './context'
+import { effectiveTaxes, bill } from './billing.js'
 import { Charges, ContactForm, showDoc } from './Documents'
 import { groupPatterns, filterMatches, product, sizes, unknown } from '../catalogue'
 import { variantPath } from '../routes'
@@ -37,11 +55,11 @@ import { Season } from '../seasons/Season'
 import './store.css'
 
 const shopLink = '/store/'
-const basketKey = () =>
+const basketKey = (id) =>
+  'hmtp:basket:' +
+  id +
   'hmtp:cart' +
-  (sessionStorage.getItem('hmtp:branch') && sessionStorage.getItem('hmtp:branch') !== 'HQ'
-    ? ':' + sessionStorage.getItem('hmtp:branch')
-    : '')
+  (tab.read('hmtp:branch') && tab.read('hmtp:branch') !== 'HQ' ? ':' + tab.read('hmtp:branch') : '')
 function Quantity({ value, max, update }) {
   return (
     <div className="qty">
@@ -65,6 +83,51 @@ function Quantity({ value, max, update }) {
     </div>
   )
 }
+function TyrePhoto({ p }) {
+  const [zoom, toggle] = useState(false)
+  const [focus, move] = useState([50, 50])
+  function point(e) {
+    const box = e.currentTarget.getBoundingClientRect()
+    const pct = (v, n) => Math.max(0, Math.min(100, (v * 100) / n))
+    move([pct(e.clientX - box.left, box.width), pct(e.clientY - box.top, box.height)])
+  }
+  const Icon = zoom ? ZoomOut : ZoomIn
+  return (
+    <button
+      type="button"
+      className="product-image tyre-zoom"
+      aria-pressed={zoom}
+      aria-label={t('Zoom tyre photo')}
+      onClick={(e) => {
+        if (!zoom && e.detail > 0 && e.target.tagName === 'IMG') point(e)
+        else move([50, 50])
+        toggle(!zoom)
+      }}
+      onPointerMove={(e) => {
+        if (zoom && e.pointerType === 'mouse') point(e)
+      }}
+      onKeyDown={(e) => {
+        if (!zoom) return
+        const dir = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key]
+        if (dir) {
+          e.preventDefault()
+          move(focus.map((v, i) => Math.max(0, Math.min(100, v + dir[i]))))
+        }
+      }}
+    >
+      <img
+        src={p.picture}
+        alt={p.name}
+        draggable="false"
+        style={{ transformOrigin: focus.map((n) => n + '%').join(' ') }}
+      />
+      <span>
+        <Icon size={16} />
+        {t(zoom ? 'Zoom out' : 'Zoom tyre photo')}
+      </span>
+    </button>
+  )
+}
 function Details({ selected, add }) {
   const [id, set] = useState(selected)
   const { db } = useApp()
@@ -74,9 +137,7 @@ function Details({ selected, add }) {
   if (!p.active) return <Empty>This tyre has been withdrawn from sale.</Empty>
   return (
     <div className="two product-view">
-      <div className="product-image">
-        <img src={p.picture} alt={p.name} />
-      </div>
+      <TyrePhoto p={p} key={p.id} />
       <div className="stack">
         <small>
           {p.category} · {p.id}
@@ -84,6 +145,7 @@ function Details({ selected, add }) {
         <h2>
           {p.brand} {p.name}
         </h2>
+        <small>{groupPath(db, p)}</small>
         <Field
           title={t('Size and ply')}
           options={group.map((x) => [x.id, x.option || x.size])}
@@ -93,6 +155,14 @@ function Details({ selected, add }) {
             update(1)
           }}
         />
+        {p.ageOffer && p.ageOffer.price === p.price && (
+          <div className="care-offer">
+            <del>{money(p.ageOffer.list)}</del> · Stock offer through {p.ageOffer.end}. Ask HMTP for the exact
+            manufacture week.
+          </div>
+        )}
+        <Showcase p={p} key={p.id} />
+        <TyreSpecs p={p} word={t} />
         {sellable(p) ? (
           <>
             <div className="between">
@@ -102,6 +172,7 @@ function Details({ selected, add }) {
             <small>
               {p.construction} · {stock(p)} available · Demo price
             </small>
+            <BranchAvailability p={p} qty={qty} />
             {!stock(p) && <Backorder p={p} title={t('Backorder')} />}
             {stock(p) > 0 && (
               <>
@@ -154,6 +225,7 @@ function Card({ group, add, wishes, toggle, view }) {
         <h3>
           <button onClick={() => view(p)}>{p.name}</button>
         </h3>
+        <TyreBits p={p} word={t} />
         <select aria-label={'Size of ' + p.name} value={p.id} onChange={(e) => set(e.target.value)}>
           {group.map((x) => (
             <option key={x.id} value={x.id}>
@@ -165,7 +237,14 @@ function Card({ group, add, wishes, toggle, view }) {
         <div className="between buy-row">
           {sellable(p) ? (
             <>
-              <b>{money(p.price)}</b>
+              <b>
+                {p.ageOffer && p.ageOffer.price === p.price && (
+                  <small className="care-offer">
+                    <del>{money(p.ageOffer.list)}</del>{' '}
+                  </small>
+                )}
+                {money(p.price)}
+              </b>
               {!stock(p) ? (
                 <Backorder p={p} title={t('Backorder')} />
               ) : (
@@ -193,41 +272,59 @@ function Card({ group, add, wishes, toggle, view }) {
 function Browse({ add, wishes, toggle, saved }) {
   const { db, show, notify } = useApp()
   const [filters, set] = useState(() => {
-      const category = new URLSearchParams(location.search).get('category')
-      return category && !saved && db.products.some((p) => p.active && p.category === category)
-        ? { category }
-        : {}
+      if (saved) return {}
+      const params = new URLSearchParams(location.search)
+      const category = params.get('category'),
+        season = params.get('season'),
+        tread = params.get('tread')
+      const selection = {}
+      if (category && db.products.some((p) => p.active && p.category === category))
+        selection.category = category
+      if (seasons.includes(season)) selection.season = season
+      if (treads.includes(tread)) selection.tread = tread
+      return selection
     }),
     [sort, order] = useState('Featured'),
     [expanded, expand] = useState(false)
-  const active = db.products.filter((p) => p.active)
+  const active = db.products.filter((p) => p.active).map((p) => ({ ...p, groupLabel: groupPath(db, p) }))
   const update = (k, v) => set({ ...filters, [k]: v })
   function view(p) {
+    eventHit('Product')
     show(t('Tyre details'), <Details selected={p.id} add={add} />, true)
   }
   useEffect(() => {
     const params = new URLSearchParams(location.search)
-    if (params.has('category')) history.replaceState(null, '', shopLink + location.hash)
+    if (['category', 'season', 'tread'].some((key) => params.has(key)))
+      history.replaceState(null, '', shopLink + location.hash)
     const request = params.get('request')
     const id = request || params.get('sku')
     if (id) {
       const p = active.find((t) => t.id === id)
+      if (p) eventHit('Product')
       if (p && request) show('Request a better price', <Ask id={id} />)
       else if (p) view(p)
       else notify('This tyre is not currently listed in the demo store.', true)
       history.replaceState(null, '', shopLink)
     }
   }, [])
-  const { available, max, ...rest } = filters
-  const rows = filterMatches(rest, active).filter(
-    (p) =>
-      (!available || (sellable(p) && stock(p))) &&
-      (!max || (sellable(p) && p.price <= Number(max))) &&
-      (!saved || wishes.includes(p.id)),
-  )
+  const { available, max, tyreGroup, tread, season, assisted, ...rest } = filters
+  const eligible = filterMatches(rest, active)
+    .filter((p) => !assisted || assisted.ids.includes(p.id))
+    .filter((p) => belongs(db, p, tyreGroup))
+    .filter(
+      (p) =>
+        (!available || (sellable(p) && stock(p))) &&
+        (!max || (sellable(p) && p.price <= Number(max))) &&
+        (!saved || wishes.includes(p.id)),
+    )
+  const rows = filterMatches({ tread, season }, eligible)
+  const tree = groupsOf(db)
+    .filter((c) => active.some((p) => belongs(db, p, c.id)))
+    .map((c) => [c.id, groupPath(db, { tyreGroup: c.id })])
+    .sort((a, b) => a[1].localeCompare(b[1]))
   if (sort !== 'Featured') rows.sort((a, b) => (a.price - b.price) * (sort === 'Price high to low' ? -1 : 1))
   const groups = groupPatterns(rows)
-  const options = (k) => [...new Set(active.map((p) => p[k]))].sort()
+  const options = (k) => [...new Set(active.map((p) => p[k]).filter(Boolean))].sort()
   return (
     <>
       <div className="store-hero">
@@ -244,6 +341,8 @@ function Browse({ add, wishes, toggle, saved }) {
         <div className="demo-strip">
           {t('Demo store · Sample prices and stock in LKR. No real orders or payments.')}
         </div>
+        <TreadPicker word={t} filters={filters} rows={eligible} set={set} shop />
+        <FinderTools set={set} selection={assisted} />
         <Lookup />
         <div className="store-body">
           <aside className={expanded ? 'filters opened' : 'filters'}>
@@ -253,20 +352,32 @@ function Browse({ add, wishes, toggle, saved }) {
                 {t('Clear all')}
               </button>
             </div>
+            <Field
+              title={t('Tyre category')}
+              options={[['', t('All')], ...tree]}
+              value={tyreGroup || ''}
+              onChange={(e) => update('tyreGroup', e.target.value)}
+            />
             {[
               ['category', 'Vehicle type'],
               ['brand', 'Brand'],
               ['size', 'Tyre size'],
               ['construction', 'Construction'],
-            ].map(([k, title]) => (
-              <Field
-                key={k}
-                title={t(title)}
-                value={filters[k] || ''}
-                options={[['', t('All')], ...(k === 'size' ? sizes(active) : options(k))]}
-                onChange={(e) => update(k, e.target.value)}
-              />
-            ))}
+              ['terrain', 'Surface'],
+              ['layout', 'Tread layout'],
+              ['position', 'Wheel position'],
+              ['tube', 'Tube type'],
+            ]
+              .filter(([k]) => options(k).length)
+              .map(([k, title]) => (
+                <Field
+                  key={k}
+                  title={t(title)}
+                  value={filters[k] || ''}
+                  options={[['', t('All')], ...(k === 'size' ? sizes(active) : options(k))]}
+                  onChange={(e) => update(k, e.target.value)}
+                />
+              ))}
             <Field
               title={t('Maximum price (LKR)')}
               placeholder={t('Any price')}
@@ -281,7 +392,7 @@ function Browse({ add, wishes, toggle, saved }) {
                 checked={!!available}
                 onChange={(e) => update('available', e.target.checked)}
               />{' '}
-              In stock only
+              {t('In stock only')}
             </label>
             <button className="btn gold filter-button" onClick={() => expand(false)}>
               Show {groups.length} models
@@ -332,7 +443,7 @@ function Browse({ add, wishes, toggle, saved }) {
               <Empty>
                 {saved && !wishes.length
                   ? 'Tap the heart on a tyre to save it.'
-                  : 'No tyres match these filters.'}
+                  : t('No tyres match these filters.')}
                 <button
                   className="btn"
                   onClick={() => {
@@ -350,8 +461,10 @@ function Browse({ add, wishes, toggle, saved }) {
     </>
   )
 }
-function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
+function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
   const { db, user, run } = useApp()
+  const [area, zone] = useState(''),
+    [lift, unload] = useState('No')
   const [delivery, change] = useState('Pickup')
   const customer = db.customers.find((c) => c.id === user?.id)
   const deal =
@@ -364,15 +477,32 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
     db.ops.find(
       (r) => r.kind === 'bulk' && r.party === user?.id && r.id === bulkId && r.status === 'Approved',
     )
-  const cart = bulk ? bulk.lines : deal ? [{ id: deal.sku, qty: deal.qty }] : standard
-  const lines = bulk
-    ? bulk.lines
-    : deal
-      ? [{ ...cart[0], price: Math.min(item(db, deal.sku).price, deal.price) }]
-      : cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
+  const quote =
+    quoteId &&
+    db.docs.find(
+      (x) =>
+        x.id === quoteId &&
+        x.party === user?.id &&
+        x.signoff &&
+        x.type === 'Quote' &&
+        x.status === 'Open' &&
+        x.expiry >= dateKey(),
+    )
+  const capacity = (p) =>
+    p
+      ? stock(p) + (quote?.reservedUntil >= dateKey() ? quote.lines.find((l) => l.id === p.id)?.qty || 0 : 0)
+      : 0
+  const cart = quote ? quote.lines : bulk ? bulk.lines : deal ? [{ id: deal.sku, qty: deal.qty }] : standard
+  const lines = quote
+    ? quote.lines
+    : bulk
+      ? bulk.lines
+      : deal
+        ? [{ ...cart[0], price: Math.min(item(db, deal.sku).price, deal.price) }]
+        : cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
   const invalid = cart.some((l) => {
     const p = item(db, l.id)
-    return !sellable(p) || stock(p) < l.qty
+    return !sellable(p) || capacity(p) < l.qty
   })
   const choices = paymentChoices(delivery, db.tenders)
   const [selection, choose] = useState(choices[0][0])
@@ -382,8 +512,11 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
   const [redeem, usePoints] = useState('')
   const limit = redeemLimit(db, member, total(lines))
   const validPoints = !Number(redeem) || (Number(redeem) >= db.rewardPlan.minimum && Number(redeem) <= limit)
-  const invoice = bill(lines, effectiveTaxes(db, dateKey()), false, validPoints ? Number(redeem) : 0)
-  const fee = delivery === 'Pickup' || member.free ? 0 : db.settings.fee
+  const invoice = quote
+    ? quote.bill
+    : bill(lines, effectiveTaxes(db, dateKey()), false, validPoints ? Number(redeem) : 0)
+  const plan = freight(db, area, lines, lift === 'Yes')
+  const fee = delivery === 'Pickup' || member.free ? 0 : plan.fee
   function submit(e) {
     e.preventDefault()
     if (!checkout) {
@@ -394,6 +527,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
     run(
       {
         type: 'checkout',
+        quote: quoteId,
         deal: dealId,
         bulk: bulkId,
         redeem: Number(redeem),
@@ -405,16 +539,17 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
       },
       null,
       (id) => {
-        if (!deal && !bulk) setCart([])
+        eventHit('Order')
+        if (!deal && !bulk && !quote) setCart([])
         location.assign('/account/#order-' + id)
       },
       () => {
-        if (!deal && !bulk) setCart([])
+        if (!deal && !bulk && !quote) setCart([])
         location.assign('/account/#review')
       },
     )
   }
-  if ((dealId && !deal) || (bulkId && !bulk))
+  if ((quoteId && !quote) || (dealId && !deal) || (bulkId && !bulk))
     return (
       <Empty>
         Agreement unavailable or expired.{' '}
@@ -439,7 +574,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
         <button
           className="btn gold"
           onClick={() => {
-            sessionStorage.removeItem('hmtp:session')
+            tab.remove('hmtp:session')
             location.assign('/login/?next=checkout')
           }}
         >
@@ -451,6 +586,11 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
     <main className="shop-width section">
       <div className="between wrap">
         <h1>{checkout ? t('Checkout') : t('Your cart')}</h1>
+        {quote && (
+          <p>
+            {quote.id} · V{quote.version || 1} · {t('Valid until')} {quote.expiry}
+          </p>
+        )}
         {deal ? (
           <a className="link" href="/account/">
             My price requests
@@ -511,6 +651,8 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
                   <Field
                     title={t('Delivery area')}
                     name="area"
+                    value={area}
+                    onChange={(e) => zone(e.target.value)}
                     required
                     options={[
                       ['', t('Select your area')],
@@ -518,6 +660,26 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
                       ['Other', 'Other · arrange with the store'],
                     ]}
                   />
+                  {plan.zone && (
+                    <>
+                      <Field
+                        title={t('Unloading assistance')}
+                        name="lift"
+                        value={lift}
+                        onChange={(e) => unload(e.target.value)}
+                        options={['No', 'Yes']}
+                      />
+                      <Field
+                        title={t('Preferred delivery window')}
+                        placeholder="e.g. 09:00–12:00"
+                        name="window"
+                        required
+                      />
+                      <p className="hint">
+                        {plan.load} units · {plan.capacity} per run · {plan.runs} run(s) · {money(fee)}
+                      </p>
+                    </>
+                  )}
                   <Field
                     title={t('Delivery address')}
                     name="address"
@@ -526,7 +688,12 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
                   />
                 </>
               ) : (
-                <small>Collect at {db.settings.address}.</small>
+                <>
+                  <small>
+                    {t('Collect at')} {db.settings.address}
+                  </small>
+                  <Pickup />
+                </>
               )}
               <Field
                 title={t('Payment')}
@@ -587,7 +754,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
                     </button>
                   )}
                 </div>
-                {(!sellable(p) || stock(p) < l.qty) && (
+                {(!sellable(p) || capacity(p) < l.qty) && (
                   <small className="error">
                     Only {sellable(p) ? stock(p) : 0} available. Update your cart.
                   </small>
@@ -601,7 +768,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId }) {
           <div className="between">
             {t('Subtotal')} <b>{money(total(lines))}</b>
           </div>
-          {checkout && db.rewardPlan.active && (
+          {checkout && !quote && db.rewardPlan.active && (
             <div className="redeem-box stack">
               <strong>
                 {member.tier} · {member.balance.toLocaleString()} points
@@ -759,7 +926,7 @@ function Account({ current, cart, setCart }) {
       <Tracking {...{ orders, current, cart, setCart }} />
       {quotes.length > 0 && (
         <>
-          <h2>My quotations</h2>
+          <h2>{t('My quotations')}</h2>
           {quotes.map((d) => (
             <div className="panel between wrap" key={d.id}>
               <strong>
@@ -769,12 +936,22 @@ function Account({ current, cart, setCart }) {
                 {d.lines[0].label} · V{d.version || 1} · {d.status}
               </span>
               {d.signoff ? (
-                <small>Accepted {d.signoff.day}</small>
+                <>
+                  <small>
+                    {t('Accepted')} {d.signoff.day}
+                  </small>
+                  {d.status === 'Open' && d.expiry >= dateKey() && (
+                    <a className="btn gold" href={'/store/#quote-' + d.id}>
+                      {t('Checkout')}
+                    </a>
+                  )}
+                </>
               ) : (
                 d.status === 'Open' &&
                 d.expiry >= dateKey() && (
                   <TradeAct
                     op="Accept quotation"
+                    title={t('Accept quotation')}
                     params={{ id: d.id, total: d.total }}
                     info={
                       <p>
@@ -786,7 +963,7 @@ function Account({ current, cart, setCart }) {
               )}
               <b>{money(d.total)}</b>
               <button className="btn" onClick={() => showDoc(show, d.id)}>
-                View quotation
+                {t('View quotation')}
               </button>
             </div>
           ))}
@@ -817,7 +994,24 @@ function Account({ current, cart, setCart }) {
 export default function Store({ account }) {
   const { db, user, notify, close } = useApp()
   const current = useHash('shop')
-  const [cart, setCart] = useLocal(basketKey(), [])
+  const [cart, setCart] = useLocal(basketKey(user?.id || 'guest'), [])
+  const [guest, clearGuest] = useLocal(basketKey('guest'), [])
+  useEffect(() => {
+    if (current === 'checkout' || /^(bulk|deal|quote)-/.test(current)) eventHit('Checkout')
+  }, [current])
+  function mergeCart() {
+    const next = structuredClone(cart)
+    for (const l of guest) {
+      const p = item(db, l.id),
+        entry = next.find((x) => x.id === l.id),
+        qty = (entry?.qty || 0) + l.qty
+      if (!sellable(p) || qty > stock(p) || qty > 999) return notify(t('Check stock before merging.'), true)
+      if (entry) entry.qty = qty
+      else next.push(l)
+    }
+    setCart(next)
+    clearGuest([])
+  }
   const [wishes, save] = useLocal('hmtp:wishes:' + (user?.id || 'guest'), [])
   function add(p, n) {
     const prev = cart.find((x) => x.id === p.id)
@@ -826,6 +1020,7 @@ export default function Store({ account }) {
       notify('Only ' + stock(p) + ' available. Check your cart.', true)
       return
     }
+    eventHit('Cart')
     setCart([...cart.filter((x) => x.id !== p.id), { id: p.id, qty }])
     close()
     notify(n + ' × ' + p.name + ' added to cart')
@@ -833,7 +1028,7 @@ export default function Store({ account }) {
   const count = sum(cart, (l) => l.qty)
   const toggle = (id) => save(wishes.includes(id) ? wishes.filter((x) => x !== id) : [...wishes, id])
   return (
-    <div className="shop" lang={localStorage.getItem('hmtp:lang') || 'en'}>
+    <div className="shop" lang={device.read('hmtp:lang') || 'en'}>
       {db.branchName && (
         <div className="shop-width demo-strip">
           {db.branchName} · {db.settings.address}
@@ -855,9 +1050,9 @@ export default function Store({ account }) {
             <select
               className="shop-language"
               aria-label="Language"
-              value={localStorage.getItem('hmtp:lang') || 'en'}
+              value={device.read('hmtp:lang') || 'en'}
               onChange={(e) => {
-                localStorage.setItem('hmtp:lang', e.target.value)
+                device.write('hmtp:lang', e.target.value)
                 location.reload()
               }}
             >
@@ -883,13 +1078,31 @@ export default function Store({ account }) {
             )}
             <a className="btn gold" href="/store/#cart" aria-label={'Cart, ' + count + ' items'}>
               <ShoppingCart />
-              <span>Cart</span>
+              <span>{t('Cart')}</span>
               {count}
             </a>
           </div>
         </div>
       </header>
       <div className="rise" key={current}>
+        {user?.role === 'Customer' && guest.length > 0 && (
+          <div className="shop-width between panel wrap">
+            <b>
+              {t('Guest basket')} · {guest.length}
+            </b>
+            <button className="btn gold" onClick={mergeCart}>
+              {t('Merge items')}
+            </button>
+            <button className="btn" onClick={() => clearGuest([])}>
+              {t('Discard')}
+            </button>
+          </div>
+        )}
+        {!account && (
+          <div className="shop-width">
+            <BranchSelector />
+          </div>
+        )}
         {account ? (
           staff(user) ? (
             <Empty>
@@ -898,6 +1111,8 @@ export default function Store({ account }) {
           ) : (
             <Account {...{ current, cart, setCart }} />
           )
+        ) : current.startsWith('quote-') ? (
+          <Cart cart={cart} setCart={setCart} checkout quoteId={current.slice(6)} />
         ) : current.startsWith('bulk-') ? (
           <Cart cart={cart} setCart={setCart} checkout bulkId={current.slice(5)} />
         ) : current.startsWith('deal-') ? (
@@ -907,6 +1122,9 @@ export default function Store({ account }) {
         ) : (
           <Browse {...{ add, wishes, toggle }} saved={current === 'saved'} />
         )}
+      </div>
+      <div className="shop-width">
+        <Preferences />
       </div>
       <footer className="shop-width between wrap">
         <a className="link" href="/">
@@ -926,3 +1144,5 @@ export default function Store({ account }) {
     </div>
   )
 }
+
+import { freight } from './review/fleet.js'

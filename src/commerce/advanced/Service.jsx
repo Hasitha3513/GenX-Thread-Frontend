@@ -188,7 +188,7 @@ function JobCosts() {
         </a>
       </Actions>
       <Table
-        headers="Job|Service|Technician|Bay|Parts|Labour|Travel|Billed|Job profit"
+        headers="Job|Service|Technician|Bay|Parts|Labour|Travel|Billed|Posted expense|Job profit"
         rows={records(db, 'job').map((x) => [
           x.id,
           x.service,
@@ -199,7 +199,8 @@ function JobCosts() {
             x.costing?.labour,
             x.costing?.travel,
             x.amount,
-            x.status === 'Completed' && x.costing ? x.amount - x.costing.total : null,
+            x.actual,
+            x.status === 'Completed' && x.costing ? x.amount - (x.actual ?? x.costing.total) : null,
           ].map((v) => (v == null ? '—' : money(v))),
         ])}
         actions={([id]) => {
@@ -262,7 +263,21 @@ export function Service() {
           JobCosts,
           ['Sales'],
         ],
+        [
+          'Axle & site inspections',
+          'Verify axle sizes before fitting. Estimates use the latest measured wear rate and your review limit.',
+          Survey,
+          ['Sales'],
+        ],
+        [
+          'Retreads & mobile',
+          'Track casing custody and urgent visits. Reservations release on rescheduling or completion.',
+          Mobile,
+          ['Sales'],
+        ],
       ]}
     />
   )
 }
+
+import { Survey, Mobile } from '../review/Fleet'

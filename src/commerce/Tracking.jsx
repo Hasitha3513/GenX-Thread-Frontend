@@ -4,8 +4,11 @@ import React, { useState } from 'react'
 import { Check, Truck, PackageCheck, RotateCcw, ScanLine } from 'lucide-react'
 import { saleTerms } from './statements.js'
 import { tracking, passport } from './orders.js'
+import { Amendments } from './review/Shop'
+import { free } from './suite/crm.js'
+import { dateKey as today } from './domain.js'
 import { useApp, Photo, Badge, Empty } from './context'
-import { item, sellable, stock, money, openBalance, dateKey } from './domain'
+import { item, sellable, money, openBalance } from './domain'
 import { showDoc } from './Documents'
 function Passport({ id }) {
   const { db, user } = useApp()
@@ -42,7 +45,7 @@ function Passport({ id }) {
   )
 }
 export function Tracking({ orders, current, cart, setCart }) {
-  const { db, show, notify } = useApp()
+  const { db, show, notify, user } = useApp()
   const [view, set] = useState('All orders')
   const active = (d) => !['Completed', 'Cancelled'].includes(d.status)
   const list = orders.filter(
@@ -54,7 +57,7 @@ export function Tracking({ orders, current, cart, setCart }) {
       const p = item(db, l.id),
         line = next.find((x) => x.id === l.id)
       const qty = (line?.qty || 0) + l.qty
-      if (!sellable(p) || stock(p) < qty || qty > 999) {
+      if (!sellable(p) || free(db, p, today(), user.id) < qty || qty > 999) {
         notify('Check availability for ' + l.label + '. Your cart is unchanged.', true)
         return
       }
@@ -102,7 +105,7 @@ export function Tracking({ orders, current, cart, setCart }) {
             <div className="between wrap">
               <div>
                 <small>
-                  {d.id} · {d.date} · {d.delivery} {d.area}
+                  {d.id} · {d.date} · {t(d.delivery)} {d.area}
                 </small>
                 <h3>
                   {d.lines[0].label} {d.lines.length > 1 ? ' + ' + (d.lines.length - 1) : ''}
@@ -112,14 +115,22 @@ export function Tracking({ orders, current, cart, setCart }) {
                 <b>{money(d.total)}</b>
                 <small>
                   {d.status === 'Cancelled'
-                    ? 'Cancelled'
+                    ? t('Cancelled')
                     : openBalance(d)
-                      ? money(openBalance(d)) + ' due' + (d.dueDate ? ' ' + d.dueDate : '')
-                      : 'Paid'}{' '}
-                  · {saleTerms(d)}
+                      ? money(openBalance(d)) + ' · ' + t('Balance') + (d.dueDate ? ' ' + d.dueDate : '')
+                      : t('Paid')}{' '}
+                  · {t(saleTerms(d))}
                 </small>
               </div>
             </div>
+            {d.online && (
+              <>
+                <small>
+                  {d.pickupDay} {d.pickupTime}
+                </small>
+                <Amendments order={d} />
+              </>
+            )}
             {d.online && at >= 0 && (
               <ol className="shipment" aria-label="Order progress">
                 {steps.map((s, i) => (
@@ -130,7 +141,7 @@ export function Tracking({ orders, current, cart, setCart }) {
                   >
                     <span>{i < at || !active(d) ? <Check /> : i + 1}</span>
                     <div>
-                      {s}
+                      {t(s)}
                       <small>{d.timeline?.findLast((x) => x.label === s)?.date || (!i ? d.date : '')}</small>
                     </div>
                   </li>
@@ -140,16 +151,16 @@ export function Tracking({ orders, current, cart, setCart }) {
             <div className="between wrap">
               <div className="row wrap">
                 {delivery && (d.trips || d.confirmation || d.retries) && <Trips d={d} customer />}
-                <Badge>{d.online ? status : d.status}</Badge>
+                <Badge>{t(d.online ? status : d.status)}</Badge>
                 {active(d) &&
                   (delivery ? (
-                    <small>{agent ? 'Agent · ' + agent.name : 'Awaiting assignment'}</small>
+                    <small>{agent ? t('Agent') + ' · ' + agent.name : t('Awaiting assignment')}</small>
                   ) : (
                     <small>Pickup · {db.settings.address}</small>
                   ))}
                 {status === 'Delivery attempted' && (
                   <a className="link" href={'tel:' + db.settings.phone.replace(/[^0-9+]/g, '')}>
-                    Arrange redelivery
+                    {t('Arrange redelivery')}
                   </a>
                 )}
               </div>
@@ -158,16 +169,17 @@ export function Tracking({ orders, current, cart, setCart }) {
                   <>
                     <button className="link" onClick={() => show('Tyre passport', <Passport id={d.id} />)}>
                       <ScanLine />
-                      Tyre passport
+                      {t('Tyre passport')}
                     </button>
                     <button className="btn sm" onClick={() => reorder(d)}>
                       <RotateCcw />
-                      Buy again
+                      {t('Buy again')}
                     </button>
                   </>
                 )}
                 <button className="btn dark sm" onClick={() => showDoc(show, d.id)}>
-                  {delivery ? <Truck /> : <PackageCheck />}View order
+                  {delivery ? <Truck /> : <PackageCheck />}
+                  {t('View order')}
                 </button>
               </div>
             </div>

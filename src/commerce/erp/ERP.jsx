@@ -1,3 +1,8 @@
+import { Subscription, SubscriptionNotice, useSubscription } from '../../features/subscription'
+import { Breadcrumbs } from '../../layouts/AdminLayout/Breadcrumbs'
+import { PeoplePortal } from '../hr/HR'
+import { TyreCare, CareReminders } from '../care/Desk'
+import { Categories } from '../tyres/Management'
 import { Serials, Warehouse, Claims } from '../suite/Stock'
 import { canReviewRequest } from '../suite/finance.js'
 import { Financials, Limits } from '../suite/Finance'
@@ -105,7 +110,7 @@ const sections = [
     [
       ['insights', 'Business insights', ChartNoAxesCombined],
       ['routes', 'Route planning', MapPinned],
-      ['payroll', 'Team & payroll', Users],
+      ['payroll', 'HR & payroll', Users],
 
       ['builder', 'Report builder', FileText],
     ],
@@ -127,6 +132,8 @@ const sections = [
     'Supply',
     [
       ['inventory', 'Inventory', Boxes],
+      ['tyre-care', 'Tyre care', BookOpen],
+      ['tyre-categories', 'Tyre categories', Layers],
       ['batches', 'Stock batches', Layers],
       ['alerts', 'Stock alerts', TriangleAlert],
       ['movements', 'Stock movements', ArrowRightLeft],
@@ -155,6 +162,7 @@ const sections = [
       ['treasury', 'Collections & close', Layers],
       ['engagement', 'Customer programmes', Layers],
       ['planning', 'Management planning', Layers],
+      ['subscription', 'Subscription', ReceiptText],
       ['settings', 'Settings', Settings],
     ],
   ],
@@ -280,10 +288,16 @@ function Dashboard({ period, set }) {
               <option value="30">Last 30 days</option>
             </select>
           )}
+          {canOpen(user.role, 'payroll', db) && (
+            <a className="btn" href="#payroll">
+              <Users /> HR & payroll
+            </a>
+          )}
           <NewDoc kind={supply ? 'Purchase' : 'Sale'} />
         </>
       }
     >
+      <CareReminders />
       {manager && <EarningsBand from={dateKey(1 - period)} to={dateKey()} />}
       <div className="stats">
         {stats.map(([name, val, Icon, to, caption]) => (
@@ -378,12 +392,18 @@ function Dashboard({ period, set }) {
 }
 function Lookup() {
   const { db, user, show } = useApp()
+  const subscription = useSubscription(user)
   const [q, set] = useState('')
   const match = (x) => x.toLowerCase().includes(q.trim().toLowerCase())
   const modules = sections
     .flatMap(([, links]) => links)
-    .concat([['settings/seasons', 'Seasonal animations', Settings]])
-    .filter(([key, title]) => canOpen(user.role, key, db) && match(title))
+    .concat([
+      ['settings/seasons', 'Seasonal animations', Settings],
+      ['settings/access', 'Users & access', Users],
+    ])
+    .filter(
+      ([key, title]) => (key === 'subscription' ? subscription : canOpen(user.role, key, db)) && match(title),
+    )
     .slice(0, 6)
   const products = (canOpen(user.role, 'inventory') ? db.products : [])
     .filter((p) => match(label(p) + ' ' + p.id))
@@ -456,7 +476,7 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
+function MainView({ page, selected, notices, period, setPeriod, seasonal, access }) {
   const { db } = useApp()
   switch (page) {
     case 'serials':
@@ -496,6 +516,10 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
     case 'inventory':
     case 'alerts':
       return <Inventory low={page === 'alerts'} />
+    case 'tyre-care':
+      return <TyreCare />
+    case 'tyre-categories':
+      return <Categories />
     case 'batches':
       return <Batches />
     case 'movements':
@@ -558,7 +582,7 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
     case 'planning':
       return <Planning key={page} />
     case 'settings':
-      return <Preferences seasonal={seasonal} />
+      return <Preferences seasonal={seasonal} access={access} />
     case 'notifications':
       return <Notifications {...notices} />
     case 'history':
@@ -577,30 +601,38 @@ function MainView({ page, selected, notices, period, setPeriod, seasonal }) {
 }
 export default function ERP() {
   const { user } = useApp()
+  if (['HR', 'Employee'].includes(user.role)) return <PeoplePortal />
   return user.role === 'Agent' ? <AgentPortal /> : <BackOffice />
 }
 function BackOffice() {
   useScheduledReports()
-  const { user, db, show, close } = useApp()
+  const { user, db, show, close, root } = useApp()
+  const subscription = useSubscription(user)
   const [period, setPeriod] = useState(7)
   const [mobile, set] = useState(false)
   const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
   const hash = useHash('dashboard')
-  const seasonal = hash === 'settings/seasons'
+  const seasonal = hash === 'settings/seasons',
+    access = hash === 'settings/access'
   const route =
-    hash === 'planning/payroll'
-      ? 'planning'
-      : seasonal
-        ? 'settings'
-        : hash.startsWith('ledgers/')
-          ? 'ledgers'
-          : hash
+    user.role === 'HR'
+      ? 'payroll'
+      : hash === 'planning/payroll'
+        ? 'planning'
+        : seasonal || access
+          ? 'settings'
+          : hash.startsWith('ledgers/')
+            ? 'ledgers'
+            : hash
   const selected =
     route === 'ledgers'
       ? db.customers.find((c) => hash === 'ledgers/' + encodeURIComponent(c.id))?.id || ''
       : ''
   const nav = sections
-    .map(([section, arr]) => [section, arr.filter(([key]) => canOpen(user.role, key, db))])
+    .map(([section, arr]) => [
+      section,
+      arr.filter(([key]) => (key === 'subscription' ? subscription : canOpen(user.role, key, db))),
+    ])
     .filter(([, arr]) => arr.length)
   const [page, title] = nav.flatMap(([, arr]) => arr).find((x) => x[0] === route) || [
     'dashboard',
@@ -622,6 +654,25 @@ function BackOffice() {
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
   }, [])
+  const sectionName = nav.find(([, links]) => links.some(([id]) => id === page))?.[0]
+  const detail =
+    page === 'settings'
+      ? access
+        ? 'Users & access'
+        : seasonal
+          ? 'Seasonal animations'
+          : ''
+      : selected
+        ? 'Customer ledger'
+        : ''
+  const path =
+    sectionName && page !== 'dashboard'
+      ? [
+          { label: sectionName },
+          { label: title, href: detail ? '#' + page : undefined },
+          ...(detail ? [{ label: detail }] : []),
+        ]
+      : []
   const low = canOpen(user.role, 'inventory') ? alerts(db) : []
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
@@ -750,7 +801,7 @@ function BackOffice() {
   ]
   const unread = list.filter((x) => !read.includes(x.id)).length
   const counts = {
-    approvals: pending(db).length,
+    approvals: pending(db, user).length,
     offers: list.filter((n) => n.page === 'offers').length,
     notifications: unread,
     petty: list.filter((n) => n.page === 'petty').length,
@@ -832,6 +883,7 @@ function BackOffice() {
                 <strong>{user.name}</strong>
                 <small>
                   {db.branchName || 'Colombo'} · {user.role}
+                  {user.readOnly ? ' · View only' : ''}
                 </small>
               </div>
             </div>
@@ -841,15 +893,22 @@ function BackOffice() {
           </div>
         </header>
         <main>
-          <MainView
-            key={page}
-            page={page}
-            seasonal={seasonal}
-            selected={selected}
-            period={period}
-            setPeriod={setPeriod}
-            notices={{ list, read, setRead }}
-          />
+          <Breadcrumbs items={path} />
+          {page !== 'subscription' && <SubscriptionNotice account={subscription} />}
+          {page === 'subscription' ? (
+            <Subscription account={subscription} root={root} />
+          ) : (
+            <MainView
+              key={page}
+              page={page}
+              seasonal={seasonal}
+              access={access}
+              selected={selected}
+              period={period}
+              setPeriod={setPeriod}
+              notices={{ list, read, setRead }}
+            />
+          )}
         </main>
       </div>
     </div>

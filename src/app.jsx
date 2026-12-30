@@ -1,3 +1,4 @@
+import { device } from './services/storage/browser.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { Scale, X } from 'lucide-react'
@@ -14,7 +15,7 @@ import { Hero } from './Motion'
 import { Season } from './seasons/Season'
 import { Quarry, Contact } from './Quarry'
 import { product } from './catalogue'
-import { directory, modelForPath, normalizePath } from './routes'
+import { vehiclePages, variantPath, imageText, directory, modelForPath, normalizePath } from './routes'
 import { ModelPage } from './ModelPage'
 import './pages.css'
 import { Header, Finder, Machinery, Brands, Catalogue, Logo } from './ui'
@@ -22,7 +23,7 @@ import { Modal, Detail, SearchView, Comparison, Quote, Guide } from './dialogs'
 
 function stored(key) {
   try {
-    const items = JSON.parse(localStorage.getItem('hmt:' + key))
+    const items = JSON.parse(device.read('hmt:' + key))
     if (!Array.isArray(items)) return []
     if (key === 'quote')
       return items.filter((i) => i && product(i.id) && Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 999)
@@ -39,7 +40,7 @@ function useSaved(key) {
       return
     }
     try {
-      localStorage.setItem('hmt:' + key, JSON.stringify(value))
+      device.write('hmt:' + key, JSON.stringify(value))
     } catch {}
   }, [value, key])
   return [value ?? [], set]
@@ -56,7 +57,8 @@ const title = {
 export function App({ path }) {
   const model = modelForPath(path)
   const full = path === directory
-  const home = !model && !full
+  const vehicle = vehiclePages.find((v) => v.path === path)
+  const home = !vehicle && !model && !full
   const [dialog, setDialog] = useState(null)
   const [filters, setFilters] = useState({})
   const [compare, setCompare] = useSaved('compare')
@@ -73,7 +75,7 @@ export function App({ path }) {
   const close = () => open(null)
   const shop = (choice) => {
     close()
-    if (model) {
+    if (model || vehicle) {
       const params = new URLSearchParams(choice)
       location.assign(directory + (params.size ? '?' + params : ''))
       return
@@ -90,7 +92,7 @@ export function App({ path }) {
   useEffect(() => {
     if (full) {
       const params = new URLSearchParams(location.search)
-      const keys = ['q', 'category', 'size', 'brand', 'construction', 'code']
+      const keys = ['q', 'category', 'size', 'brand', 'construction', 'code', 'tread', 'season']
       setFilters(Object.fromEntries(keys.filter((k) => params.has(k)).map((k) => [k, params.get(k)])))
     }
     function sync() {
@@ -133,7 +135,29 @@ export function App({ path }) {
       <Header home={home} open={open} shop={shop} compareCount={compare.length} qty={count} />
       <main className={home ? undefined : 'subpage'}>
         {!home && <Season placement="ribbon" />}
-        {model ? (
+        {vehicle ? (
+          <section id="tyres" className="wrap vehicle-guide">
+            <a href={directory}>← Tyre catalogue</a>
+            <h1>{vehicle.category} tyres</h1>
+            <p>
+              Compare tyre sizes for {vehicle.category.toLowerCase()}. Confirm the sidewall and axle with HMTP
+              before ordering.
+            </p>
+            <div>
+              {vehicle.variants.map((p) => (
+                <a key={p.id} href={variantPath(p)}>
+                  <img src={p.picture} alt={imageText(p)} loading="lazy" />
+                  <span>
+                    <strong>
+                      {p.size} · {p.rating}
+                    </strong>
+                    {p.brand} {p.name}
+                  </span>
+                </a>
+              ))}
+            </div>
+          </section>
+        ) : model ? (
           <ModelPage model={model} {...{ items, compare, toggle, add }} />
         ) : (
           <>
@@ -151,6 +175,18 @@ export function App({ path }) {
               open={open}
               {...{ filters, setFilters, shop, showProduct, toggle, compare }}
             />
+            {full && (
+              <section className="wrap vehicle-guide">
+                <h2>Tyres by vehicle</h2>
+                <div>
+                  {vehiclePages.map((v) => (
+                    <a key={v.path} href={v.path}>
+                      {v.category} →
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
             {home && <Quarry shop={shop} />}
           </>
         )}

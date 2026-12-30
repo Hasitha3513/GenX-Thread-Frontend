@@ -1,3 +1,5 @@
+import { grants } from '../access.js'
+import { shopActions } from '../review/shop.js'
 import { records, ensure, get } from './core.js'
 import { counterActions } from './counter.js'
 import { inventoryActions } from './stock.js'
@@ -12,7 +14,26 @@ import { tradeActions } from '../advanced/trade.js'
 import { treasuryActions } from '../advanced/treasury.js'
 import { engagementActions } from '../advanced/engagement.js'
 import { planningActions } from '../advanced/planning.js'
+import { fleetActions } from '../review/fleet.js'
+import { officeActions } from '../review/office.js'
+import { tyreActions } from '../tyres/actions.js'
+import { resourceActions } from '../care/resources.js'
+import { workshopChecks } from '../care/workshop.js'
+import { commercialActions } from '../care/commercial.js'
+import { peopleActions } from '../hr/people.js'
+import { payrollActions } from '../hr/payroll.js'
+import { talentActions } from '../hr/lifecycle.js'
 const operations = {
+  ...talentActions,
+  ...peopleActions,
+  ...payrollActions,
+  ...commercialActions,
+  ...workshopChecks,
+  ...resourceActions,
+  ...tyreActions,
+  ...officeActions,
+  ...fleetActions,
+  ...shopActions,
   ...planningActions,
   ...engagementActions,
   ...treasuryActions,
@@ -26,6 +47,14 @@ const operations = {
   ...financeActions,
   ...inventoryActions,
   ...counterActions,
+}
+export function roleCommands(role) {
+  return [
+    ...grants[role].filter((k) => k !== 'operation'),
+    ...Object.entries(operations)
+      .filter(([, entry]) => entry[0].includes(role))
+      .map(([name]) => 'op:' + name),
+  ]
 }
 export function operation(ctx) {
   const { db, u, a, day, next } = ctx
@@ -41,6 +70,6 @@ export function operation(ctx) {
     db.ops.unshift(row)
     return row
   }
-  const result = entry[1]({ ...ctx, rows, find, add })
+  const result = entry[1]({ ...ctx, rows, find, add, roleCommands })
   return { ref: result.id, event: a.op }
 }

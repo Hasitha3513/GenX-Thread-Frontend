@@ -1,8 +1,11 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import { records, amount, get, ensure, choice, required, date, total, selling } from './core.js'
 import { photo } from './stock.js'
 const publicDesk = ['Sales', 'Customer']
 export const jobs = ['Fitting', 'Alignment', 'Balancing', 'Puncture repair', 'Inspection', 'Retread', 'Other']
+export const axleSize = (v, pos) => v.sizes?.[v.slots?.findIndex((row) => row.includes(pos))] || v.size
 export function wheelSlots(v) {
+  if (v.slots) return v.slots
   return Array.from({ length: v.axles }, (_, i) =>
     i && v.dual ? ['LO', 'LI', 'RI', 'RO'].map((k) => i + 1 + k) : [i + 1 + 'L', i + 1 + 'R'],
   ).concat(v.spare ? [['Spare']] : [])
@@ -28,6 +31,27 @@ export function lifetime(db, unit) {
   return { cost, km: usage('km'), hours: usage('hours'), fits }
 }
 const customer = ({ u, a, db }) => (u.role === 'Customer' ? u.id : get(db.customers, a.party).id)
+export function checkSlot(rows, job, tech, slot, duration, bay) {
+  const clock = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+  const start = clock(slot)
+  ensure(
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(slot) && start + duration <= 1440,
+    'Use a valid appointment within one day.',
+  )
+  const eq = (x, y) => x?.trim().toLowerCase() === y?.trim().toLowerCase()
+  ensure(
+    !rows('job').some(
+      (j) =>
+        j.id !== job.id &&
+        j.visit === job.visit &&
+        j.status === 'Assigned' &&
+        (j.vehicle === job.vehicle || eq(j.technician, tech) || (bay && eq(bay, j.costing?.bay))) &&
+        start < clock(j.slot) + (j.duration || 60) &&
+        clock(j.slot) < start + duration,
+    ),
+    'Time overlaps another booking for this technician, vehicle or bay.',
+  )
+}
 export const workshopActions = {
   'Try sample fitment': [
     [],
@@ -113,8 +137,9 @@ export const workshopActions = {
           !mounted(db, x.id),
         'Choose an unmounted, delivered tyre for this customer.',
       )
+      ensure(!batchBlocked(get(db.batches, x.batch)), 'Batch recall or quality hold blocks fitting.')
       ensure(
-        v.size.toLowerCase() === get(db.products, x.sku).size.toLowerCase(),
+        axleSize(v, a.position).toLowerCase() === get(db.products, x.sku).size.toLowerCase(),
         'Vehicle and tyre sizes must match.',
       )
       ensure(
@@ -218,7 +243,9 @@ export const workshopActions = {
           ),
         'Check job status and technician availability.',
       )
-      return Object.assign(x, { technician, slot, status: 'Assigned' })
+      const duration = amount(a.duration ?? 60, 1, 1440) + amount(a.travelMinutes ?? 0, 0, 720)
+      checkSlot(rows, x, technician, slot, duration)
+      return Object.assign(x, { technician, slot, duration, status: 'Assigned' })
     },
   ],
   'Complete job': [
@@ -239,6 +266,14 @@ export const workshopActions = {
           { unit: x.id, service: r.service, cost: price, note: r.id + ' · ' + required(a.note) },
           'WORK',
         )
+      }
+      if (r.costing) {
+        const c = r.costing
+        const labour = a.labourMode === 'Payroll' ? 0 : c.labour
+        const cost = amount(a.actual || c.parts + labour + c.travel, 0)
+        r.actual = cost
+        r.labourMode = a.labourMode || 'Direct'
+        if (cost) cash(-cost, 'Expense', r.id, 'Cash', 'Service cost · ' + r.service)
       }
       cash(price, 'Other income', r.id, 'Cash', 'Service · ' + r.service)
       return Object.assign(r, { completed: day, note: required(a.note), amount: price, status: 'Completed' })
@@ -264,6 +299,10 @@ export const workshopActions = {
         ensure(
           x.party === party && x.status === 'Issued' && !mounted(db, x.id),
           'Check ownership and remove tyre first.',
+        )
+        ensure(
+          !rows('claim').some((c) => c.unit === x.id && c.status !== 'Declined'),
+          'Resolve warranty first.',
         )
         x.status = 'Bought back'
       }

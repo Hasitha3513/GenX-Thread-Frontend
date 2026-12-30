@@ -1,0 +1,86 @@
+.table-sort {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.table-sort:hover,
+.table-sort:focus-visible {
+  text-decoration: underline;
+}
+.table-sort svg {
+  width: 14px;
+  height: 14px;
+}
+.table-options {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-block: 1px solid var(--line);
+  background: var(--soft);
+  font-size: 0.9rem;
+}
+.table-options fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.table-options label {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  max-width: 100%;
+}
+.table-options select {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+}
+.table-options legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+  padding: 0;
+}
+.table-options input[type='checkbox'],
+.grid-select[type='checkbox'] {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--ink);
+}
+.grid-select {
+  margin: 0 10px 0 0;
+  vertical-align: middle;
+}
+.grid-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+@media screen and (max-width: 760px) {
+  .records thead .table-sort {
+    visibility: hidden;
+  }
+  .records thead:focus-within {
+    position: static;
+    clip-path: none;
+  }
+  .grid-tools .grid-config {
+    flex-shrink: 0;
+  }
+  .pagination {
+    flex-wrap: wrap;
+  }
+}

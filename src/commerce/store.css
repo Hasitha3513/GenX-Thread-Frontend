@@ -661,3 +661,45 @@
     gap: 5px;
   }
 }
+
+.product-view .tyre-zoom {
+  width: 100%;
+  height: clamp(215px, 38vw, 380px);
+  padding: 0;
+  cursor: zoom-in;
+  border-radius: 14px;
+  align-self: start;
+  min-width: 0;
+}
+.product-view .tyre-zoom img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.product-view .tyre-zoom span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.84rem;
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  padding: 7px 10px;
+  background: white;
+  color: #171a20;
+  border-radius: 8px;
+  box-shadow: 0 1px 5px #0002;
+}
+.product-view .tyre-zoom[aria-pressed='true'] {
+  cursor: zoom-out;
+}
+.product-view .tyre-zoom[aria-pressed='true'] img {
+  transform: scale(2.2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-view .tyre-zoom img {
+    transition: none;
+  }
+}

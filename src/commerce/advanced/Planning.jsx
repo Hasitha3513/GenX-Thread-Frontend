@@ -95,7 +95,7 @@ function Reports() {
   const { db, user } = useApp(),
     manager = user.role === 'Manager',
     staff = records(db, 'staff'),
-    available = staff.filter((x) => x.active && x.role === 'Accounts'),
+    available = staff.filter((x) => entitled(db, { recipient: x.id, branch: db.branchId || 'HQ' })),
     name = (id) => staff.find((x) => x.id === id)?.login || id
   return (
     <>
@@ -115,7 +115,7 @@ function Reports() {
             />
             <Act op="Run due reports" />
           </div>
-          {!available.length && <p>Add an Accounts login under Workspace controls to schedule a report.</p>}
+          {!available.length && <p>An eligible Accounts login is required. See Settings → Users & access.</p>}
           <Table
             headers="ID|Report|Recipient|Frequency|Next run"
             rows={records(db, 'schedule').map((x) => [
@@ -191,10 +191,20 @@ function Plans() {
   )
 }
 function Slips() {
+  return (
+    <div className="stack">
+      <a className="btn gold" href="#payroll">
+        Open HR & payroll
+      </a>
+      <LegacySlips />
+    </div>
+  )
+}
+function LegacySlips() {
   const { db, user, show } = useApp(),
-    employees = records(db, 'employee'),
+    employees = records(db, 'employee').filter((p) => !p.code),
     manager = user.role === 'Manager',
-    slips = records(db, 'slip')
+    slips = records(db, 'slip').filter((r) => !r.base.hr)
   return (
     <>
       <Entry

@@ -1,3 +1,4 @@
+import { device } from './services/storage/browser.js'
 import React, { useEffect, useState } from 'react'
 import { t } from './commerce/suite/locale.js'
 export const words = {
@@ -100,7 +101,7 @@ const subjects = [
 export function useCopy() {
   const [lang, set] = useState('en')
   useEffect(() => {
-    const v = localStorage.getItem('hmtp:lang')
+    const v = device.read('hmtp:lang')
     if (['si', 'ta'].includes(v)) {
       set(v)
       document.documentElement.lang = v
@@ -130,7 +131,7 @@ export function Language({ lang }) {
       aria-label="Language"
       value={lang}
       onChange={(e) => {
-        localStorage.setItem('hmtp:lang', e.target.value)
+        device.write('hmtp:lang', e.target.value)
         location.reload()
       }}
     >

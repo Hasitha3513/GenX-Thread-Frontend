@@ -11,6 +11,8 @@ import {
   supply,
   review,
 } from '../suite/core.js'
+import { staffStatus } from '../hr/permissions.js'
+import { validateRun } from '../hr/payroll.js'
 import { branches, demand, payEstimate, reportSources, reportRows } from '../suite/management.js'
 import { month } from '../suite/finance.js'
 import { profit } from '../profit.js'
@@ -78,10 +80,10 @@ export function scenario(db, a, day) {
   }
 }
 export const currentTime = () => new Date(Date.now() + 19800000).toISOString().slice(11, 16)
-export function entitled(db, r) {
+export function entitled(db, r, day) {
   const member = records(db, 'staff').find((x) => x.id === r.recipient)
   return (
-    !!member?.active &&
+    staffStatus(db, member, day) === 'Active' &&
     member.role === 'Accounts' &&
     r.branch === (db.branchId || 'HQ') &&
     member.branch === r.branch
@@ -119,7 +121,7 @@ export const planningActions = {
         active: true,
       }
       ensure(
-        entitled(db, r) && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time),
+        entitled(db, r, day) && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time),
         'Choose an active Accounts login at this branch and a valid time.',
       )
       return add('schedule', r, 'SCH')
@@ -140,7 +142,7 @@ export const planningActions = {
       ensure(due.length, 'No reports due.')
       let last
       for (const r of due) {
-        const valid = entitled(db, r)
+        const valid = entitled(db, r, day)
         const from = addDays(day, -29)
         const data = valid
           ? reportRows(db, r.source).filter(
@@ -180,6 +182,12 @@ export const planningActions = {
           !rows('payroll').some((x) => x.employee === employee && x.period === period),
         'Invalid or paid month.',
       )
+      validateRun(db, employee, period, day)
+      if (base.hr)
+        ensure(
+          a.confirmed && +a.additions === 0 && +a.deductions === 0,
+          'Prepare managed staff in HR & payroll after checking contributions.',
+        )
       const additions = amount(a.additions, 0),
         deductions = amount(a.deductions, 0, base.net + additions - 1)
       for (const r of rows('slip'))
@@ -206,6 +214,7 @@ export const planningActions = {
     ({ a, db, u, day, find }) => {
       const r = find('slip')
       ensure(r.user !== u.id, 'A different operator must review.')
+      if (a.status === 'Approved') validateRun(db, r.employee, r.period, day)
       ensure(
         JSON.stringify(r.base) === JSON.stringify(payEstimate(db, r.employee, r.period)),
         'Attendance changed. Prepare a new slip.',

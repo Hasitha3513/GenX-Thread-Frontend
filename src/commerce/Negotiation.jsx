@@ -11,7 +11,7 @@ export function PriceButton({ p, qty = 1 }) {
     <button
       className="link ask-price"
       type="button"
-      onClick={() => show('Request a better price', <Ask id={p.id} qty={qty} />)}
+      onClick={() => show(t('Request a better price'), <Ask id={p.id} qty={qty} />)}
     >
       <MessageCircle />
       {t('Ask for a better price')}
@@ -42,15 +42,18 @@ export function Ask({ id, qty = 1 }) {
         <a href="/erp/#offers">Open sales desk</a>
       ) : (
         <Form
-          button="Request price"
+          button={t('Request price')}
           submit={(data) =>
-            run({ ...data, type: 'ask', sku: id }, null, (ref) => location.assign('/account/#request-' + ref))
+            run({ ...data, type: 'ask', sku: id }, null, (ref) => {
+              eventHit('Quote request')
+              location.assign('/account/#request-' + ref)
+            })
           }
         >
           <div className="two">
             <Field
               name="qty"
-              title="Quantity"
+              title={t('Quantity')}
               type="number"
               min="1"
               max={Math.min(stock(p), 999)}
@@ -59,7 +62,7 @@ export function Ask({ id, qty = 1 }) {
             />
             <Field
               name="wanted"
-              title="Your price per tyre (LKR)"
+              title={t('Your price per tyre (LKR)')}
               type="number"
               min="1"
               max={p.price - 1}
@@ -67,9 +70,16 @@ export function Ask({ id, qty = 1 }) {
             />
           </div>
           <div className="two">
-            <Field name="channel" title="Discuss by" options={['Chat', ['Call', 'Phone call']]} />
             <Field
-              title="Contact number"
+              name="channel"
+              title={t('Discuss by')}
+              options={[
+                ['Chat', t('Chat')],
+                ['Call', t('Phone call')],
+              ]}
+            />
+            <Field
+              title={t('Contact number')}
               name="phone"
               required
               type="tel"
@@ -78,7 +88,7 @@ export function Ask({ id, qty = 1 }) {
           </div>
           <Field
             name="body"
-            title="Message (optional)"
+            title={t('Message (optional)')}
             maxLength="600"
             placeholder="Can you match my budget?"
           />
@@ -150,7 +160,7 @@ function Chat({ id }) {
           <input
             name="body"
             aria-label="Chat message"
-            placeholder="Write a message"
+            placeholder={t('Write a message')}
             required
             maxLength="600"
           />
@@ -205,17 +215,17 @@ function Chat({ id }) {
           disabled={!canBuy}
           onClick={() => run({ id, type: 'accept', price: x.price }, null, () => location.assign(url))}
         >
-          Accept {money(x.price)} each & checkout
+          {t('Accept')} · {money(x.price)} · {t('Checkout')}
         </button>
       )}
       {!desk && display(x) === 'Accepted' && canBuy && (
         <a className="btn gold" href={url}>
-          Continue to checkout
+          {t('Continue to checkout')}
         </a>
       )}
       {!desk && (talking || x.status === 'Accepted') && (
         <button className="link" onClick={() => submit('withdraw')}>
-          Withdraw request
+          {t('Withdraw request')}
         </button>
       )}
       {x.order && <p>Ordered · {x.order}</p>}
@@ -235,7 +245,7 @@ export function Requests({ current }) {
   if (!desk)
     return (
       <section className="stack">
-        <h2>My price requests</h2>
+        <h2>{t('My price requests')}</h2>
         {list.map((x) => (
           <div className="panel between wrap" key={x.id}>
             <div>
@@ -284,3 +294,5 @@ export function Requests({ current }) {
     />
   )
 }
+
+import { eventHit } from './review/Shop'

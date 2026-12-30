@@ -1,8 +1,12 @@
+import { properties, batchInfo } from './tyres/actions.js'
+import { batchBlocked, visibleGroup } from '../tyreProfile.js'
+import { checkPickup } from './review/shop.js'
+import { refreshHolds } from './advanced/service.js'
 import { conflict } from './advanced/offline.js'
 import { bulkCheckout } from './advanced/engagement.js'
 import { remaining, trip, refreshCode } from './advanced/trade.js'
 import { checkOperator, trace } from './advanced/shared.js'
-import { priceFor, syncCRM, companyFor, recallDeficits } from './suite/crm.js'
+import { free, waitingHold, priceFor, syncCRM, companyFor, recallDeficits } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
 import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
 import { receiveUnits, cancelUnits } from './suite/returnUnits.js'
@@ -20,6 +24,7 @@ import {
   configureTenders,
   track,
   paymentChoices,
+  terms,
   pickupBlock,
   canConvertPickup,
   creditDue,
@@ -35,7 +40,8 @@ import { allocate, costOf, batchValue } from './batches.js'
 // Business dates use Sri Lanka time regardless of the device time zone.
 export const dateKey = (offset = 0) =>
   new Date(Date.now() + 19800000 + offset * 86400000).toISOString().slice(0, 10)
-export const sum = (items, get) => items.reduce((a, b) => a + get(b), 0)
+import { sum } from '../domain/rules/sum.js'
+export { sum }
 export const total = (lines) => sum(lines, (l) => l.qty * l.price)
 export const money = (n) => 'Rs. ' + Number(n).toLocaleString('en-US')
 export const label = (p) =>
@@ -44,7 +50,9 @@ export const item = (db, id) => db.products.find((p) => p.id === id)
 export const stock = (p) => p.shop + p.depot
 export const sellable = (p) => !!p && p.active && !p.verify && p.price > 0
 export const alerts = (db) =>
-  db.products.filter((p) => sellable(p) && stock(p) <= p.min).sort((a, b) => stock(a) - stock(b))
+  db.products
+    .filter((p) => sellable(p) && free(db, p, dateKey()) <= p.min)
+    .sort((a, b) => stock(a) - stock(b))
 export const methods = ['Cash', 'Bank transfer', 'Card demo']
 export const held = (c) => ['Pending', 'Deposited'].includes(c.status)
 export const payable = (db, d) =>
@@ -62,6 +70,7 @@ export const unitsLeft = (db, d, l) =>
     (r) => r.qty,
   )
 export const profile = {
+  hr: { name: 'People desk', role: 'HR', password: 'Demo123' },
   accounts: { name: 'Accounts desk', role: 'Accounts', password: 'Demo123' },
   admin: { name: 'Store manager', role: 'Manager', password: 'Demo123' },
   sales: { name: 'Sales desk', role: 'Sales', password: 'Demo123' },
@@ -128,7 +137,7 @@ function submitApproval(db, u, a, day, reason, margin) {
 function post(db, u, a, day, approved = false) {
   upgrade(db)
   const type = a.type
-  if (approved) checkOperator(db, u)
+  checkOperator(db, u, a, day)
   authorize(db, u, a)
   const next = (code) => code + '-' + ++db.sequence
   const user = u.id
@@ -140,7 +149,12 @@ function post(db, u, a, day, approved = false) {
     db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
     return ref
   }
-  check(day > db.closedThrough || type === 'period', 'Accounting period closed.')
+  const accessChange =
+    type === 'operation' &&
+    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service'].includes(
+      a.op,
+    )
+  check(day > db.closedThrough || type === 'period' || accessChange, 'Accounting period closed.')
   const shortage = recallDeficits(db, day)
   const reason = !approved && gate(db, u, a)
   if (reason) return submitApproval(db, u, a, day, reason)
@@ -157,7 +171,11 @@ function post(db, u, a, day, approved = false) {
         method,
         note,
         user,
-        ...(shift ? { shift: shift.id } : {}),
+        ...(shift
+          ? { shift: shift.id }
+          : method === 'Cash'
+            ? { desk: note.startsWith('Collected on delivery') ? 'Courier' : 'Front desk' }
+            : {}),
       })
     }
   }
@@ -209,9 +227,13 @@ function post(db, u, a, day, approved = false) {
     return parts
   }
   function take(p, qty, reason, ref, line) {
+    if (waitingHold(db, p.id, day) > 0) check(qty <= free(db, p, day), 'Stock reserved for a backorder.')
     check(stock(p) >= qty, 'Only ' + stock(p) + ' available for ' + label(p) + '.')
-    const held = db.batches.filter((b) => b.sku === p.id && b.recall)
-    check(stock(p) - sum(held, (b) => b.shop + b.depot) >= qty, 'Batch recall blocks this quantity.')
+    const held = db.batches.filter((b) => b.sku === p.id && batchBlocked(b))
+    check(
+      stock(p) - sum(held, (b) => b.shop + b.depot) >= qty,
+      'Batch recall blocks this quantity. Check quality holds too.',
+    )
     const counter = Math.min(p.shop - sum(held, (b) => b.shop), qty)
     const parts = []
     if (counter) parts.push(...move(p, -counter, reason, ref))
@@ -223,6 +245,22 @@ function post(db, u, a, day, approved = false) {
   function make(kind, src) {
     const online = type === 'checkout',
       buy = kind === 'Purchase'
+    const quote = online && src.quote ? locate(db.docs, src.quote) : null
+    if (quote) {
+      check(
+        !src.deal &&
+          !src.bulk &&
+          !+src.redeem &&
+          quote.type === 'Quote' &&
+          quote.party === user &&
+          quote.signoff?.total === quote.total &&
+          quote.status === 'Open' &&
+          quote.expiry >= day &&
+          quote.lines.length === src.lines?.length &&
+          quote.lines.every((l, i) => ['id', 'price', 'qty'].every((k) => l[k] === src.lines[i][k])),
+        'Accepted quotation changed or unavailable.',
+      )
+    }
     const bulk = online && src.bulk ? bulkCheckout(db, src, user, day) : null
     const deal = online && src.deal ? locate(db.deals, src.deal) : null
     if (deal) {
@@ -240,10 +278,11 @@ function post(db, u, a, day, approved = false) {
     check(src.lines?.length, 'Add at least one tyre.')
     const lines = src.lines.map((l) => {
       const p = locate(db.products, l.id)
+      if (online) check(visibleGroup(db, p), 'This category is currently hidden from the store.')
       check(!seen.has(l.id), 'Combine duplicate tyre lines.')
       seen.add(l.id)
       check(sellable(p), 'This tyre needs confirmation. Choose a different tyre.')
-      if (online)
+      if (online && !quote)
         check(
           l.price === Math.min(deal?.price ?? p.price, priceFor(db, p, user, day, !!bulk)),
           'A price changed. Review your basket.',
@@ -263,9 +302,11 @@ function post(db, u, a, day, approved = false) {
     const member = wallet(db, online ? user : src.party, day)
     const redeemed = online ? number(src.redeem ?? 0, 0, redeemLimit(db, member, total(lines))) : 0
     check(!redeemed || redeemed >= db.rewardPlan.minimum, 'Check the minimum points required.')
-    const fee = delivery && !member.free ? db.settings.fee : 0
-    const invoice =
-      type === 'convert'
+    const routePlan = delivery ? freight(db, src.area || 'Other', lines, src.lift === 'Yes') : null
+    const fee = delivery && !member.free ? routePlan.fee : 0
+    const invoice = quote
+      ? quote.bill
+      : type === 'convert'
         ? src.bill || bill(lines, [])
         : bill(
             lines,
@@ -329,6 +370,12 @@ function post(db, u, a, day, approved = false) {
       expiry: src.expiry || '',
       source: src.source || '',
     }
+    if (quote) {
+      doc.source = quote.id
+      quote.invoice = id
+      quote.status = 'Converted'
+    }
+    if (online && !delivery) Object.assign(doc, checkPickup(db, src, day))
     if (online) {
       if (method === 'Credit') doc.dueDate = creditDue(db, user, amount, day)
       if (method === 'Transfer pending') doc.bankReference = required(src.bankReference)
@@ -340,6 +387,21 @@ function post(db, u, a, day, approved = false) {
         doc.rewardRule = { unit: member.unit, bonus: member.bonus, tier: member.tier }
         doc.redeemed = redeemed
       }
+      for (const l of lines) {
+        const hold = db.ops.find(
+          (x) =>
+            x.kind === 'backorder' &&
+            x.party === doc.party &&
+            x.sku === l.id &&
+            x.status === 'Ready' &&
+            x.until >= day,
+        )
+        if (hold) {
+          hold.qty -= Math.min(l.qty, hold.qty)
+          if (!hold.qty)
+            Object.assign(hold, { status: 'Closed', invoice: id, qty: hold.originalQty || l.qty })
+        }
+      }
       for (const l of lines)
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       if (!online) {
@@ -349,6 +411,12 @@ function post(db, u, a, day, approved = false) {
       issueUnits(db, doc, a.op === 'POS sale' ? a.lines : [])
       if (method === 'Cheque') addCheque(doc, amount, src)
       if (delivery) {
+        doc.plan = {
+          ...routePlan,
+          fee,
+          window: routePlan.zone ? required(src.window) : src.window || '',
+          lift: src.lift === 'Yes',
+        }
         doc.area = src.area || 'Other'
         check(doc.area === 'Other' || areas(db).includes(doc.area), 'Select a current service area.')
         doc.agent = db.agents.find((x) => x.active && x.areas.includes(doc.area))?.id || ''
@@ -414,7 +482,20 @@ function post(db, u, a, day, approved = false) {
   } else if (['stock', 'move', 'product'].includes(type)) {
     const p = a.id ? locate(db.products, a.id) : null
     if (type === 'product') {
+      const barcode = (a.barcode ?? p?.barcode ?? '').trim().toUpperCase()
+      if (barcode)
+        check(
+          /^[A-Z0-9-]{4,40}$/.test(barcode) &&
+            !db.products.some((x) =>
+              [x.id, x.code, ...(x === p ? [] : [x.barcode])].some((k) => k?.toUpperCase() === barcode),
+            ) &&
+            !db.ops.some((x) => x.kind === 'unit' && x.serial === barcode),
+          'Choose a unique barcode.',
+        )
       const data = {
+        ...properties(db, p, a),
+        ...(a.category ? { category: required(a.category) } : {}),
+        barcode,
         price: number(a.price),
         cost: number(a.cost),
         min: number(a.min, 0, 9999),
@@ -485,6 +566,7 @@ function post(db, u, a, day, approved = false) {
         code: a.code,
         cost: a.cost ? number(a.cost) : p.cost,
       })
+      if (direction > 0) Object.assign(locate(db.batches, parts[0].batch), batchInfo(db, null, a, day))
       if (direction > 0 && a.cost) p.cost = number(a.cost)
       if (type === 'move')
         move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot', { restore: parts })
@@ -506,7 +588,7 @@ function post(db, u, a, day, approved = false) {
   } else if (type === 'ask') {
     check(u.role === 'Customer', 'Sign in as a customer.')
     const p = locate(db.products, a.sku)
-    check(sellable(p) && stock(p) > 0, 'This tyre is unavailable.')
+    check(visibleGroup(db, p) && sellable(p) && free(db, p, day, user) > 0, 'This tyre is unavailable.')
     const qty = number(a.qty, 1, Math.min(stock(p), 999))
     const wanted = number(a.wanted, 1, p.price - 1)
     const phone = required(a.phone)
@@ -610,6 +692,18 @@ function post(db, u, a, day, approved = false) {
       })
       event = 'Agent plan updated'
     } else {
+      const payrollLink = db.ops.find((x) => x.kind === 'payLink' && x.agent === agent)
+      check(
+        !payrollLink ||
+          !db.ops.some(
+            (x) =>
+              x.kind === 'attendance' &&
+              x.employee === payrollLink.employee &&
+              x.shift.startsWith(month) &&
+              x.commission > 0,
+          ),
+        'Commission already recorded in payroll. Review duplicate compensation.',
+      )
       const amount = performance.balance
       check(
         amount > 0 && amount === Number(a.amount) && month <= day.slice(0, 7),
@@ -690,6 +784,15 @@ function post(db, u, a, day, approved = false) {
     event = 'Credit terms updated'
   } else if (type === 'taxRule') {
     ref = configureTax(db, a, next)
+    db.ops.unshift({
+      id: next('TAXLOG'),
+      kind: 'taxEdit',
+      tax: ref,
+      rule: { ...db.taxes.find((x) => x.id === ref) },
+      date: day,
+      user,
+      status: 'Direct edit',
+    })
     event = 'Tax settings updated'
   } else if (type === 'tenderSettings') {
     db.tenders = configureTenders(a)
@@ -736,7 +839,37 @@ function post(db, u, a, day, approved = false) {
         orig.paid += r.credit
         if (orig.paid === orig.total) orig.settled = day
       }
-      cash(r.delta + (r.credit || 0), swap ? 'Exchange' : 'Refund', r.id, a.method || 'Cash', r.doc)
+      const settlement = r.delta + (r.credit || 0)
+      if (settlement < 0) {
+        check(
+          u.role === 'Manager' || (r.requestedBy !== user && orig.user !== user),
+          'Independent refund review required.',
+        )
+        let due = -settlement
+        const before = db.returns.filter((x) => x.doc === orig.id && x.id !== r.id && x.status === 'Approved')
+        const sources = db.cash.filter((c) => c.ref === orig.id && c.category === 'Sales' && c.amount > 0)
+        const methods = [...new Set(sources.map((c) => c.method))]
+        for (const method of methods) {
+          const cap =
+            sum(
+              sources.filter((c) => c.method === method),
+              (c) => c.amount,
+            ) +
+            sum(
+              db.cash.filter(
+                (c) => before.some((x) => x.id === c.ref) && c.method === method && c.amount < 0,
+              ),
+              (c) => c.amount,
+            )
+          const n = Math.min(due, Math.max(0, cap))
+          if (n) {
+            cash(-n, swap ? 'Exchange' : 'Refund', r.id, method, r.doc)
+            due -= n
+          }
+        }
+        if (due) cash(-due, swap ? 'Exchange' : 'Refund', r.id, 'Cash', r.doc)
+      } else cash(settlement, 'Exchange', r.id, a.method || 'Cash', r.doc)
+      r.reviewedBy = user
       r.resolved = day
     } else r.status = 'Rejected'
     event = 'Return ' + r.status.toLowerCase()
@@ -750,9 +883,20 @@ function post(db, u, a, day, approved = false) {
       (type === 'fulfil' && d.status === 'Ready') ||
       (type === 'route' && ['Dispatch', 'Part', 'Deliver'].includes(a.step))
     )
+      if (type === 'route' && d.dueDate && openBalance(d) > 0) {
+        const t = terms(db, d.party, day)
+        check(
+          t.enabled && !t.overdue && t.used <= t.limit,
+          'Credit hold. Collect payment or review credit terms before dispatch.',
+        )
+      }
+    if (
+      (type === 'fulfil' && d.status === 'Ready') ||
+      (type === 'route' && ['Dispatch', 'Part', 'Deliver'].includes(a.step))
+    )
       check(
-        !d.lines.some((l) => l.parts?.some((p) => db.batches.find((b) => b.id === p.batch)?.recall)),
-        'Recall hold on this invoice.',
+        !d.lines.some((l) => l.parts?.some((p) => batchBlocked(db.batches.find((b) => b.id === p.batch)))),
+        'Recall hold or quality hold on this invoice.',
       )
     if (type === 'assign' || type === 'route') {
       check(
@@ -772,6 +916,14 @@ function post(db, u, a, day, approved = false) {
           d.agent && locate(db.agents, d.agent).active && (u.role !== 'Agent' || d.agent === user),
           'Not your delivery.',
         )
+        if (['Dispatch', 'Deliver', 'Part'].includes(a.step)) checkPack(db, d, day)
+        if (d.plan?.capacity && a.step === 'Part')
+          check(+a.qty <= d.plan.capacity, 'Split this load to fit the vehicle.')
+        if (d.plan?.capacity && a.step === 'Deliver')
+          check(
+            d.lines.reduce((n, l) => n + remaining(d, l), 0) <= d.plan.capacity,
+            'Use a partial trip before final delivery.',
+          )
         if (a.step === 'Accept' && d.status === 'Placed') d.status = 'Confirmed'
         else if (a.step === 'Prepare' && d.status === 'Confirmed') d.status = 'Ready'
         else if (a.step === 'Dispatch' && d.status === 'Ready' && ['Assigned', 'Failed'].includes(d.route))
@@ -907,16 +1059,21 @@ function post(db, u, a, day, approved = false) {
     } else if (type === 'receive') {
       check(purchase && ['Ordered', 'Partial'].includes(d.status), 'Select an outstanding purchase order.')
       let count = 0
+      const receipt = { id: next('GRN'), date: day, units: 0, value: 0 }
       for (const l of d.lines) {
         const qty = number(a.receipt[l.id] ?? 0, 0, l.qty - l.received)
         if (!qty) continue
         l.received += qty
         count += qty
+        receipt.units += qty
+        receipt.value += qty * l.price
         const p = item(db, l.id)
         p.cost = l.price
-        move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
+        const [part] = move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
+        Object.assign(locate(db.batches, part.batch), batchInfo(db, null, { ...a, supplier: d.party }, day))
       }
       check(count, 'Enter at least one received unit.')
+      ;(d.receipts ??= []).push(receipt)
       d.status = d.lines.every((l) => l.qty === l.received) ? 'Received' : 'Partial'
       if (d.status === 'Received') d.receivedOn = day
       event = 'Goods received'
@@ -933,6 +1090,11 @@ function post(db, u, a, day, approved = false) {
           sale ? db.tenders.receipts.includes(a.method) : methods.includes(a.method),
           'Select a valid payment method.',
         )
+      if (purchase)
+        check(
+          !db.ops.some((x) => x.kind === 'supplierBill' && x.po === d.id && x.variance),
+          'Resolve supplier bill disputes before payment.',
+        )
       const amt = number(a.amount, 1, payable(db, d))
       d.originalMethod ??= d.method
       d.method = a.method
@@ -941,6 +1103,7 @@ function post(db, u, a, day, approved = false) {
         event = 'Cheque received'
       } else {
         d.paid += amt
+        if (d.pendingCollection) d.pendingCollection = openBalance(d)
         if (!openBalance(d)) d.settled = day
         cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
         event = isTransferOrder(d) ? 'Bank transfer verified' : 'Payment recorded'
@@ -967,6 +1130,7 @@ function post(db, u, a, day, approved = false) {
         price: l.price,
         exchange: a.exchange || '',
         reason: required(a.reason),
+        requestedBy: user,
         status: 'Pending',
       })
       event = 'Return requested'
@@ -977,13 +1141,14 @@ function post(db, u, a, day, approved = false) {
   syncRewards(db, day)
   // A new recall may cover already reserved stock. Preserve the promise but never
   // let subsequent operations increase the shortfall.
-  const recalling = type === 'operation' && a.op === 'Recall batch'
+  const recalling =
+    type === 'operation' && (a.op === 'Recall batch' || (a.op === 'Review batch' && a.action === 'Hold'))
   syncCRM(db, day, recalling ? recallDeficits(db, day) : shortage)
   db.history.unshift({ id: next('LOG'), event, ref, date: day, user })
   return ref
 }
 export function transact(db, user, action, day = dateKey()) {
-  checkOperator(db, user, action)
+  checkOperator(db, user, action, day)
   const { requestId, expectedRevision, ...body } = action
   if (requestId) {
     const old = db.requests?.find((x) => x.id === requestId && x.user === user.id)
@@ -997,7 +1162,10 @@ export function transact(db, user, action, day = dateKey()) {
   let ref = post(next, user, action, day)
   const isSale =
     ['Sale', 'checkout', 'convert'].includes(action.type) ||
-    (action.type === 'operation' && action.op === 'POS sale')
+    (action.type === 'operation' &&
+      (action.op === 'POS sale' ||
+        (action.op === 'Decide change' &&
+          next.docs.some((d) => d.id === ref && !db.docs.some((b) => b.id === ref)))))
   if (isSale && policies(next).margin) {
     const margin = marginSnapshot(next, locate(next.docs, ref))
     if (belowFloor(margin)) {
@@ -1012,6 +1180,7 @@ export function transact(db, user, action, day = dateKey()) {
       { id: requestId, user: user.id, body: JSON.stringify(body), ref },
       ...(db.requests || []),
     ].slice(0, 50)
+  if (!next.branchId) refreshHolds(next)
   trace(db, next, user, day, action, ref)
   next.revision++
   return { db: next, ref }
@@ -1168,14 +1337,17 @@ export function summary(db, from = '', to = '9999') {
   }
 }
 
-export function stockState(p) {
+export function stockState(p, db) {
+  const n = db?.products ? Math.max(0, free(db, p, dateKey())) : stock(p)
   return p.verify
     ? 'Enquiry only'
     : !p.active
       ? 'Inactive'
-      : !stock(p)
+      : !n
         ? 'Out of stock'
-        : stock(p) <= p.min
+        : n <= p.min
           ? 'Low stock'
           : 'In stock'
 }
+
+import { freight, checkPack } from './review/fleet.js'

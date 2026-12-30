@@ -1,5 +1,6 @@
 import { vehicleTypes } from '../src/vehicleGroups.js'
 import {
+  vehiclePages,
   directory,
   models,
   modelName,
@@ -115,6 +116,35 @@ export function metadata(path) {
     ['Home', '/'],
     ['Tyre catalogue', directory],
   ]
+  const vehicle = vehiclePages.find((v) => v.path === path)
+  if (vehicle) {
+    const { category, variants } = vehicle
+    return {
+      url,
+      title: category + ' tyre sizes | HMTP Sri Lanka',
+      description:
+        'Compare ' +
+        variants.length +
+        ' tyre options for ' +
+        category.toLowerCase() +
+        ' by size, brand and pattern. Ask Heavy Machinery Tyre Point in Colombo for a quote.',
+      image: origin + variants[0].picture,
+      alt: imageText(variants[0]),
+      type: 'website',
+      graph: [
+        {
+          '@type': 'ItemList',
+          name: category,
+          itemListElement: variants.map((v, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            url: origin + variantPath(v),
+          })),
+        },
+        crumb([...crumbs, [category, path]]),
+      ],
+    }
+  }
   if (p)
     return {
       url,

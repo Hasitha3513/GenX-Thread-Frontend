@@ -1,34 +1,28 @@
-import { workspaceKey as key } from '../seasons/storefront.js'
+import { DataGrid } from '../components/tables/DataGrid'
+import { Dialog } from '../components/common/Dialog'
+export { SearchBox } from '../components/forms/SearchBox'
+export { Empty } from '../components/feedback/Empty'
+import { save } from '../services/storage/download'
+import { t as localText } from './suite/locale.js'
+import { device, workspaceKey as key, currentBranch } from '../services/storage/browser.js'
+import { load, persist } from '../services/storage/workspace.js'
+import { changeBranch, readSession, clearScope } from '../services/auth/session.js'
+export { changeBranch, readSession }
+export {
+  buyerProfiles,
+  agentProfiles,
+  employeeProfiles,
+  signIn,
+  signOut,
+  staffLanding,
+} from '../services/auth/session.js'
 import { atBranch, updateBranch, branches } from './suite/management.js'
 import { storeData } from './suite/crm.js'
-import { dateKey } from './domain.js'
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react'
-import {
-  X,
-  CheckCircle2,
-  AlertCircle,
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Printer,
-  Download,
-  Disc3,
-} from 'lucide-react'
-import { transact, seed, staff, profile, label } from './domain'
-import { upgrade } from './schema.js'
+import { X, CheckCircle2, AlertCircle, Printer } from 'lucide-react'
+import { transact, dateKey, label } from './domain.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
-const session = 'hmtp:session'
-const staffScope = 'hmtp:staff-scope'
-const scopeOf = (x) => JSON.stringify([x.branch, x.id, x.login, x.role, x.readOnly])
-const currentBranch = () => sessionStorage.getItem('hmtp:branch') || 'HQ'
-function activeDB() {
-  return atBranch(load(), currentBranch())
-}
-export function changeBranch(id) {
-  sessionStorage.setItem('hmtp:branch', id)
-  location.reload()
-}
 export function BranchSelector() {
   const root = load()
   if (!root.branches?.length) return null
@@ -45,70 +39,6 @@ export function BranchSelector() {
     </label>
   )
 }
-export function buyerProfiles() {
-  return activeDB().customers.filter((c) => c.id.startsWith('CUS-'))
-}
-export function agentProfiles() {
-  return Object.fromEntries(
-    activeDB()
-      .agents.filter((x) => x.active)
-      .map((x) => [x.id, { role: 'Agent', name: x.name }]),
-  )
-}
-export function employeeProfiles() {
-  const db = activeDB()
-  return (db.ops || []).filter((x) => x.kind === 'staff' && x.active && x.branch === (db.branchId || 'HQ'))
-}
-export function readSession() {
-  const id = sessionStorage.getItem(session)
-  if (id?.startsWith('staff-')) {
-    const x = employeeProfiles().find((o) => o.login === id)
-    return x && x.branch === currentBranch() && sessionStorage.getItem(staffScope) === scopeOf(x)
-      ? { id, role: x.role, name: x.name, readOnly: x.readOnly }
-      : null
-  }
-  if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
-  if (id?.startsWith('CUS-')) {
-    const person = activeDB().customers.find((c) => c.id === id)
-    return person ? { id, role: 'Customer', name: person.name } : null
-  }
-  if (id?.startsWith('agent')) {
-    const a = agentProfiles()[id]
-    return a ? { id, ...a } : null
-  }
-  if (id?.startsWith('google-')) return { id, role: 'Customer', name: 'Google customer' }
-  return null
-}
-export function signOut() {
-  sessionStorage.removeItem(session)
-  sessionStorage.removeItem(staffScope)
-  location.assign('/login/')
-}
-export function staffLanding(user) {
-  return user?.role === 'Manager' && new URLSearchParams(location.search).get('next') === 'seasons'
-    ? '/erp/#settings/seasons'
-    : '/erp/'
-}
-export function signIn(id) {
-  if (id.startsWith('staff-')) {
-    const employee = employeeProfiles().find((x) => x.login === id)
-    if (!employee || employee.branch !== currentBranch()) return
-    sessionStorage.setItem(staffScope, scopeOf(employee))
-  } else sessionStorage.removeItem(staffScope)
-  sessionStorage.setItem(session, id)
-  const requested = new URLSearchParams(location.search).get('request')
-  if (requested && !staff(readSession())) {
-    location.replace('/store/?request=' + encodeURIComponent(requested))
-    return
-  }
-  location.replace(
-    staff(readSession())
-      ? staffLanding(readSession())
-      : new URLSearchParams(location.search).get('next') === 'checkout'
-        ? '/store/#checkout'
-        : '/account/',
-  )
-}
 export function useHash(defaultTab) {
   const get = () => location.hash.slice(1) || defaultTab
   const [hash, set] = useState(get)
@@ -123,19 +53,12 @@ export function useHash(defaultTab) {
   return hash
 }
 export function useLocal(key, initial) {
-  const [value, set] = useState(() => JSON.parse(localStorage.getItem(key) || 'null') ?? initial)
+  const [value, set] = useState(() => JSON.parse(device.read(key) || 'null') ?? initial)
   function save(v) {
-    localStorage.setItem(key, JSON.stringify(v))
+    device.write(key, JSON.stringify(v))
     set(v)
   }
   return [value, save]
-}
-function load() {
-  const data = localStorage.getItem(key)
-  if (data) return upgrade(JSON.parse(data))
-  const db = seed()
-  localStorage.setItem(key, JSON.stringify(db))
-  return db
 }
 export function Provider({ children }) {
   const [root, setDB] = useState(load),
@@ -144,6 +67,22 @@ export function Provider({ children }) {
   const [modal, open] = useState(null),
     [message, set] = useState(null)
   const timer = useRef()
+  const [, setExpired] = useState(false)
+  useEffect(() => {
+    if (!user?.id?.startsWith('staff-')) return
+    const recheck = () => {
+      if (!readSession()) {
+        clearScope()
+        setExpired(true)
+      }
+    }
+    const tick = setInterval(recheck, 15000)
+    window.addEventListener('focus', recheck)
+    return () => {
+      clearInterval(tick)
+      window.removeEventListener('focus', recheck)
+    }
+  }, [user?.scope])
   function notify(text, error = false) {
     clearTimeout(timer.current)
     set({ text, error })
@@ -159,7 +98,10 @@ export function Provider({ children }) {
   }
   useEffect(() => {
     function update(e) {
-      if (e.key === key) setDB(load())
+      if (e.key === key) {
+        if (user?.scope && !readSession()) clearScope()
+        setDB(load())
+      }
     }
     const refresh = (e) => {
       if (e.persisted) location.reload()
@@ -186,6 +128,7 @@ export function Provider({ children }) {
   function run(a, success = 'Saved', callback, onApproval) {
     let result, request
     try {
+      if (user?.scope && user.scope !== readSession()?.scope) throw Error('Access changed. Sign in again.')
       const current = load()
       if (root.revision !== current.revision) {
         setDB(current)
@@ -201,10 +144,10 @@ export function Provider({ children }) {
       )
       request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
       result.db = updateBranch(current, branch, result.db)
-      localStorage.setItem(key, JSON.stringify(result.db))
+      persist(result.db)
       setDB(result.db)
     } catch (error) {
-      notify(error.message, true)
+      notify(user?.role === 'Customer' ? localText(error.message) : error.message, true)
       return false
     }
     close()
@@ -253,41 +196,6 @@ export function Provider({ children }) {
         toast
       )}
     </Context.Provider>
-  )
-}
-function Dialog({ title, content, close, children, wide }) {
-  const ref = useRef()
-  useEffect(() => {
-    const d = ref.current
-    d.showModal()
-    const prior = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      d.close()
-      document.body.style.overflow = prior
-    }
-  }, [])
-  return (
-    <dialog
-      aria-label={title}
-      ref={ref}
-      className={wide ? 'wide' : ''}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
-      }}
-    >
-      <div>
-        <div className="between dialog-bar">
-          <h2>{title}</h2>
-          <button className="icon" aria-label="Close dialog" onClick={close}>
-            <X />
-          </button>
-        </div>
-        <div className="dialog-main">{content}</div>
-      </div>
-      {children}
-    </dialog>
   )
 }
 export function Logo() {
@@ -370,21 +278,13 @@ export function Form({ children, submit, button = 'Save changes', disabled = fal
       {children}
       <div className="row end form-end">
         <button type="button" className="btn" onClick={close}>
-          Cancel
+          {localText('Cancel')}
         </button>
         <button className="btn gold" disabled={disabled}>
           {button}
         </button>
       </div>
     </form>
-  )
-}
-export function Empty({ children }) {
-  return (
-    <div className="empty">
-      <Disc3 />
-      {children || 'No matching records'}
-    </div>
   )
 }
 export function Photo({ p }) {
@@ -400,130 +300,25 @@ export function Photo({ p }) {
     </div>
   )
 }
-export function SearchBox({ value, onChange, placeholder = 'Search records' }) {
-  return (
-    <label className="search">
-      <Search />
-      <input
-        type="search"
-        aria-label={placeholder}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
-  )
-}
 export function exportCSV(name, rows) {
   const quote = (cell) => {
     let txt = String(cell ?? '')
     if (typeof cell === 'string' && /^[\s]*[=+@-]/.test(txt)) txt = "'" + txt
     return '"' + txt.replaceAll('"', '""') + '"'
   }
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(
-    new Blob(['\ufeff' + rows.map((r) => r.map(quote).join(',')).join('\r\n')], {
-      type: 'text/csv;charset=utf-8;',
-    }),
+  save(
+    '\ufeff' + rows.map((r) => r.map(quote).join(',')).join('\r\n'),
+    name + '.csv',
+    'text/csv;charset=utf-8;',
   )
-  a.download = name + '.csv'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 export function Print() {
   return (
     <button type="button" className="btn noprint" onClick={() => print()}>
-      <Printer /> Print / PDF
+      <Printer /> {localText('Print / PDF')}
     </button>
   )
 }
-export function Grid({
-  cols,
-  rows,
-  draw,
-  filename = 'HMTP',
-  csv,
-  tools,
-  compact = false,
-  initial = '',
-  pageSize = 12,
-}) {
-  const [q, set] = useState(initial),
-    [page, to] = useState(0)
-  const shown = rows.filter((row) => !q || JSON.stringify(row).toLowerCase().includes(q.toLowerCase().trim()))
-  const last = Math.max(0, Math.ceil(shown.length / pageSize) - 1),
-    current = Math.min(last, page)
-  const visible = compact ? shown : shown.slice(current * pageSize, (current + 1) * pageSize)
-  return (
-    <div className={compact ? 'grid-box' : 'grid-box records'}>
-      {!compact && (
-        <div className="grid-tools noprint">
-          <SearchBox
-            value={q}
-            onChange={(x) => {
-              set(x)
-              to(0)
-            }}
-          />
-          {tools}
-          {csv && (
-            <button
-              className="btn"
-              disabled={!shown.length}
-              onClick={() => exportCSV(filename, [cols, ...shown.map(csv)])}
-            >
-              <Download /> CSV
-            </button>
-          )}
-        </div>
-      )}
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              {cols.map((c, i) => (
-                <th key={i}>{c}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row, index) => (
-              <tr key={row.id || index}>
-                {draw(row).map((cell, i) => (
-                  <td key={i} data-field={cols[i]}>
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!visible.length && <Empty />}
-      {!compact && (
-        <div className="between pagination noprint">
-          <span>{shown.length} records</span>
-          <div className="row">
-            <button
-              className="icon"
-              aria-label="Previous page"
-              disabled={!current}
-              onClick={() => to(current - 1)}
-            >
-              <ChevronLeft />
-            </button>
-            {current + 1} / {last + 1}
-            <button
-              className="icon"
-              aria-label="Next page"
-              disabled={current >= last}
-              onClick={() => to(current + 1)}
-            >
-              <ChevronRight />
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  )
+export function Grid(props) {
+  return <DataGrid {...props} download={exportCSV} />
 }

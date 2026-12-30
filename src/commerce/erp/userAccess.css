@@ -1,0 +1,249 @@
+.season-nav {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.ua-root,
+.ua-editor,
+.ua-root *,
+.ua-editor * {
+  min-width: 0;
+}
+.ua-head {
+  background: linear-gradient(116deg, #111c29, #243a51);
+  padding: 24px 28px;
+  border-radius: 16px;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ua-head small,
+.ua-editor h3,
+.ua-alert,
+.ua-profile {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.ua-head small {
+  color: #ffd880;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.ua-head h2 {
+  color: white;
+  font-size: 1.6rem;
+  margin: 8px 0 4px;
+}
+.ua-head p {
+  margin: 0;
+  color: #d2deea;
+}
+.ua-head svg,
+.ua-editor svg,
+.ua-alert svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.ua-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ua-metrics button,
+.ua-rows,
+.ua-block {
+  border: 1px solid #dee4eb;
+  background: white;
+  border-radius: 12px;
+}
+.ua-metrics button {
+  padding: 16px 18px;
+  text-align: left;
+  font: inherit;
+}
+.ua-metrics button:hover {
+  border-color: #efb541;
+}
+.ua-metrics b {
+  display: block;
+  font-size: 1.55rem;
+  margin-top: 6px;
+}
+.ua-root .btn.ua-current,
+.ua-days [aria-pressed='true'] {
+  background: #172533;
+  border-color: #172533;
+  color: white;
+}
+.ua-row,
+.ua-tools {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+}
+.ua-row {
+  padding: 17px;
+  grid-template-columns: 1fr 1fr 1.12fr auto;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+}
+.ua-row:not(:last-child) {
+  border-bottom: 1px solid #e3e8ed;
+}
+.ua-row small,
+.ua-profile small,
+.ua-toggle small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.45;
+}
+.ua-tools {
+  grid-template-columns: 1fr minmax(145px, 22%);
+}
+.ua-ok {
+  color: #086b4e;
+}
+.ua-no {
+  color: #a43a20;
+}
+.ua-empty {
+  text-align: center;
+  padding: 36px 12px;
+}
+.ua-empty > svg {
+  width: 32px;
+  height: 32px;
+  color: #bb8006;
+  margin-bottom: 9px;
+}
+.ua-empty p,
+.ua-block p {
+  margin: 9px 0 16px;
+  color: #566574;
+  line-height: 1.45;
+}
+.ua-editor,
+.ua-preview {
+  display: grid;
+  gap: 14px;
+}
+.ua-profile,
+.ua-preview,
+.ua-alert,
+.ua-block {
+  border-radius: 12px;
+  padding: 15px;
+  background: #f1f5f9;
+}
+.ua-alert {
+  background: #fff2d6;
+  color: #7e4718;
+}
+.ua-block {
+  background: white;
+}
+.ua-block summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.ua-editor h3 {
+  margin: 4px 0 0;
+}
+.ua-toggle {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.4;
+  font-size: 0.92rem;
+  background: #f4f7fa;
+  padding: 11px;
+  border-radius: 9px;
+}
+.ua-toggle input[type='checkbox'] {
+  min-height: 16px;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: #163952;
+}
+.ua-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.ua-days button {
+  padding: 10px 0;
+  font: inherit;
+  border: 1px solid #ced6dc;
+  background: white;
+  border-radius: 8px;
+}
+.ua-options {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+@media (max-width: 800px) {
+  .ua-head {
+    padding: 18px;
+  }
+  .ua-row,
+  .ua-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ua-metrics button {
+    padding: 12px;
+  }
+  .ua-row {
+    padding: 14px;
+  }
+}
+@media (max-width: 560px) {
+  .ua-options,
+  .ua-tools,
+  .ua-editor .two {
+    grid-template-columns: 1fr;
+  }
+  .ua-days {
+    gap: 3px;
+    font-size: 0.78rem;
+  }
+  .ua-root .btn {
+    font-size: 0.83rem;
+    padding: 10px;
+  }
+  .ua-head .btn {
+    width: 100%;
+  }
+  .ua-head h2 {
+    font-size: 1.3rem;
+  }
+  .ua-row {
+    gap: 10px;
+    font-size: 0.85rem;
+  }
+  .ua-row .btn {
+    justify-self: end;
+  }
+  .ua-preview,
+  .ua-block {
+    padding: 12px;
+  }
+  .season-nav {
+    gap: 10px;
+  }
+  .season-nav a {
+    font-size: 0.82rem;
+  }
+  .season-nav a svg {
+    display: none;
+  }
+}

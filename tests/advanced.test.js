@@ -36,6 +36,39 @@ function setup() {
   }
 }
 import { drill } from '../src/commerce/advanced/shared.js'
+function operator(s, login, role, mode) {
+  const day = dateKey()
+  const employee = s.op('Save employment', {
+    code: 'HR-' + login,
+    name: login,
+    department: 'Sales',
+    title: 'Officer',
+    site: 'Colombo',
+    contract: 'Permanent',
+    basis: 'Monthly',
+    salary: 75000,
+    rate: 500,
+    standard: 8,
+    roster: 'Day',
+    allowance: 0,
+    joined: day,
+    from: day.slice(0, 7),
+    note: 'Initial',
+  })
+  return s.op('Add employee login', { employee, login, role, mode, state: 'Active', note: 'Create' })
+}
+function change(s, id, role, mode, state) {
+  const user = s.rows('staff').find((x) => x.id === id)
+  s.op('Change employee access', {
+    id,
+    employee: user.employee,
+    version: user.accessVersion,
+    role,
+    mode,
+    state,
+    note: 'Updated',
+  })
+}
 test('G06-G08 transaction retries, stale revisions, named operator permissions and change history', () => {
   const s = setup(),
     a = { requestId: 'A', expectedRevision: 0 }
@@ -44,10 +77,10 @@ test('G06-G08 transaction retries, stale revisions, named operator permissions a
   assert.throws(() => s.sale({ ...a, requestId: 'B' }), /Stale/)
   assert.equal(s.db.audit.length, 1)
   assert.ok(s.db.audit[0].changes.some((x) => x[0].includes(id)))
-  const emp = s.op('Add employee login', { login: 'nia', name: 'Nia', role: 'Sales', mode: 'View only' })
+  const emp = operator(s, 'nia', 'Sales', 'View only')
   const u = { id: 'staff-nia', role: 'Sales' }
   assert.throws(() => s.post({ type: 'customer', name: 'Demo' }, u), /view-only/)
-  s.op('Change employee access', { id: emp, role: 'Inventory', mode: 'Read and write', state: 'Active' })
+  change(s, emp, 'Inventory', 'Read and write', 'Active')
   assert.throws(() => s.post({ type: 'customer', name: 'Demo' }, u), /changed/)
 })
 test('G09-G10 restore snapshot in isolation and deduplicate simulated card settlements', () => {
@@ -421,17 +454,12 @@ test('G36-G38 capital at close, revoked report recipient and reorder timing', ()
   const result = consolidated(s.db, dateKey(-30), day)
   assert.equal(result.capital, 175000)
   assert.equal(result.roi, (100 * result.net) / 175000)
-  const recipient = s.op('Add employee login', {
-    login: 'ops',
-    role: 'Accounts',
-    name: 'Nila',
-    mode: 'View only',
-  })
+  const recipient = operator(s, 'ops', 'Accounts', 'View only')
   const data = { recipient, source: 'Purchases', due: day, time: '00:00', frequency: 'Weekly' }
   s.op('Schedule report', data)
   s.op('Run due reports')
   assert.equal(s.rows('reportRun')[0].status, 'Ready')
-  s.op('Change employee access', { id: recipient, state: 'Inactive', role: 'Accounts', mode: 'View only' })
+  change(s, recipient, 'Accounts', 'View only', 'Disabled')
   s.op('Run due reports', {}, 'admin', 7)
   assert.deepEqual(s.rows('reportRun')[0].data, [])
   assert.match(s.rows('reportRun')[0].status, /Blocked/)
@@ -514,19 +542,14 @@ test('Warehouse pick skips a recalled bin and stops a shipment recalled in trans
 })
 test('A revoked employee request cannot post via approval, but a reviewer may reject it', () => {
   const s = setup()
-  const employee = s.op('Add employee login', {
-    login: 'clerk',
-    name: 'Clerk',
-    role: 'Sales',
-    mode: 'Read and write',
-  })
+  const employee = operator(s, 'clerk', 'Sales', 'Read and write')
   s.op('Set limits', { margin: 10, expense: 100000, purchase: 0, terms: 30 })
   const id = s.post(
     { type: 'Sale', party: s.party, method: 'Cash', lines: [{ id: s.p.id, qty: 1, price: s.p.cost }] },
     { id: 'staff-clerk', role: 'Sales' },
   )
   assert.equal(s.rows('approval')[0].id, id)
-  s.op('Change employee access', { id: employee, state: 'Disabled', role: 'Sales', mode: 'Read and write' })
+  change(s, employee, 'Sales', 'Read and write', 'Disabled')
   const before = s.db.docs.length
   assert.throws(() => s.op('Review request', { id, approve: true }), /access changed/)
   assert.equal(s.rows('approval')[0].status, 'Pending')

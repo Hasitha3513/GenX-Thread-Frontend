@@ -1,3 +1,4 @@
+import { batchBlocked } from '../../tyreProfile.js'
 import React, { useState } from 'react'
 import {
   Board,
@@ -16,14 +17,12 @@ import {
   supplier,
   csv,
   dateKey,
-  label,
   Button,
-  Form,
   Inputs,
 } from './Board'
 import { branchKey, branchName, matchRows, containerCost } from './sourcing'
 import { branches } from '../suite/management'
-const lotFields = (db) => db.batches.filter((x) => x.depot && !x.recall)
+const lotFields = (db) => db.batches.filter((x) => x.depot && !batchBlocked(x))
 const lotName = (db, b) => b.code + ' · ' + b.sku + ' · ' + b.depot + ' units'
 function Bids() {
   const { db } = useApp()
@@ -96,13 +95,47 @@ function Matching() {
         )}
       </Actions>
       <Table
+        headers="Receipt|PO|Date|Units|Received value|Status"
+        rows={db.docs
+          .filter((d) => d.type === 'Purchase')
+          .flatMap((d) =>
+            (d.receipts || []).map((r) => [r.id, d.id, r.date, r.units, money(r.value), d.status]),
+          )}
+        actions={([, id, , , , status]) =>
+          user.role === 'Manager' &&
+          status === 'Partial' && (
+            <Act
+              op="Close short PO"
+              params={{ id }}
+              fields={[txt('note', 'Reason for cancelling remaining units')]}
+            />
+          )
+        }
+      />
+      <Table
         headers="PO line|Unit price|Ordered|Received|Matched|Unbilled value"
         rows={ls.map((x) => [x.id, money(x.price), x.ordered, x.received, x.billed, money(x.open * x.price)])}
       />
       <Table
         headers="ID|Invoice|PO|SKU|Matched|Disputed"
         rows={records(db, 'supplierBill').map((x) => [x.id, x.bill, x.po, x.sku, x.matched, x.variance])}
-        actions={([id, , , , , v]) => !!v && ok && <Act op="Recheck bill" params={{ id }} />}
+        actions={([id, , , , , v]) =>
+          !!v &&
+          ok && (
+            <>
+              <Act op="Recheck bill" params={{ id }} />
+              <Act
+                op="Correct supplier bill"
+                params={{ id }}
+                fields={[
+                  num('qty', 'Revised quantity', 1, 1),
+                  num('price', 'Corrected unit price', 1, 1),
+                  txt('note', 'Corrected document reference'),
+                ]}
+              />
+            </>
+          )
+        }
       />
     </>
   )
@@ -297,7 +330,21 @@ export function Sourcing() {
           Transfers,
           [],
         ],
+        [
+          'Pick & pack',
+          'Orders with assigned bins or a DOT contract require individual checks before dispatch.',
+          Packing,
+          ['Inventory', 'Sales'],
+        ],
+        [
+          'Imports & returns',
+          'Track estimated shipment costs, physical returns and supplier credit recovery.',
+          ImportReturns,
+          ['Inventory', 'Accounts'],
+        ],
       ]}
     />
   )
 }
+
+import { Packing, Imports as ImportReturns } from '../review/Fleet'

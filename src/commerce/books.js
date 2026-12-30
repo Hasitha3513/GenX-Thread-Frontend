@@ -86,6 +86,12 @@ export function ledger(db, from = '', to = '9999') {
         .reduce((s, c) => s + c.amount, 0)
       pair(date, d.id, advance, ar, prepaid, 'Apply advances')
     }
+    if (d.type === 'Purchase')
+      for (const grn of d.receipts || []) {
+        pair(grn.date, d.id, inventory, 'Goods received clearing', grn.value, grn.id)
+        if (d.status === 'Received')
+          pair(d.receivedOn, d.id, 'Goods received clearing', inventory, grn.value, grn.id + ' · cleared')
+      }
     if (d.type === 'Purchase' && d.status === 'Received') {
       const date = d.receivedOn || d.date,
         tax = d.bill?.tax || 0
@@ -98,11 +104,14 @@ export function ledger(db, from = '', to = '9999') {
     const counter = {
       Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
       Deposit: advance,
+      'Supplier recovery': 'Supplier credits',
       Cancellation: advance,
       Procurement: ap,
       Import: inventory,
       Asset: 'Equipment',
       Expense: 'Operating expenses',
+      'Staff advance': 'Staff advances',
+      'Payroll remittance': 'Payroll payable',
       'Other income': 'Other income',
     }[c.category]
     if (counter)
@@ -115,8 +124,29 @@ export function ledger(db, from = '', to = '9999') {
         [c.method, c.note].filter(Boolean).join(' · '),
       )
   }
+  for (const p of db.ops || [])
+    if (p.kind === 'payroll' && p.hr) {
+      pair(
+        p.date,
+        p.id,
+        'Operating expenses',
+        'Payroll payable',
+        p.cost - p.net - p.recovery,
+        'EPF, ETF and payroll withholdings',
+      )
+      pair(p.date, p.id, 'Operating expenses', 'Staff advances', p.recovery, 'Staff loan recovered')
+    }
   for (const r of db.ops || [])
     if (r.kind === 'allocation') pair(r.date, r.doc, advance, ar, r.amount, 'Deposit ' + r.deposit)
+  for (const r of db.ops || [])
+    if (r.kind === 'rma' && r.sent) {
+      pair(r.sent, r.id, 'Supplier returns in transit', inventory, r.base, r.note)
+      if (r.credited) {
+        pair(r.credited, r.id, 'Supplier credits', 'Supplier returns in transit', r.base, r.credit)
+        pair(r.credited, r.id, 'Supplier credits', 'Input tax', r.tax, r.credit)
+      }
+      if (r.target) pair(r.recovered, r.id, ap, 'Supplier credits', r.value, r.target)
+    }
   // Transfers stay inside the business and do not enter cash flow or operating income.
   for (const v of db.vouchers || [])
     if (v.status === 'Posted' && ['Top-up', 'Return'].includes(v.source))
@@ -134,6 +164,18 @@ export function ledger(db, from = '', to = '9999') {
     pair(date, r.id, 'Cost of sales', inventory, r.issueCost || 0, 'Exchange cost')
     pair(r.restockedOn || date, r.id, inventory, 'Cost of sales', restored, 'Return restocked')
   }
+  for (const m of db.moves)
+    if (m.reason === 'Branch transfer') {
+      const value = m.transferValue ?? costOf(m.parts || [])
+      pair(
+        m.date,
+        m.ref,
+        'Branch clearing',
+        inventory,
+        m.qty < 0 ? value : -value,
+        'Internal transfer · ' + m.id,
+      )
+    }
   for (const m of db.moves)
     if (m.ref === 'Adjustment' || (m.ref === m.sku && m.reason === 'Opening stock')) {
       const cost = costOf(m.parts || [])
