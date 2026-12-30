@@ -32,7 +32,7 @@ npm run check includes every command in the table through bundle analysis. Brows
 
 ## Browser coverage
 
-- GenX Tread subscription deep link, invalid company code, manager and Accounts separation, live payer appointment, timeout recovery after refresh, partial and final payment, add-on acceptance, revocation and sales denial. The subscription journey includes an axe scan of the billing panel. Use [the reference check](SUBSCRIBER.md) to validate exported invoice JSON against the pinned Revision 9 schema.
+- GenX Tread subscription deep link, invalid company code, manager and Accounts separation, live payer appointment, timeout recovery after refresh, partial and final payment, add-on acceptance, revocation and sales denial. The subscription journey includes an axe scan of the billing panel with the plan calculator expanded. It also checks filtered CSV, matching payment references, notifications, access after revocation, keyboard POS routing and dashboard reset after reload. Use [the reference check](SUBSCRIBER.md) to validate exported invoice JSON against the pinned Revision 9 schema.
 
 - Direct ERP entry, sign-in by keyboard, Settings return, modal Escape and focus recovery. Check employee sorting, columns, selected-row download and mobile overflow.
 - HR directory, eligibility, permissions preview, account changes, audit records and cross-tab revocation.

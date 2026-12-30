@@ -10,6 +10,7 @@ HMTP is one deployable frontend. Keep static catalogue pages and React hydration
 | src/app/ | Composition, route policy, configuration, providers | Resolves allowed entry, redirect or refusal |
 | src/layouts/AdminLayout/ | ERP navigation context | Receives permitted links and labels |
 | src/features/auth/ | Login, credentials schema and optional Google identity | Public entry via index.tsx |
+| src/features/dashboard/ | Dashboard panel visibility, reset and permitted keyboard navigation | Local presentation settings only. The ERP supplies route permissions and renders mandatory notices separately. |
 | src/features/subscription/ | Tenant-scoped billing, alerts, plan review and invoices | Public entry via index.tsx, independent storage and domain rules |
 | src/features/staff-access/ | Typed account form draft and operation builder | Public entry via index.ts |
 | src/domain/ | Shared types, totals and access window rules | Pure logic, no UI or persistence |

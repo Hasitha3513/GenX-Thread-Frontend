@@ -8,6 +8,12 @@ This React and Vite site presents the Colombo shop's catalogue with a guided fin
 
 See [the subscription walkthrough](SUBSCRIBER.md) for the two-tab manager and payer demo, the Revision 9 mapping, monthly charges and invoice checks. Use the head office branch. Open `/erp/#subscription` as `admin.HMTP`, then appoint `accounts.HMTP` to simulate payments. Only HMTP is configured. Type the company suffix for all staff, employee and agent sign-ins. The customer login stays separate.
 
+### Dashboard and billing improvements
+
+On `feature/genx-tread-link-alignment` see the [GenX Link gap report](GENX-LINK-GAP-REPORT.md). Use **Customize dashboard** on the ERP home screen. Panel choices belong to the current branch and user on this device. **Reset layout** restores the permitted panels. **Ctrl / Cmd K** opens search, **Alt N** opens notifications and **Alt P** opens point of sale where available. Leave text fields and dialogs before using these shortcuts.
+
+Open **Subscription** for the oldest unpaid month, statement CSV, settlement summary and the read-only plan calculator. Use the [two-tab walkthrough](SUBSCRIBER.md) with synthetic references only.
+
 ## React store and ERP preview
 
 Open `/` for the original film sequence and tyre guide, `/store/` for the shop and `/login/` for the shared login. Customers return to `/store/#checkout` when they sign in from their basket. Otherwise they open `/account/`. Staff open `/erp/`. The four new routes are client-rendered and excluded from the search sitemap. Deploy the entire built `dist/` folder on a host that serves directory indexes at the domain root.
@@ -52,7 +58,7 @@ All access checks and the clock run in the browser. Demo credentials are public.
 
 ### Local sync
 
-Use `main` for the reviewed release or `feature/hmtp-operations-suite` for the six-phase operations preview. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. On the feature branch, add `--push` only to publish **all** locally committed work when ahead. On `main`, sync is pull-only. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
+Use `main` for the reviewed release, `feature/genx-tread-link-alignment` for the billing and dashboard changes or `feature/hmtp-operations-suite` for the six-phase operations preview. Run `bash scripts/sync-local.sh` for a single fast-forward or add `--watch` in a second terminal to check every minute while running. On the feature branch, add `--push` only to publish **all** locally committed work when ahead. On `main`, sync is pull-only. The watcher pauses on local edits, exits on divergent histories or switching branches, and never stages files, auto-commits, force-pushes or deploys. Site publication is separate. Install dependencies again if the lockfile changes.
 
 ### Operations preview guide
 
