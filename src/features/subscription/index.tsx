@@ -16,6 +16,8 @@ import {
   member,
   projection,
   parseAmount,
+  paymentReference,
+  shift,
   change,
   estimate,
   invoiceView,
@@ -26,12 +28,18 @@ import {
   type Book,
   type Command,
 } from '../../domain/rules/subscription'
+import { exportCSV } from '../../commerce/context'
+import {
+  filterBills,
+  filters,
+  portfolio,
+  statement,
+  subscriptionAlerts,
+  type Filter,
+} from '../../domain/rules/reconciliation'
+import { Forecast, Settlement, money, monthLabel } from './Overview'
 import './subscription.css'
 
-const money = (amount: number) =>
-  'LKR ' + (amount / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const monthLabel = (month: string) =>
-  new Date(month + '-01T00:00Z').toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 type Account = { role: 'payer' | 'owner'; book: Book; today: string; user: Identity }
 type Access = Account | 'error' | null
 
@@ -64,6 +72,15 @@ export function useSubscription(user: Identity) {
   }, [eligible])
   return failed && eligible === 'owner' ? ('error' as const) : access(user)
 }
+export function billingNotices(account: Access) {
+  if (!account || account === 'error') return []
+  return subscriptionAlerts(account.book, account.today).map((a) => ({
+    ...a,
+    id: 'tread-' + a.id,
+    icon: Clock,
+    page: 'subscription',
+  }))
+}
 export function SubscriptionNotice({ account }: { account: Access }) {
   if (!account) return null
   if (account === 'error')
@@ -75,7 +92,15 @@ export function SubscriptionNotice({ account }: { account: Access }) {
   const { book, today } = account
   const due = book.bills.filter((b) => projection(b, today).outstandingMinor)
   const first = due.at(-1)
-  if (!first) return null
+  const expiry = subscriptionAlerts(book, today).find((a) => a.id.startsWith('expiry-'))
+  if (!first)
+    return expiry ? (
+      <a className="gx-alert noprint" href="#subscription">
+        <Clock size={18} />
+        {expiry.title} · {expiry.detail}
+        <ArrowRight size={18} />
+      </a>
+    ) : null
   const pending = due.some((b) => projection(b, today).exposureMinor > 0)
   return (
     <a className="gx-alert noprint" href="#subscription">
@@ -111,6 +136,9 @@ export function Subscription({ account, root }: { account: Access; root: Roster 
 function Billing({ account, roster }: { account: Account; roster: number }) {
   const { book, user, role, today } = account
   const [selected, select] = useState('')
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [reference, setReference] = useState('')
   const [working, setWorking] = useState(false)
   const [message, setMessage] = useState('')
   const [ask, setAsk] = useState<{ label: string; command: Command; revision: number; day: string } | null>(
@@ -120,14 +148,36 @@ function Billing({ account, roster }: { account: Account; roster: number }) {
   const [limit, setLimit] = useState('50000')
   const [amount, setAmount] = useState('')
   const [timeout, setTimeoutMode] = useState(false)
-  const bill = book.bills.find((b) => b.id === selected) || book.bills[0]
+  const matches = filterBills(book, today, query, filter)
+  const bill = matches.find((b) => b.id === selected) || matches[0] || book.bills[0]
+  const noMatches = matches.length === 0
+  // Never carry a payment draft onto a different invoice after a cross-tab update.
+  useEffect(() => {
+    setReference('')
+    setTimeoutMode(false)
+    setAmount('')
+    setAsk(null)
+  }, [bill?.id])
+  function pick(id: string) {
+    select(id)
+    setAmount('')
+    setReference('')
+    setTimeoutMode(false)
+    setAsk(null)
+    setMessage('')
+  }
+  function clearFilters(id = '') {
+    setQuery('')
+    setFilter('all')
+    pick(id)
+  }
   const plan = book.assignments.at(-1)
   if (!bill || !plan) return null
   const summary = projection(bill, today)
   const pending = bill.payments.find((p) => p.state === 'UNKNOWN')
   const month = today.slice(0, 7)
   const preview = estimate(book, month)
-  const total = book.bills.reduce((n, b) => n + projection(b, today).outstandingMinor, 0)
+  const total = portfolio(book, today).outstanding
   const payer = role === 'payer'
   const grant = book.payer && book.payer.expires > today ? book.payer : null
   const rate = plan.seats * seatRate + (plan.reports ? reportsRate : 0)
@@ -150,6 +200,8 @@ function Billing({ account, roster }: { account: Account; roster: number }) {
       await storeChange(book, ask.command)
       setAmount('')
       setTimeoutMode(false)
+      setReference('')
+      if (ask.command.type === 'pay' || ask.command.type === 'resolve') clearFilters(ask.command.id)
       setMessage('Saved in this browser.')
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Unable to save. Check browser storage.')
@@ -167,7 +219,17 @@ function Billing({ account, roster }: { account: Account; roster: number }) {
   }
   function planPreview(cmd: Command) {
     const next = change(book, user, 'HQ', cmd, today)
-    return 'New ' + monthLabel(month) + ' estimate · ' + money(estimate(next, month).totalMinor)
+    const following = shift(month, 1)
+    return (
+      'New ' +
+      monthLabel(month) +
+      ' estimate · ' +
+      money(estimate(next, month).totalMinor) +
+      ' · ' +
+      monthLabel(following) +
+      ' · ' +
+      money(estimate(next, following).totalMinor)
+    )
   }
   const addon = { type: 'addon' as const, enabled: !plan.reports }
   const seats = { type: 'seats' as const, count: roster }
@@ -204,24 +266,69 @@ function Billing({ account, roster }: { account: Account; roster: number }) {
             <small>Recurring rate {money(rate)}</small>
           </div>
         </div>
+        <Settlement
+          book={book}
+          today={today}
+          open={(id) => {
+            clearFilters(id)
+            requestAnimationFrame(() => document.getElementById('gx-invoice-heading')?.focus())
+          }}
+        />
         <div className="gx-views">
           <div className="stack noprint">
             <section className="panel stack">
-              <h2>Invoice history</h2>
+              <div className="between wrap">
+                <h2>Invoice history</h2>
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={noMatches}
+                  onClick={() => exportCSV('Tread-HMTP-' + today, statement(matches, today))}
+                >
+                  Statement CSV
+                </button>
+              </div>
+              <label className="field">
+                Find an invoice
+                <input
+                  type="search"
+                  placeholder="Month, invoice or reference"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    pick('')
+                  }}
+                />
+              </label>
+              <label className="field">
+                Invoice status
+                <select
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value as Filter)
+                    pick('')
+                  }}
+                >
+                  {Object.entries(filters).map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="between wrap">
+                <small role="status">
+                  {matches.length} of {book.bills.length} · CSV follows filters
+                </small>
+                {(query || filter !== 'all') && (
+                  <button type="button" className="btn sm" onClick={() => clearFilters()}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
               <div className="gx-list">
-                {book.bills.map((b) => (
-                  <button
-                    type="button"
-                    key={b.id}
-                    aria-pressed={bill.id === b.id}
-                    onClick={() => {
-                      select(b.id)
-                      setAmount('')
-                      setTimeoutMode(false)
-                      setAsk(null)
-                      setMessage('')
-                    }}
-                  >
+                {matches.map((b) => (
+                  <button type="button" key={b.id} aria-pressed={bill.id === b.id} onClick={() => pick(b.id)}>
                     <span>
                       {monthLabel(b.period)}
                       <small>{b.id}</small>
@@ -300,147 +407,186 @@ function Billing({ account, roster }: { account: Account; roster: number }) {
               {ask?.command.type === 'payer' && confirmation}
             </section>
           </div>
-          <section className="panel gx-invoice stack">
-            <div className="between wrap">
-              <div>
-                <small>GenxSolutions · Demo invoice</small>
-                <h2>{bill.id}</h2>
-              </div>
-              <div className="row wrap noprint">
-                <button
-                  className="btn sm"
-                  onClick={() =>
-                    save(JSON.stringify(invoiceView(book, bill.id, new Date()), null, 2), bill.id + '.json')
-                  }
-                >
-                  Invoice JSON
-                </button>
-                <button className="btn sm noprint" onClick={() => window.print()}>
-                  <Printer size={16} /> Print invoice
-                </button>
-              </div>
-            </div>
-            <div className="between wrap">
-              <strong>{monthLabel(bill.period)}</strong>
-              <span>
-                Due {bill.due} · {status(bill, today)}
-              </span>
-            </div>
-            <div className="gx-lines">
-              {bill.lines.map((line) => (
-                <div key={line.kind}>
-                  <span>{line.label}</span>
-                  <b>{money(line.grossMinor)}</b>
+          {noMatches ? (
+            <section className="panel noprint">
+              <h2>No matching invoices</h2>
+              <p>Change the status or search for another reference.</p>
+            </section>
+          ) : (
+            <section className="panel gx-invoice stack" key={bill.id}>
+              <div className="between wrap">
+                <div>
+                  <small>GenxSolutions · Demo invoice</small>
+                  <h2 id="gx-invoice-heading" tabIndex={-1}>
+                    {bill.id}
+                  </h2>
                 </div>
-              ))}
-              <div>
-                <strong>Invoice total</strong>
-                <b>{money(bill.totalMinor)}</b>
-              </div>
-              <div>
-                Payments applied<b>{money(summary.appliedMinor)}</b>
-              </div>
-              <div>
-                Outstanding<b>{money(summary.outstandingMinor)}</b>
-              </div>
-            </div>
-            {bill.payments.map((p) => (
-              <small key={p.ref}>
-                {p.day} · {p.ref} · {money(p.amount)} · {p.state}
-              </small>
-            ))}
-            {pending ? (
-              <div className="gx-review">
-                <strong>Payment check pending · {money(pending.amount)}</strong>
-                <p>
-                  Do not retry or send a bank transfer. The electronic limit is zero until this payment is
-                  resolved.
-                </p>
-                {payer && (
-                  <div className="row wrap noprint">
-                    {[true, false].map((success) => (
-                      <button
-                        key={String(success)}
-                        className="btn sm"
-                        disabled={!!ask}
-                        onClick={() =>
-                          review(
-                            'Simulate ' + (success ? 'success' : 'failure') + ' for ' + pending.ref + '?',
-                            { type: 'resolve', id: bill.id, ref: pending.ref, success },
-                          )
-                        }
-                      >
-                        Simulate {success ? 'success' : 'failure'}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              payer &&
-              summary.availableMinor > 0 && (
-                <form
-                  className="gx-pay noprint"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    try {
-                      const value = parseAmount(amount)
-                      if (value > summary.availableMinor) throw Error('Amount exceeds this invoice balance.')
-                      review(
-                        'Simulate ' + money(value) + ' on ' + bill.id + (timeout ? ' with a timeout?' : '?'),
-                        {
-                          type: 'pay',
-                          id: bill.id,
-                          amount: value,
-                          timeout,
-                          ref: 'GX-' + bill.period + '-' + (book.revision + 1),
-                        },
-                      )
-                    } catch (e) {
-                      setMessage(e instanceof Error ? e.message : 'Check amount.')
+                <div className="row wrap noprint">
+                  <button
+                    className="btn sm"
+                    onClick={() =>
+                      save(JSON.stringify(invoiceView(book, bill.id, new Date()), null, 2), bill.id + '.json')
                     }
-                  }}
-                >
-                  <label className="field">
-                    Amount in LKR
-                    <input
-                      required
-                      inputMode="decimal"
-                      disabled={!!ask}
-                      value={amount}
-                      placeholder={(summary.availableMinor / 100).toFixed(2)}
-                      onChange={(e) => setAmount(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    Demo outcome
-                    <select
-                      disabled={!!ask}
-                      value={timeout ? 'timeout' : 'success'}
-                      onChange={(e) => setTimeoutMode(e.target.value === 'timeout')}
-                    >
-                      <option value="success">Confirmed</option>
-                      <option value="timeout">Timeout</option>
-                    </select>
-                  </label>
-                  <button disabled={!!ask} className="btn gold sm">
-                    Review payment
+                  >
+                    Invoice JSON
                   </button>
-                </form>
-              )
-            )}
-            {(ask?.command.type === 'pay' || ask?.command.type === 'resolve') && confirmation}
-            {summary.outstandingMinor > 0 && (
-              <details className="noprint">
-                <summary>Manual payment information</summary>
-                <p>
-                  Use the invoice ID for matching only. Bank receipts need independent verification. No real
-                  transfer instructions or payment gateway are connected.
-                </p>
-              </details>
-            )}
-            <small>Sample subscription only · Zero-tax demo policy · No money moves.</small>
-          </section>
+                  <button className="btn sm noprint" onClick={() => window.print()}>
+                    <Printer size={16} /> Print invoice
+                  </button>
+                </div>
+              </div>
+              <div className="between wrap">
+                <strong>{monthLabel(bill.period)}</strong>
+                <span>
+                  Due {bill.due} · {status(bill, today)}
+                </span>
+              </div>
+              <div className="gx-lines">
+                {bill.lines.map((line) => (
+                  <div key={line.kind}>
+                    <span>{line.label}</span>
+                    <b>{money(line.grossMinor)}</b>
+                  </div>
+                ))}
+                <div>
+                  <strong>Invoice total</strong>
+                  <b>{money(bill.totalMinor)}</b>
+                </div>
+                <div>
+                  Payments applied<b>{money(summary.appliedMinor)}</b>
+                </div>
+                <div>
+                  Outstanding<b>{money(summary.outstandingMinor)}</b>
+                </div>
+              </div>
+              {summary.outstandingMinor > 0 && (
+                <small>
+                  Available to pay · {money(summary.availableMinor)}{' '}
+                  {summary.overdueMinor > 0 ? ' · Past due' : ''}
+                </small>
+              )}
+              {bill.payments.map((p) => (
+                <small key={p.ref}>
+                  {p.day} · {p.ref} · {money(p.amount)} · {p.state}
+                </small>
+              ))}
+              {pending ? (
+                <div className="gx-review">
+                  <strong>Payment check pending · {money(pending.amount)}</strong>
+                  <p>
+                    Do not retry or send a bank transfer. The electronic limit is zero until this payment is
+                    resolved.
+                  </p>
+                  {payer && (
+                    <div className="row wrap noprint">
+                      {[true, false].map((success) => (
+                        <button
+                          key={String(success)}
+                          className="btn sm"
+                          disabled={!!ask}
+                          onClick={() =>
+                            review(
+                              'Simulate ' + (success ? 'success' : 'failure') + ' for ' + pending.ref + '?',
+                              { type: 'resolve', id: bill.id, ref: pending.ref, success },
+                            )
+                          }
+                        >
+                          Simulate {success ? 'success' : 'failure'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                payer &&
+                summary.availableMinor > 0 && (
+                  <form
+                    className="gx-pay noprint"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      try {
+                        const value = parseAmount(amount)
+                        if (value > summary.availableMinor)
+                          throw Error('Amount exceeds this invoice balance.')
+                        let sequence = book.revision + 1
+                        const prefix = 'GX-' + bill.period + '-'
+                        const used = new Set(
+                          book.bills.flatMap((b) => b.payments.map((a) => a.ref.toUpperCase())),
+                        )
+                        while (used.has(prefix + sequence)) sequence++
+                        const ref = paymentReference(reference.trim() || prefix + sequence)
+                        review(
+                          'Reference ' +
+                            ref +
+                            ' · Simulate ' +
+                            money(value) +
+                            ' on ' +
+                            bill.id +
+                            (timeout ? ' with a timeout?' : '?'),
+                          {
+                            type: 'pay',
+                            id: bill.id,
+                            amount: value,
+                            timeout,
+                            ref,
+                          },
+                        )
+                      } catch (e) {
+                        setMessage(e instanceof Error ? e.message : 'Check amount.')
+                      }
+                    }}
+                  >
+                    <label className="field">
+                      Amount in LKR
+                      <input
+                        required
+                        inputMode="decimal"
+                        disabled={!!ask}
+                        value={amount}
+                        placeholder={(summary.availableMinor / 100).toFixed(2)}
+                        onChange={(e) => setAmount(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      Demo outcome
+                      <select
+                        disabled={!!ask}
+                        value={timeout ? 'timeout' : 'success'}
+                        onChange={(e) => setTimeoutMode(e.target.value === 'timeout')}
+                      >
+                        <option value="success">Confirmed</option>
+                        <option value="timeout">Timeout</option>
+                      </select>
+                    </label>
+                    <label className="field">
+                      Demo reference (optional)
+                      <input
+                        placeholder="Generate automatically"
+                        maxLength={64}
+                        disabled={!!ask}
+                        value={reference}
+                        onChange={(e) => setReference(e.target.value)}
+                      />
+                    </label>
+                    <button disabled={!!ask} className="btn gold sm">
+                      Review payment
+                    </button>
+                  </form>
+                )
+              )}
+              {(ask?.command.type === 'pay' || ask?.command.type === 'resolve') && confirmation}
+              {summary.outstandingMinor > 0 && (
+                <details className="noprint">
+                  <summary>Manual payment information</summary>
+                  <p>
+                    Use the invoice ID for matching only. Bank receipts need independent verification. No real
+                    transfer instructions or payment gateway are connected.
+                  </p>
+                </details>
+              )}
+              <small>Sample subscription only · Zero-tax demo policy · No money moves.</small>
+            </section>
+          )}
         </div>
         <section className="panel stack noprint">
           <h2>Plan & seats</h2>
@@ -453,6 +599,12 @@ function Billing({ account, roster }: { account: Account; roster: number }) {
             employee self-service accounts are excluded. This quote uses approved counts, not login frequency.
             Changes take effect today in Sri Lanka. Previous bills stay fixed.
           </small>
+          <Forecast
+            key={today + '-' + book.revision + '-' + roster}
+            book={book}
+            today={today}
+            roster={roster}
+          />
           {payer && (
             <div className="row wrap">
               {roster !== plan.seats && (

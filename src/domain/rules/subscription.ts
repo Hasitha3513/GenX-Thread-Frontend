@@ -33,10 +33,10 @@ const invoice = z
     payments: z.array(attempt),
   })
   .strict()
-type Bill = z.infer<typeof invoice>
+export type Bill = z.infer<typeof invoice>
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 const numberFor = (period: string) => 'GX-HMTP-' + period.replace('-', '')
-function shift(month: string, offset: number) {
+export function shift(month: string, offset: number) {
   return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + offset, 1))
     .toISOString()
     .slice(0, 7)
@@ -61,6 +61,7 @@ export const subscription = z
   .refine((s) => {
     const refs = new Set<string>()
     return (
+      s.assignments[0]?.day === s.bills.at(-1)?.period + '-01' &&
       s.assignments.every((a, i) => !i || a.day > (s.assignments[i - 1]?.day || '')) &&
       s.bills.every((b, i) => {
         const prev = s.bills[i - 1]
@@ -97,6 +98,15 @@ export function member(user: Identity | null | undefined, branch: string, book: 
   const role = candidate(user, branch)
   return role === 'payer' && (!book.payer || book.payer.expires <= today) ? null : role
 }
+export function paymentReference(input: string) {
+  const ref = input.trim()
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(ref))
+    throw Error(
+      'Use a payment reference of 1–64 letters, digits, underscores or hyphens starting with a letter or digit.',
+    )
+  return ref.toUpperCase()
+}
+
 export function parseAmount(text: string) {
   const match = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(text.trim())
   if (!match) throw Error('Enter a positive amount with up to two decimals.')
@@ -258,12 +268,13 @@ export function change(book: Book, actor: Identity, branch: string, cmd: Command
       if (p.exposureMinor) throw Error('Await the original payment result.')
       if (!Number.isSafeInteger(cmd.amount) || cmd.amount <= 0 || cmd.amount > p.availableMinor)
         throw Error('Enter an amount within the available balance.')
-      if (data.bills.some((i) => i.payments.some((a) => a.ref === cmd.ref)))
+      const ref = paymentReference(cmd.ref)
+      if (data.bills.some((i) => i.payments.some((a) => a.ref.toUpperCase() === ref)))
         throw Error('Payment reference already used.')
       b.payments.push({
         amount: cmd.amount,
         day: today,
-        ref: cmd.ref,
+        ref,
         state: cmd.timeout ? 'UNKNOWN' : 'CONFIRMED',
       })
       detail = cmd.timeout ? 'Payment awaiting evidence' : 'Payment confirmed'
@@ -273,7 +284,7 @@ export function change(book: Book, actor: Identity, branch: string, cmd: Command
       a.state = cmd.success ? 'CONFIRMED' : 'FAILED'
       detail = cmd.success ? 'Provider success confirmed' : 'Provider failure confirmed'
     }
-    detail += ' · ' + b.id + ' · ' + cmd.ref
+    detail += ' · ' + b.id + ' · ' + (cmd.type === 'pay' ? paymentReference(cmd.ref) : cmd.ref)
   }
   data.revision++
   data.events.unshift({
