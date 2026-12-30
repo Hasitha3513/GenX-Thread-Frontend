@@ -10,11 +10,13 @@ export function decide(
   if (entry === 'login' && signedIn) return { type: 'redirect', to: staff ? landing : '/account/' }
   if ((entry === 'account' || entry === 'erp') && !signedIn) {
     const next =
-      entry === 'erp' && hash === '#settings/access'
-        ? '?next=access'
-        : entry === 'erp' && hash === '#settings/seasons'
-          ? '?next=seasons'
-          : ''
+      entry === 'erp' && hash === '#subscription'
+        ? '?next=subscription'
+        : entry === 'erp' && hash === '#settings/access'
+          ? '?next=access'
+          : entry === 'erp' && hash === '#settings/seasons'
+            ? '?next=seasons'
+            : ''
     return { type: 'redirect', to: '/login/' + next }
   }
   if (entry === 'erp' && !staff) return { type: 'denied' }

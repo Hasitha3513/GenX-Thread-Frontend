@@ -1,3 +1,4 @@
+import { companyCode, resolveCompanyLogin } from '../../domain/rules/companyLogin'
 import { useState } from 'react'
 import { Eye, EyeOff, ShoppingCart, UserRound, Warehouse } from 'lucide-react'
 import { useForm } from 'react-hook-form'
@@ -16,10 +17,18 @@ export default function Login() {
     [visible, eye] = useState(false)
   const {
     register,
+    watch,
     handleSubmit,
     formState: { errors },
   } = useForm<Credentials>({ resolver: zodResolver(credentials) })
-  function submit({ username: id, password }: Credentials) {
+  const typed = watch('username') || ''
+  const resolved = resolveCompanyLogin(typed)
+  function submit({ username, password }: Credentials) {
+    const id = resolveCompanyLogin(username)
+    if (!id) {
+      warn('Use Username.HMTP for staff or customer for the store. Check the company code.')
+      return
+    }
     if (credentialsMatch(id, password)) signIn(id)
     else
       warn(
@@ -47,7 +56,10 @@ export default function Login() {
         </a>
         <h1>Sign in</h1>
         <BranchSelector />
-        <p>Customers can track orders. Staff go directly to their ERP workspace.</p>
+        <p>
+          Staff sign in with Username.{companyCode}, for example admin.{companyCode}. Store customers use
+          customer.
+        </p>
         <form className="stack" noValidate onSubmit={handleSubmit(submit)} autoComplete="off">
           <label className="field">
             Username
@@ -60,6 +72,11 @@ export default function Login() {
               autoComplete="off"
             />
           </label>
+          <div aria-live="polite">
+            {resolved && resolved !== 'customer' && (
+              <strong>Heavy Machinery Tyre Point · {companyCode}</strong>
+            )}
+          </div>
           <div className="field">
             <label htmlFor="login-password">Password</label>
             <div className="password">

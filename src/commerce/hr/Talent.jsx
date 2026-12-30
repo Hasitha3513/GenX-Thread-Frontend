@@ -128,7 +128,7 @@ export function Records() {
             </a>
           </div>
           <small>
-            Use the assigned username and Demo123 in a separate browser tab. Only sample identities and
+            Append .HMTP to the assigned username and use Demo123 in a separate browser tab. Only sample identities and
             payroll data belong here.
           </small>
           <Table

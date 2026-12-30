@@ -86,7 +86,7 @@ def exercise(browser, width):
         submit('Record remittance')
         p.evaluate("sessionStorage.removeItem('hmtp:session')")
         go('/login/')
-        p.get_by_placeholder('Demo username').fill('staff-worker')
+        p.get_by_placeholder('Demo username').fill('staff-worker.HMTP')
         p.get_by_placeholder('Demo password').fill('Demo123')
         click('Sign in')
         p.wait_for_url('**/erp/**')

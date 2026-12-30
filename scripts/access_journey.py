@@ -15,7 +15,7 @@ def exercise(browser, width):
 
     def login(page, name):
         page.goto(base+'/login/')
-        page.get_by_placeholder('Demo username').fill(name)
+        page.get_by_placeholder('Demo username').fill(name+'.HMTP')
         page.get_by_placeholder('Demo password').fill('Demo123')
         page.get_by_role('button',name='Sign in',exact=True).click()
 

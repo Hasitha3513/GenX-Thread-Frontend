@@ -71,7 +71,7 @@ function AccessEditor({ account, selected }) {
       command(data.note),
       account
         ? 'Access updated. Sign in again to apply changes.'
-        : 'Created staff-' + login.trim().toLowerCase() + ' · Demo password Demo123',
+        : 'Created staff-' + login.trim().toLowerCase() + '.HMTP · Demo password Demo123',
     )
   }
   const input = (key, title, type) => (
@@ -171,7 +171,7 @@ function AccessEditor({ account, selected }) {
           />
         </div>
         <small>
-          Demo login <b>{account?.login || 'staff-' + (login.toLowerCase() || '…')}</b> · Password{' '}
+          Demo login <b>{account?.login || 'staff-' + (login.toLowerCase() || '…')}.HMTP</b> · Password{' '}
           <b>Demo123</b>. Role changes start in view-only mode.
         </small>
         <h3>

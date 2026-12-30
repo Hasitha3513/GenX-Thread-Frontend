@@ -30,7 +30,7 @@ def exercise(browser, width):
         await_font = page.evaluate('document.fonts.ready.then(()=>true)')
         assert await_font
         audit('sign in')
-        page.get_by_placeholder('Demo username').fill('admin')
+        page.get_by_placeholder('Demo username').fill('admin.HMTP')
         page.get_by_placeholder('Demo password').fill('Demo123')
         page.keyboard.press('Enter')
         page.wait_for_url('**/erp/#settings/access')
