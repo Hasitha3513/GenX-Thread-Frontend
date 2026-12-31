@@ -1,3 +1,4 @@
+import { purchaseLiability, purchasePayable } from '../domain/rules/purchaseMatching.js'
 import { properties, batchInfo } from './tyres/actions.js'
 import { batchBlocked, visibleGroup } from '../tyreProfile.js'
 import { checkPickup } from './review/shop.js'
@@ -61,7 +62,8 @@ export const payable = (db, d) =>
     db.cheques.filter((c) => c.doc === d.id && held(c)),
     (c) => c.amount,
   )
-export const openBalance = (d) => (d.status === 'Cancelled' || d.type === 'Quote' ? 0 : d.total - d.paid)
+export const openBalance = (d) =>
+  d.status === 'Cancelled' || d.type === 'Quote' ? 0 : purchaseLiability(d) - d.paid
 export const stages = ['Placed', 'Confirmed', 'Ready', 'Completed']
 export const unitsLeft = (db, d, l) =>
   l.qty -
@@ -151,7 +153,7 @@ function post(db, u, a, day, approved = false) {
   }
   const accessChange =
     type === 'operation' &&
-    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service'].includes(
+    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service', 'Record employment end'].includes(
       a.op,
     )
   check(day > db.closedThrough || type === 'period' || accessChange, 'Accounting period closed.')
@@ -369,6 +371,11 @@ function post(db, u, a, day, approved = false) {
       note: src.note || '',
       expiry: src.expiry || '',
       source: src.source || '',
+      issuedParties: {
+        issuer: { name: db.settings.name, address: db.settings.address, phone: db.settings.phone },
+        party: { name: party.name, address: online ? src.address || '' : party.address || '', phone: online ? src.phone : party.phone || '' },
+      },
+      ...(buy && src.matching === 'Strict' ? { matching: 'Strict', matchedTotal: 0 } : {}),
     }
     if (quote) {
       doc.source = quote.id
@@ -1079,7 +1086,7 @@ function post(db, u, a, day, approved = false) {
       event = 'Goods received'
     } else if (['paySale', 'payPO'].includes(type)) {
       check(
-        (sale && type === 'paySale') || (purchase && d.status === 'Received' && type === 'payPO'),
+        (sale && type === 'paySale') || (purchase && purchasePayable(d) && type === 'payPO'),
         'Payment unavailable.',
       )
       if (isTransferOrder(d)) {

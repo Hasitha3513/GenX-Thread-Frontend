@@ -1,3 +1,4 @@
+import { strictPurchase } from '../domain/rules/purchaseMatching.js'
 import { costOf } from './batches.js'
 export const journalAccounts = [
   'Operating expenses',
@@ -89,14 +90,23 @@ export function ledger(db, from = '', to = '9999') {
     if (d.type === 'Purchase')
       for (const grn of d.receipts || []) {
         pair(grn.date, d.id, inventory, 'Goods received clearing', grn.value, grn.id)
-        if (d.status === 'Received')
+        if (d.status === 'Received' && !strictPurchase(d))
           pair(d.receivedOn, d.id, 'Goods received clearing', inventory, grn.value, grn.id + ' · cleared')
       }
-    if (d.type === 'Purchase' && d.status === 'Received') {
+    if (d.type === 'Purchase' && d.status === 'Received' && !strictPurchase(d)) {
       const date = d.receivedOn || d.date,
         tax = d.bill?.tax || 0
       pair(date, d.id, inventory, ap, d.total - tax, d.name)
       pair(date, d.id, 'Input tax', ap, tax, d.name)
+    }
+  }
+  for (const r of db.ops || []) {
+    if (r.kind === 'supplierBill' && r.approvedOn) {
+      const d = db.docs.find((x) => x.id === r.po)
+      if (d && strictPurchase(d)) {
+        pair(r.approvedOn, d.id, 'Goods received clearing', ap, r.base, r.bill)
+        pair(r.approvedOn, d.id, 'Input tax', ap, r.tax, r.bill)
+      }
     }
   }
   for (const c of db.cash) {

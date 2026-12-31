@@ -1,3 +1,4 @@
+import { strictPurchase, purchasePayable } from '../domain/rules/purchaseMatching.js'
 import { LotFields, CategorySelect } from './tyres/Management'
 import { belongs, groupPath } from '../tyreProfile.js'
 import { isTransferOrder, awaitingTransfer, pickupBlock, canConvertPickup, terms, addDays } from './orders.js'
@@ -196,6 +197,7 @@ export function CreateDoc({ kind, initial }) {
           />
         )}
       </div>
+      {purchase && <Field title="Supplier invoice recognition" name="matching" options={[["Legacy", "Full receipt (existing workflow)"], ["Strict", "Independent invoice matching (GRNI)"]]} defaultValue="Legacy" />}
       {sale && (
         <Field
           title="Sales agent (optional)"
@@ -461,15 +463,15 @@ export function Document({ id }) {
       </div>
       <div className="two">
         <div>
-          <strong>{db.settings.name}</strong>
-          <small>{db.settings.address}</small>
-          <small>{db.settings.phone}</small>
+          <strong>{d.issuedParties?.issuer.name ?? db.settings.name}</strong>
+          <small>{d.issuedParties?.issuer.address ?? db.settings.address}</small>
+          <small>{d.issuedParties?.issuer.phone ?? db.settings.phone}</small>
         </div>
         <div>
           <small>{purchase ? 'Supplier' : tr('Customer')}</small>
-          <strong>{d.name}</strong>
-          <small>{d.phone}</small>
-          <small>{d.address}</small>
+          <strong>{d.issuedParties?.party.name ?? d.name}</strong>
+          <small>{d.issuedParties?.party.phone ?? d.phone}</small>
+          <small>{d.issuedParties?.party.address ?? d.address}</small>
         </div>
       </div>
       <div className="between wrap">
@@ -520,6 +522,7 @@ export function Document({ id }) {
           )}
         </div>
       )}
+      {strictPurchase(d) && !cancelled && <div className="hint"><b>Independent invoice matching</b><small>Approved supplier invoices: {money(d.matchedTotal || 0)} · Remaining order commitment is not a payable. Approve matching through Supply desk.</small>{canOpen(user.role, 'sourcing', db) && <a className="link noprint" href="/erp/#sourcing">Supply desk</a>}</div>}
       {d.dueDate && !cancelled && (
         <div className="hint">
           Credit due {d.dueDate} · Balance {money(openBalance(d))}
@@ -631,7 +634,7 @@ export function Document({ id }) {
               action('fulfil', 'Mark ' + stages[stages.indexOf(d.status) + 1].toLowerCase())}
           </>
         )}
-        {(sale || d.status === 'Received') &&
+        {(sale || purchasePayable(d)) &&
           payable(db, d) > 0 &&
           (isTransferOrder(d)
             ? canVerifyTransfer(user) && action('paySale', 'Verify bank transfer', true)

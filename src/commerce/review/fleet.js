@@ -1,3 +1,4 @@
+import { purchaseLiability } from '../../domain/rules/purchaseMatching.js'
 import { batchBlocked } from '../../tyreProfile.js'
 import {
   amount,
@@ -457,7 +458,7 @@ export const fleetActions = {
       else {
         const d = get(received(db), a.target)
         ensure(
-          a.mode === 'Offset' && d.party === r.party && d.total - d.paid >= r.value,
+          a.mode === 'Offset' && d.party === r.party && purchaseLiability(d) - d.paid >= r.value,
           'Choose an open bill with sufficient balance for the same supplier.',
         )
         d.paid += r.value

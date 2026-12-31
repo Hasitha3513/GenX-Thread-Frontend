@@ -1,0 +1,95 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { seed, transact, openBalance } from '../src/commerce/domain.js'
+import { ledger, trial } from '../src/commerce/books.js'
+import { records } from '../src/commerce/suite/core.js'
+import { supplierLedger } from '../src/commerce/suite/counter.js'
+import { payables } from '../src/commerce/suite/finance.js'
+import { taxRegister } from '../src/commerce/billing.js'
+const day = '2026-12-30'
+function setup() {
+  let db = seed()
+  const roles = { admin: 'Manager', accounts: 'Accounts', stock: 'Inventory', hr: 'HR', sales: 'Sales' }
+  const post = (a, id = 'admin', date = day) => {
+    const res = transact(db, { id, role: roles[id] }, a, date)
+    db = res.db
+    return res.ref
+  }
+  const op = (op, a = {}, id, date) => post({ type: 'operation', op, ...a }, id, date)
+  return { get db() { return db }, post, op }
+}
+test('ERP-Standard T01: strict PO recognizes accepted stock, disputed invoice hold, independent approval and partial payment', () => {
+  const s = setup()
+  const sku = s.db.products[0].id, party = s.db.suppliers[0].id
+  const id = s.post({ type: 'Purchase', party, matching: 'Strict', lines: [{ id: sku, qty: 10, price: 600 }] }, 'stock')
+  const doc = () => s.db.docs.find(x => x.id === id)
+  s.post({ type: 'order', id }, 'stock')
+  s.post({ type: 'receive', id, receipt: { [sku]: 8 } }, 'stock')
+  assert.equal(openBalance(doc()), 0)
+  let entries = ledger(s.db).filter(x => x.ref === id)
+  assert.equal(entries.find(x => x.credit === 'Goods received clearing').amount, 4800)
+  assert.equal(entries.filter(x => x.credit === 'Trade payables').length, 0)
+  const bill = s.op('Match supplier bill', { line: id + '|' + sku, bill: 'INV-100', qty: 10, price: 600 }, 'accounts')
+  assert.throws(() => s.op('Approve supplier invoice', { id: bill, note: 'Checked' }), /unmatched|dispute/i)
+  assert.throws(() => s.post({ type: 'payPO', id, amount: 3000, method: 'Cash' }, 'accounts'))
+  s.op('Correct supplier bill', { id: bill, price: 600, qty: 8, note: 'Corrected invoice' }, 'accounts')
+  assert.throws(() => s.op('Approve supplier invoice', { id: bill, note: 'Checked' }, 'accounts'), /independent/i)
+  s.op('Approve supplier invoice', { id: bill, note: 'Checked' })
+  assert.equal(openBalance(doc()), 4800)
+  assert.equal(doc().status, 'Partial')
+  assert.equal(doc().lines[0].qty - doc().lines[0].received, 2)
+  s.post({ type: 'payPO', id, amount: 3000, method: 'Cash' }, 'accounts')
+  assert.equal(openBalance(doc()), 1800)
+  assert.throws(() => s.post({ type: 'payPO', id, amount: 1801, method: 'Cash' }, 'accounts'))
+  assert.throws(() => s.op('Approve supplier invoice', { id: bill, note: 'Replay' }))
+  assert.equal(supplierLedger(s.db, party).filter(x => x.ref === id).at(-1).amount, -3000)
+  assert.equal(payables(s.db, day).find(x => x.id === id).amount, 1800)
+  entries = ledger(s.db).filter(x => x.ref === id)
+  const t = trial(entries)
+  assert.equal(t.find(x => x.name === 'Trade payables').credit, 1800)
+  assert.equal(t.find(x => x.name === 'Goods received clearing').credit, 0)
+  assert.equal(t.find(x => x.name === 'Inventory').debit, 4800)
+})
+test('Strict PO apportions original VAT across separately approved bills and rejects reused invoice reference', () => {
+  const s = setup(), sku = s.db.products[0].id, party = s.db.suppliers[0].id
+  s.post({ type: 'taxRule', id: 'VAT', name: 'VAT', rate: 18, base: 100, enabled: true })
+  const id = s.post({ type: 'Purchase', party, matching: 'Strict', lines: [{ id: sku, qty: 3, price: 101 }] }, 'stock')
+  s.post({ type: 'order', id }, 'stock')
+  s.post({ type: 'receive', id, receipt: { [sku]: 3 } }, 'stock')
+  for (const [qty, ref] of [[1, 'V-1'], [2, 'V-2']]) {
+    const bill = s.op('Match supplier bill', { line: id + '|' + sku, bill: ref, qty, price: 101 }, 'accounts')
+    s.op('Approve supplier invoice', { id: bill, note: 'Approved' })
+  }
+  const d = s.db.docs.find(x => x.id === id)
+  assert.equal(openBalance(d), d.total)
+  assert.equal(taxRegister(s.db).filter(x => x.ref === id).reduce((n, x) => n + x.amount, 0), d.bill.tax)
+  const id2 = s.post({ type: 'Purchase', party, matching: 'Strict', lines: [{ id: sku, qty: 1, price: 101 }] })
+  s.post({ type: 'order', id: id2 })
+  s.post({ type: 'receive', id: id2, receipt: { [sku]: 1 } })
+  assert.throws(() => s.op('Match supplier bill', { line: id2 + '|' + sku, bill: 'V-1', qty: 1, price: 101 }), /duplicate|already/i)
+})
+test('New issued invoices keep issuer and party print address after contact or settings edits', () => {
+  const s = setup(), customer = s.db.customers[0], p = s.db.products[0]
+  const old = structuredClone(s.db.settings)
+  const id = s.post({ type: 'Sale', party: customer.id, method: 'Cash', lines: [{ id: p.id, qty: 1 }] })
+  const original = s.db.docs.find(x => x.id === id).issuedParties
+  assert.equal(original.issuer.address, old.address)
+  assert.equal(original.party.address, customer.address)
+  s.post({ type: 'settings', ...old, address: 'Changed synthetic address' })
+  s.post({ type: 'customer', ...customer, address: 'Different synthetic address' })
+  assert.deepEqual(s.db.docs.find(x => x.id === id).issuedParties, original)
+})
+test('Employment end can revoke access with outstanding asset recovery without silently closing recovery tasks', () => {
+  const s = setup()
+  const employee = s.op('Save employment', { code: 'ERP-TEST', name: 'Sample', department: 'Operations', title: 'Fitter', site: 'Yard', contract: 'Permanent', basis: 'Monthly', joined: '2026-10-01', from: '2026-10', salary: 100000, rate: 500, standard: 8, allowance: 0, roster: 'Day', note: 'Demo' }, 'hr')
+  s.op('Enable self service', { id: employee, login: 'synthetic-exit' })
+  const asset = s.op('Open HR task', { employee, record: 'Asset', title: 'Toolbox', owner: 'HR', due: day, note: 'Custody unresolved' })
+  assert.throws(() => s.op('Record employment end', { id: employee, exit: day, note: 'End' }, 'hr'))
+  s.op('Record employment end', { id: employee, exit: day, note: 'End with recovery open' })
+  assert.equal(records(s.db, 'employee').find(x => x.id === employee).exit, day)
+  assert.equal(records(s.db, 'staff').find(x => x.employee === employee).active, false)
+  assert.equal(records(s.db, 'staffFile').find(x => x.id === asset).closed, undefined)
+  assert.throws(() => s.op('Enable self service', { id: employee, login: 'synthetic-reopen' }))
+  s.op('Close HR task', { id: asset, note: 'Recovered independently' })
+  assert.equal(records(s.db, 'staffFile').find(x => x.id === asset).closed, day)
+})

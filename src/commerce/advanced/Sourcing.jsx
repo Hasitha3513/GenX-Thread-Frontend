@@ -20,6 +20,7 @@ import {
   Button,
   Inputs,
 } from './Board'
+import { strictPurchase } from '../../domain/rules/purchaseMatching.js'
 import { branchKey, branchName, matchRows, containerCost } from './sourcing'
 import { branches } from '../suite/management'
 const lotFields = (db) => db.batches.filter((x) => x.depot && !batchBlocked(x))
@@ -117,11 +118,11 @@ function Matching() {
         rows={ls.map((x) => [x.id, money(x.price), x.ordered, x.received, x.billed, money(x.open * x.price)])}
       />
       <Table
-        headers="ID|Invoice|PO|SKU|Matched|Disputed"
-        rows={records(db, 'supplierBill').map((x) => [x.id, x.bill, x.po, x.sku, x.matched, x.variance])}
-        actions={([id, , , , , v]) =>
-          !!v &&
+        headers="ID|Invoice|PO|SKU|Matched|Disputed|Approval"
+        rows={records(db, 'supplierBill').map((x) => [x.id, x.bill, x.po, x.sku, x.matched, x.variance, x.approvedOn ? 'Approved' : strictPurchase(db.docs.find(d => d.id === x.po) || {}) ? 'Pending' : 'Full receipt policy'])}
+        actions={([id, , , , , v, approval]) =>
           ok && (
+            approval === 'Pending' && !v ? <Act op="Approve supplier invoice" params={{ id }} fields={[txt('note', 'Independent approval evidence')]} /> : !!v && (
             <>
               <Act op="Recheck bill" params={{ id }} />
               <Act
@@ -134,7 +135,7 @@ function Matching() {
                 ]}
               />
             </>
-          )
+          ))
         }
       />
     </>

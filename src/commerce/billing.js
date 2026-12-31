@@ -1,3 +1,4 @@
+import { strictPurchase } from '../domain/rules/purchaseMatching.js'
 // Whole-LKR demo pricing. Allocate cumulative differences so the last returned unit
 // never gains or loses a rounding rupee. Freight is excluded from the merchandise base.
 export const initialTaxes = () => [
@@ -123,9 +124,11 @@ export function taxRegister(db, from = '', to = '9999') {
   }
   for (const d of db.docs) {
     if (d.type === 'Sale' && d.status === 'Completed') record(d.id, d.completed || d.date, d.bill?.charges)
-    if (d.type === 'Purchase' && d.status === 'Received')
+    if (d.type === 'Purchase' && d.status === 'Received' && !strictPurchase(d))
       record(d.id, d.receivedOn || d.date, d.bill?.charges, true)
   }
+  for (const r of db.ops || [])
+    if (r.kind === 'supplierBill' && r.approvedOn) record(r.po, r.approvedOn, r.charges, true)
   for (const r of db.ops || [])
     if (r.kind === 'rma' && r.credited && r.tax)
       record(

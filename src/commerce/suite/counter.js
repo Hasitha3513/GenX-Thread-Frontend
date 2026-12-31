@@ -1,3 +1,4 @@
+import { strictPurchase, purchasePayable, purchaseLiability } from '../../domain/rules/purchaseMatching.js'
 import { priceFor } from './crm.js'
 import { records, total, ensure, get, amount, required, date, finance, selling, review } from './core.js'
 export const drawer = (db, id) => records(db, 'shift').find((x) => x.user === id && x.status === 'Open')
@@ -26,17 +27,15 @@ export const handed = (db, id) =>
   )
 export const received = (db) => db.docs.filter((d) => d.type === 'Purchase' && d.status === 'Received')
 export function supplierLedger(db, party) {
-  const orders = received(db).filter((d) => d.party === party)
+  const orders = db.docs.filter((d) => d.party === party && purchasePayable(d))
   const refs = new Set(orders.map((d) => d.id))
   let balance = 0
   return [
-    ...orders.map((d) => ({
-      date: d.receivedOn || d.date,
-      id: d.id,
-      ref: d.id,
-      label: 'Goods received',
-      amount: d.total,
-    })),
+    ...orders.flatMap((d) => strictPurchase(d)
+      ? records(db, 'supplierBill').filter((r) => r.po === d.id && r.approvedOn).map((r) => ({
+          date: r.approvedOn, id: r.id, ref: d.id, label: 'Approved invoice · ' + r.bill, amount: r.total,
+        }))
+      : [{ date: d.receivedOn || d.date, id: d.id, ref: d.id, label: 'Goods received', amount: d.total }]),
     ...db.cash
       .filter((c) => refs.has(c.ref) && c.category === 'Procurement')
       .map((c) => ({ ...c, label: c.method })),
@@ -90,7 +89,7 @@ export const counterActions = {
       })
     },
   ],
-  'Accept variance': [[], ({ find, u, day }) => review(find('shift'), u, day, 'Reviewed')],
+  'Accept variance': [[], ({ find, u, day }) => { const row = find('shift'); ensure(row.user !== u.id, 'Independent till review required.'); return review(row, u, day, 'Reviewed') }],
   'Hold bill': [
     selling,
     ({ db, a, add }) => {
@@ -233,7 +232,7 @@ export const counterActions = {
       const qty = amount(a.qty, 1, b[a.place]),
         value = l.price * qty
       ensure(!d.bill?.tax, 'Use a separate supplier tax adjustment for taxed purchases.')
-      ensure(value <= d.total - d.paid, 'Return cannot exceed the unpaid purchase balance.')
+      ensure(value <= purchaseLiability(d) - d.paid, 'Return cannot exceed the unpaid recognized purchase balance.')
       const row = add(
         'supplierReturn',
         { ref: d.id, amount: value, qty, reason: required(a.reason), batch: b.id },

@@ -1,3 +1,4 @@
+import { purchasePayable, purchaseLiability } from '../../domain/rules/purchaseMatching.js'
 import { free } from '../suite/crm.js'
 import { lineShare } from '../billing.js'
 import { batchValue } from '../batches.js'
@@ -8,8 +9,8 @@ export function reports(db, from, to) {
   const docs = db.docs.filter(within)
   const dues = (type) =>
     db.docs
-      .filter((d) => d.type === type && openBalance(d) > 0 && (type === 'Sale' || d.status === 'Received'))
-      .map((d) => [d.id, d.name, d.date, d.total, d.paid, openBalance(d)])
+      .filter((d) => d.type === type && openBalance(d) > 0 && (type === 'Sale' || purchasePayable(d)))
+      .map((d) => [d.id, d.name, d.date, purchaseLiability(d), d.paid, openBalance(d)])
   const dueCols = ['Document', 'Party', 'Date', 'Total', 'Paid or credited', 'Outstanding']
   const products = db.products
   const byItem = products

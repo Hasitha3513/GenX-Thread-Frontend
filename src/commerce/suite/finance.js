@@ -2,7 +2,7 @@ import { records, total, get, amount, required, date, choice, finance, review, e
 import { ledger, trial } from '../books.js'
 import { lineShare } from '../billing.js'
 import { sliceParts } from '../batches.js'
-import { received } from './counter.js'
+import { purchaseLiability, purchasePayable } from '../../domain/rules/purchaseMatching.js'
 import { addDays } from '../orders.js'
 export const assetAccounts = [
   'Supplier credits',
@@ -127,8 +127,8 @@ export function sheet(db, asOf = '9999') {
   return { grouped, totals, earnings, cash: grouped.Assets.find(([k]) => k === 'Cash & bank')?.[1] || 0 }
 }
 export function payables(db, day) {
-  return received(db)
-    .filter((d) => d.total > d.paid)
+  return db.docs
+    .filter((d) => purchasePayable(d) && purchaseLiability(d) > d.paid)
     .map((d) => {
       const due = d.payBy || addDays(d.receivedOn || d.date, policies(db).terms),
         late = days(due, day)
@@ -137,7 +137,7 @@ export function payables(db, day) {
         name: d.name,
         due,
         late,
-        amount: d.total - d.paid,
+        amount: purchaseLiability(d) - d.paid,
         band:
           late <= 0 ? 'Current' : late <= 30 ? '1–30' : late <= 60 ? '31–60' : late <= 90 ? '61–90' : '91+',
       }

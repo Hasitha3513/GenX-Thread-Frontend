@@ -144,6 +144,32 @@ export const talentActions = {
       return Object.assign(s, { active: false, reason: required(a.note) })
     },
   ],
+  'Record employment end': [
+    [],
+    ({ find, a, rows, day, add, u }) => {
+      const p = find('employee')
+      const exit = date(a.exit, p.joined, day)
+      ensure(!p.exit && p.code, 'Set up HR terms first.')
+      ensure(
+        !rows('attendance').some((x) => x.employee === p.id && x.shift > exit) &&
+          !rows('payroll').some((x) => x.employee === p.id && x.period > periodOf(exit)),
+        'Resolve later attendance or payroll first.',
+      )
+      const reason = required(a.note)
+      for (const s of rows('staff').filter((x) => x.employee === p.id)) {
+        s.active = false
+        s.accessVersion = (s.accessVersion || 0) + 1
+      }
+      for (const plan of rows('roster').filter((x) => x.employee === p.id && x.end > exit)) {
+        if (plan.start > exit) plan.cancelled = day
+        else { plan.originalEnd = plan.end; plan.end = exit }
+      }
+      // Keep outstanding financial and custody evidence available to authorized reviewers.
+      const outstanding = rows('staffFile').filter((x) => x.employee === p.id && !x.closed).map((x) => x.id)
+      add('employmentEnd', { employee: p.id, exit, reason, outstanding, recordedBy: u.id }, 'EXIT')
+      return Object.assign(p, { exit, reason })
+    },
+  ],
   'Exit employee': [
     [],
     ({ db, find, a, rows, day }) => {

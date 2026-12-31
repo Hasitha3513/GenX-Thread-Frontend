@@ -157,6 +157,12 @@ export function Records() {
                       />
                     )}
                     <Act
+                      op="Record employment end"
+                      params={{ id }}
+                      fields={[when('exit', 'Last working day'), note('Reason for immediate access revocation')]}
+                      info={<p>Revoke ERP and employee portal access now. Unresolved custody, loans and final settlement remain open for authorized recovery.</p>}
+                    />
+                    <Act
                       op="Exit employee"
                       params={{ id }}
                       fields={[

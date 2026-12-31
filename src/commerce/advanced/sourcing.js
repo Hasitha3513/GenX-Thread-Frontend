@@ -1,3 +1,5 @@
+import { strictPurchase } from '../../domain/rules/purchaseMatching.js'
+import { lineShare } from '../billing.js'
 import { batchBlocked } from '../../tyreProfile.js'
 import { get, ensure, amount, required, records, total, date, supply, finance } from '../suite/core.js'
 import { branches } from '../suite/management.js'
@@ -183,6 +185,13 @@ export const sourcingActions = {
         !rows('supplierBill').some((x) => x.party === l.party && x.bill === bill && x.sku === l.sku),
         'Duplicate supplier bill line.',
       )
+      const po = get(db.docs, l.po)
+      if (strictPurchase(po)) {
+        ensure(
+          !rows('supplierBill').some((x) => x.party === l.party && x.bill === bill && (x.po !== l.po || x.approvedOn)),
+          'Duplicate or already approved supplier invoice reference.',
+        )
+      }
       const matched = price === l.price ? Math.min(l.open, qty) : 0
       return add(
         'supplierBill',
@@ -196,7 +205,7 @@ export const sourcingActions = {
     ({ db, a, find, day, u }) => {
       const b = find('supplierBill'),
         l = get(matchRows(db), b.po + '|' + b.sku)
-      ensure(b.variance && amount(a.price) === l.price, 'Confirm the original PO price.')
+      ensure(!b.approvedOn && b.variance && amount(a.price) === l.price, 'Confirm the original PO price.')
       const qty = amount(a.qty, 1, l.open + b.matched)
       ;(b.corrections ??= []).push({ day, user: u.id, price: b.price, qty: b.qty, note: required(a.note) })
       return Object.assign(b, { qty, price: l.price, matched: qty, variance: 0 })
@@ -204,13 +213,45 @@ export const sourcingActions = {
   ],
   'Recheck bill': [
     finance,
-    ({ db, find }) => {
+    ({ db, find, u, day }) => {
       const b = find('supplierBill'),
         l = get(matchRows(db), b.po + '|' + b.sku)
-      ensure(b.price === l.price && l.open && b.variance, 'Resolve price or receive the missing goods first.')
+      ensure(!b.approvedOn && b.price === l.price && l.open && b.variance, 'Resolve price or receive the missing goods first.')
+      ;(b.corrections ??= []).push({ day, user: u.id, price: b.price, qty: b.qty, note: 'Receipt recheck' })
       b.matched += Math.min(l.open, b.variance)
       b.variance = b.qty - b.matched
       return b
+    },
+  ],
+  'Approve supplier invoice': [
+    finance,
+    ({ db, rows, find, day, u, a }) => {
+      const selected = find('supplierBill')
+      const po = get(db.docs, selected.po)
+      ensure(strictPurchase(po), 'This purchase uses the existing full-receipt invoice policy.')
+      const group = rows('supplierBill').filter((x) => x.party === selected.party && x.bill === selected.bill)
+      ensure(
+        group.length && group.every((x) => x.po === po.id && !x.approvedOn),
+        'Invoice already approved or involves a different order.',
+      )
+      ensure(group.every((x) => x.user !== u.id && !(x.corrections || []).some((c) => c.user === u.id)), 'Independent supplier invoice review required.')
+      ensure(group.every((x) => !x.variance && x.qty === x.matched), 'Resolve all unmatched invoice quantities or disputed prices first.')
+      const note = required(a.note)
+      let recognized = 0
+      for (const row of group) {
+        const line = get(po.lines, row.sku)
+        const previous = total(rows('supplierBill').filter((x) => x.po === po.id && x.sku === row.sku && x.approvedOn), 'qty')
+        ensure(row.price === line.price && previous + row.qty <= line.received, 'Receipt quantity or price changed.')
+        const charges = (po.bill?.charges || []).map((c) => ({ ...c, amount: lineShare(po, line, c.amount, previous, row.qty) }))
+        const base = row.qty * row.price
+        const tax = total(charges, 'amount')
+        Object.assign(row, { approvedOn: day, approvedBy: u.id, note, base, tax, charges, total: base + tax })
+        recognized += row.total
+      }
+      po.matchedTotal = (po.matchedTotal || 0) + recognized
+      // A receipt can be fully paid even while the unreceived order remains open.
+      if (po.matchedTotal > po.paid) delete po.settled
+      return selected
     },
   ],
   'Receive container': [
