@@ -1,3 +1,4 @@
+import { Entitlements, AccessReviews, DocumentControls } from '../governance/Controls'
 import React, { useState } from 'react'
 import {
   Board,
@@ -200,6 +201,9 @@ export function Shared() {
           Race,
           [],
         ],
+        ['Module entitlements', 'Enable or disable selected optional branch capabilities without deleting historical records.', Entitlements, []],
+        ['Access recertification', 'Review an exact HR access grant and independently retain or revoke it.', AccessReviews, ['Accounts']],
+        ['Document retention', 'Track retention deadlines, hold releases and disposal eligibility.', DocumentControls, ['Accounts']],
         ['Staff access', 'Manage HR-linked accounts, roles and access conditions under Settings.', Staff, []],
         [
           'Change history',

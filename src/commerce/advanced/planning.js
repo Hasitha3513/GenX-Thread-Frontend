@@ -1,3 +1,4 @@
+import { moduleEnabled } from '../../domain/rules/entitlements.js'
 import {
   get,
   records,
@@ -81,6 +82,7 @@ export function scenario(db, a, day) {
 }
 export const currentTime = () => new Date(Date.now() + 19800000).toISOString().slice(11, 16)
 export function entitled(db, r, day) {
+  if (!moduleEnabled(db, 'scheduled-reports', day)) return false
   const member = records(db, 'staff').find((x) => x.id === r.recipient)
   return (
     staffStatus(db, member, day) === 'Active' &&

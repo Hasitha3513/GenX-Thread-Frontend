@@ -1,3 +1,4 @@
+import { purchaseLiability, purchasePayable } from '../../domain/rules/purchaseMatching.js'
 import { free, priceFor } from './crm.js'
 import React, { useState } from 'react'
 import { ScanLine, Trash2 } from 'lucide-react'
@@ -20,7 +21,7 @@ import { effectiveTaxes, bill } from '../billing.js'
 import { Pick, showDoc, Charges } from '../Documents'
 import { item, sellable, label } from '../domain.js'
 import { total } from './core'
-import { drawer, expectedCash, unmatched, collections, handed, received, supplierLedger } from './counter.js'
+import { drawer, expectedCash, unmatched, collections, handed, supplierLedger } from './counter.js'
 const openTill = <Act op="Open till" primary fields={[num('float', 'Opening cash · LKR', 0)]} />
 export function POS() {
   const { db, user, run, notify, show, close } = useApp()
@@ -520,14 +521,14 @@ export function Suppliers() {
   const { db, show } = useApp(),
     [party, set] = useState(db.suppliers[0]?.id)
   const rows = supplierLedger(db, party),
-    orders = received(db).filter((x) => x.party === party)
+    orders = db.docs.filter((x) => x.party === party && purchasePayable(x))
   const lots = db.batches.filter(
-    (b) => b.shop + b.depot && orders.some((d) => d.id === b.ref && d.total > d.paid),
+    (b) => b.shop + b.depot && orders.some((d) => d.id === b.ref && d.status === 'Received' && purchaseLiability(d) > d.paid),
   )
   return (
     <Desk
       title="Supplier ledger"
-      note="Purchases post on full receipt. Returns offset the outstanding supplier balance."
+      note="Full-receipt purchases recognize liability on receipt; strict purchases recognize independently approved supplier invoices. Returns offset the recognized balance."
       actions={
         <Act
           op="Supplier return"
@@ -556,7 +557,7 @@ export function Suppliers() {
       <Metrics
         items={[
           ['Payable', money(rows.at(-1)?.balance || 0)],
-          ['Purchases', money(total(orders, 'total'))],
+          ['Recognized purchases', money(total(orders, purchaseLiability))],
           ['Payments & returns', money(total(orders, 'paid'))],
         ]}
       />

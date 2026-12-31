@@ -1,3 +1,5 @@
+import { requireEntitlement } from '../../domain/rules/entitlements.js'
+import { governanceActions } from '../governance/actions.js'
 import { grants } from '../access.js'
 import { shopActions } from '../review/shop.js'
 import { records, ensure, get } from './core.js'
@@ -24,6 +26,7 @@ import { peopleActions } from '../hr/people.js'
 import { payrollActions } from '../hr/payroll.js'
 import { talentActions } from '../hr/lifecycle.js'
 const operations = {
+  ...governanceActions,
   ...talentActions,
   ...peopleActions,
   ...payrollActions,
@@ -58,6 +61,7 @@ export function roleCommands(role) {
 }
 export function operation(ctx) {
   const { db, u, a, day, next } = ctx
+  requireEntitlement(db, a.op, day)
   const entry = Object.hasOwn(operations, a.op) && operations[a.op]
   ensure(
     entry && (u.role === 'Manager' || entry[0].includes(u.role)),

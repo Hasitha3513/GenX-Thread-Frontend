@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { moduleEnabled } from '../../domain/rules/entitlements.js'
 import {
   Board,
   Entry,
@@ -79,7 +80,7 @@ function Group() {
 export function useScheduledReports() {
   const { db, user, run } = useApp()
   useEffect(() => {
-    if (user.role !== 'Manager' || !records(db, 'schedule').some((r) => r.active)) return
+    if (user.role !== 'Manager' || !moduleEnabled(db, 'scheduled-reports') || !records(db, 'schedule').some((r) => r.active)) return
     function tick() {
       if (
         !document.querySelector('[role="dialog"],dialog[open]') &&
@@ -97,6 +98,7 @@ function Reports() {
     staff = records(db, 'staff'),
     available = staff.filter((x) => entitled(db, { recipient: x.id, branch: db.branchId || 'HQ' })),
     name = (id) => staff.find((x) => x.id === id)?.login || id
+  if (!moduleEnabled(db, 'scheduled-reports')) return <p>Scheduled reports are disabled at this branch. Existing schedules are retained; report delivery is blocked.</p>
   return (
     <>
       {manager && (
@@ -150,6 +152,7 @@ function Reports() {
 function Plans() {
   const { db } = useApp(),
     products = demand(db, dateKey())
+  if (!moduleEnabled(db, 'supply-planning')) return <p>Supply scenario planning is disabled at this branch. Existing scenarios are retained.</p>
   return (
     <>
       <Table

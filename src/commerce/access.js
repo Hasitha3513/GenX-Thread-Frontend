@@ -1,3 +1,4 @@
+import { pageEntitled } from '../domain/rules/entitlements.js'
 // Presentation and local transaction policies. A server must independently authorize each real request.
 const sales = [
   'chat',
@@ -140,6 +141,7 @@ const pages = {
   ],
 }
 export function canOpen(role, page, db) {
+  if (!pageEntitled(db, page)) return false
   if (role === 'Manager') return true
   if (!Object.hasOwn(pages, role) || !pages[role].includes(page)) return false
   if (page === 'ledgers') return db?.statements?.[role.toLowerCase()] === true

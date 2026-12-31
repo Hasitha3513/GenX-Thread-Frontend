@@ -153,7 +153,7 @@ function post(db, u, a, day, approved = false) {
   }
   const accessChange =
     type === 'operation' &&
-    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service', 'Record employment end'].includes(
+    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service', 'Record employment end', 'Set module entitlement', 'Open access review', 'Decide access review', 'Cancel access review', 'Register document control', 'Place document hold', 'Release document hold', 'Request document disposal review', 'Decide document disposal review'].includes(
       a.op,
     )
   check(day > db.closedThrough || type === 'period' || accessChange, 'Accounting period closed.')
