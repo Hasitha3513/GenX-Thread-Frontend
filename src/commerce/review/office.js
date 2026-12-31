@@ -15,6 +15,7 @@ import { unmatched, collections, expectedCash } from '../suite/counter.js'
 import { assetAccounts, liabilities, policies, canReviewRequest } from '../suite/finance.js'
 import { canOpen } from '../access.js'
 import { bill, effectiveTaxes } from '../billing.js'
+import { manualAccount } from '../../domain/operations/posting.ts'
 import { journalAccounts } from '../books.js'
 import { earnings } from '../performance.js'
 import { summaryOf } from '../advanced/shared.js'
@@ -369,6 +370,7 @@ export const officeActions = {
           .map((line) => {
             const [side, code, value, centre, ...rest] = line.split(',').map((s) => s.trim())
             const account = chart(db).find((x) => x.code === code)
+            if (account) manualAccount(db, account.name)
             ensure(
               !rest.length && journalAccounts.includes(account?.name),
               'Use a manual posting code from the chart.',
@@ -410,6 +412,7 @@ export const officeActions = {
       review(r, u, day, choice(a.status, ['Approved', 'Rejected']))
       if (r.status === 'Rejected') return r
       ensure(r.posting > db.closedThrough, 'Posting period closed.')
+      for(const line of r.lines) manualAccount(db,line.account)
       const credits = r.lines.filter((l) => l.side === 'C').map((x) => ({ ...x }))
       for (const d of r.lines.filter((l) => l.side === 'D')) {
         let left = d.amount

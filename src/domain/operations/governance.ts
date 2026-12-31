@@ -374,7 +374,19 @@ export const governanceFlows: Flow[] = [
         Status: clean(d.status),
       }
     },
-    { permanent: true },
+    {
+      permanent: true,
+      apply: ({ v, active, day, u }) => {
+        for (const sign of active('M05.03').filter((x) => x.result.Document === v.document)) {
+          Object.assign(sign, {
+            status: 'Closed',
+            closed: day,
+            closedBy: u.id,
+            closingNote: 'Superseded by a new document revision',
+          })
+        }
+      },
+    },
   ),
   data(
     'M05.03',

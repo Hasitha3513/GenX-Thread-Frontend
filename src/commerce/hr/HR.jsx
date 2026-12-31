@@ -1,4 +1,5 @@
 import { ShiftSwaps } from './TimeControls'
+import OperationsDesk from '../advanced/OperationsDesk'
 import StandardWorkpapers from '../advanced/StandardWorkpapers'
 import React, { useState } from 'react'
 import { Users, CalendarDays, ArrowUpRight, CalendarCheck, Wallet, Banknote } from 'lucide-react'
@@ -260,6 +261,7 @@ export function PeopleDesk() {
     'HR files': Records,
     Reports,
     Settings: Policy,
+    ...(user.role==='HR'?{'Operations controls':()=> <OperationsDesk embedded />}:{}),
     'Standards workpapers': () => <StandardWorkpapers embedded />,
   }
   if (user.role === 'Accounts') {

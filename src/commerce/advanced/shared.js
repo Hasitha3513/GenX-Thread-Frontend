@@ -25,9 +25,10 @@ export function journalDiff(before, after) {
   return changes.map(([key, l, r]) => [
     key,
     ...[l, r].map(
-      (x) =>
-        JSON.stringify(x, (_, v) => (typeof v === 'string' && v.startsWith('data:') ? '[attachment]' : v)) ??
-        '—',
+      (x) => {
+        if (x?.kind==='control') return JSON.stringify({id:x.id,flow:x.flow,status:x.status})
+        return JSON.stringify(x, (_, v) => (typeof v === 'string' && v.startsWith('data:') ? '[attachment]' : v)) ?? '—'
+      },
     ),
   ])
 }

@@ -1,3 +1,5 @@
+import { authorized, reader, tickets } from '../../domain/operations/model.ts'
+import { flows, operationName } from '../../domain/operations/registry.ts'
 import OperationsDesk from '../advanced/OperationsDesk'
 import StandardWorkpapers from '../advanced/StandardWorkpapers'
 import { Subscription, SubscriptionNotice, useSubscription } from '../../features/subscription'
@@ -480,10 +482,10 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ subscriber, page, selected, notices, period, setPeriod, seasonal, access }) {
+function MainView({ reviewMode, subscriber, page, selected, notices, period, setPeriod, seasonal, access }) {
   const { db } = useApp()
   switch (page) {
-    case 'operations': return <OperationsDesk subscriber={subscriber} />
+    case 'operations': return <OperationsDesk key={reviewMode ? 'queue':'all'} subscriber={subscriber} initial={reviewMode?'My reviews':'Workflow'} />
     case 'standards': return <StandardWorkpapers />
     case 'serials':
       return <Serials />
@@ -623,7 +625,7 @@ function BackOffice() {
   const route =
     user.role === 'HR'
       ? 'payroll'
-      : hash === 'planning/payroll'
+      : hash === 'operations/review' ? 'operations' : hash === 'planning/payroll'
         ? 'planning'
         : seasonal || access
           ? 'settings'
@@ -682,7 +684,13 @@ function BackOffice() {
   const low = canOpen(user.role, 'inventory') ? alerts(db) : []
   const orders = db.docs.filter((d) => d.online && ['Placed', 'Confirmed', 'Ready'].includes(d.status))
   const returns = db.returns.filter((r) => r.status === 'Pending')
+  const reviews = tickets(db).filter(t=>{
+    if(t.status!=='Pending'||user.id===t.user||user.readOnly||!reader(t,user)) return false
+    const flow = flows.find(f=>f.id===t.flow)
+    return flow && authorized(flow, {...user, subscriber:subscription?.role}) && !user.denied?.includes('op:'+operationName(flow,'Review'))
+  })
   const list = [
+    ...(reviews.length?[{id:'controls-'+reviews[0].id+'-'+reviews.length,title:'Operations review',detail:reviews.length+' awaiting independent review',icon:CheckCheck,page:'operations/review'}]:[]),
     ...db.ops
       .filter((x) => x.kind === 'approval' && canReviewRequest(user, x, db, dateKey()))
       .map((x) => ({
@@ -904,7 +912,7 @@ function BackOffice() {
           {page === 'subscription' ? (
             <Subscription account={subscription} root={root} />
           ) : (
-            <MainView subscriber={subscription?.role}
+            <MainView reviewMode={hash==='operations/review'} subscriber={subscription?.role}
               key={page}
               page={page}
               seasonal={seasonal}

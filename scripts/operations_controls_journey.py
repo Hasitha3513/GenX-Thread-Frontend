@@ -14,7 +14,10 @@ def exercise(browser,width):
         p.goto(BASE+'/store/')
         p.evaluate("id=>sessionStorage.setItem('hmtp:session', id)",role)
         p.goto(BASE+'/erp/#operations')
-        expect(p.get_by_role('heading',name='Operations controls', exact=True)).to_be_visible()
+        if role=='hr':
+            p.get_by_role('button',name='Operations controls',exact=True).click()
+        else:
+            expect(p.get_by_role('heading',name='Operations controls', exact=True)).to_be_visible()
         return p
     def button(p,label):
         return p.get_by_role('button', name=label, exact=True).first
@@ -57,7 +60,12 @@ def exercise(browser,width):
         bounds(p)
         if os.environ.get('OPS_IMG'):
             p.screenshot(path=os.path.join(os.environ['OPS_IMG'],f'ops-{width}.png'))
-        p.goto(BASE+'/erp/#operations')
+        admin.goto(BASE+'/erp/#operations/review')
+        expect(admin.get_by_text('No matching requests.', exact=True)).to_be_visible()
+        hr=visit('hr')
+        choose(hr,'M14.11')
+        expect(hr.get_by_text('Restricted personnel case',exact=True)).to_be_visible()
+        bounds(hr)
         assert not errors, errors
         print(width,'role filtering, price review, posting, history and layout passed')
     finally:

@@ -457,3 +457,103 @@ test('CSV price preview rejects duplicates and stale changes. Approval updates s
   const result = approve('M32.05', { source: 'STOCK', rows: s.db.products.length }, 'stock')
   assert.equal(s.row(result).result['Unreconciled SKUs'], 0)
 })
+
+test('purchase conversion is effective, cannot be forged and freezes on order lines', () => {
+  const s = setup(),
+    { approve, close } = controls(s),
+    p = s.db.products[0]
+  const unit = approve('M03.05', { ...windowDates, label: 'Pair', factor: 2, product: p.id }, 'stock')
+  const order = (qty) =>
+    s.post(
+      {
+        type: 'Purchase',
+        party: s.db.suppliers[0].id,
+        lines: [{ id: p.id, price: 100, qty, packs: 2, unit }],
+      },
+      'stock',
+    )
+  assert.throws(() => order(2), /packs/)
+  const id = order(4)
+  close(unit, 'stock')
+  assert.throws(() => order(4))
+  assert.equal(s.doc(id).lines[0].packaging.factor, 2)
+  assert.equal(s.doc(id).total, 400)
+})
+test('approved releases, mileage and operating expense distribution post only once', () => {
+  const s = setup(),
+    { approve, submit } = controls(s)
+  const v = { total: 101, months: 3, period: today.slice(0, 7), schedule: 'ACCRUAL-A' }
+  const release = approve('M08.05', v)
+  assert.equal(s.row(release).result.Release, 33)
+  assert.equal(s.db.journals.find((j) => j.id === 'JV-' + release).amount, 33)
+  assert.throws(() => submit('M08.05', v), /Duplicate/)
+  const employee = s.op(
+    'Save employment',
+    {
+      code: 'QA-TRAVEL',
+      name: 'Employee',
+      department: 'Operations',
+      title: 'Fitter',
+      site: 'Yard',
+      contract: 'Permanent',
+      basis: 'Monthly',
+      joined: '2026-10-01',
+      from: '2026-10',
+      salary: 100000,
+      rate: 500,
+      standard: 8,
+      allowance: 0,
+      roster: 'Day',
+      note: 'Demo',
+    },
+    'hr',
+  )
+  const request = { employee, travel: today, receipt: 'M-TEST', km: 17, unit: 15, extra: 100 }
+  const mileage = approve('M13.02', request, 'hr')
+  assert.throws(() => submit('M13.02', request, 'hr'), /already/i)
+  const expense = s.db.cash.find((x) => x.ref === mileage)
+  assert.equal(expense.amount, -355)
+  const split = approve('M08.12', {
+    expense: expense.id,
+    first: 'Transport',
+    second: 'Operations',
+    share: 50,
+  })
+  assert.equal(s.row(split).result.First + s.row(split).result.Second, 355)
+})
+test('budget transfers conserve the approved pool and block overdrafts', () => {
+  const s = setup(),
+    { submit, approve } = controls(s)
+  const budget = (centre) => {
+    const id = s.op(
+      'Propose purchase budget',
+      { centre, period: dateKey(32).slice(0, 7), ceiling: 500, note: 'QA' },
+      'accounts',
+    )
+    s.op('Review purchase budget', { id, decision: 'Approved', note: 'QA' })
+    return id
+  }
+  const from = budget('Operations'),
+    to = budget('Transport')
+  approve('M11.03', { from, to, amount: 150 })
+  assert.equal(s.row(from).ceiling, 350)
+  assert.equal(s.row(to).ceiling, 650)
+  assert.throws(() => submit('M11.03', { from, to, amount: 351 }), /budget/)
+})
+test('bin putaway refuses overloaded handling units before moving any stock', () => {
+  const s = setup(),
+    { submit, approve } = controls(s),
+    product = s.db.products[0]
+  const destination = s.op(
+    'Propose warehouse bin',
+    { code: 'BIN-A', zone: 'A', capacity: 50, purpose: 'Storage', note: 'Test' },
+    'stock',
+  )
+  s.op('Review warehouse bin', { id: destination, decision: 'Approved', note: 'Test' })
+  s.post({ type: 'stock', id: product.id, qty: 4, direction: 'Add', place: 'depot', note: 'Stock check' })
+  const batch = s.db.batches.at(-1).id
+  const request = { batch, destination, unit: 'HU001', kg: 100, capacity: 110, litres: 60, volume: 50 }
+  assert.throws(() => submit('M23.02', request, 'stock'), /capacity/)
+  approve('M23.02', { ...request, volume: 100 }, 'stock')
+  assert.equal(s.db.batches.find((x) => x.id === batch).bin, 'BIN-A')
+})

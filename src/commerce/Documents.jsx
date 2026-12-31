@@ -1,4 +1,5 @@
 import { costCentres } from './suite/finance.js'
+import { unitOptions } from '../domain/operations/posting.ts'
 import { strictPurchase, purchasePayable } from '../domain/rules/purchaseMatching.js'
 import { LotFields, CategorySelect } from './tyres/Management'
 import { belongs, groupPath } from '../tyreProfile.js'
@@ -220,14 +221,21 @@ export function CreateDoc({ kind, initial }) {
       {lines.map((l) => (
         <div className="edit-line" key={l.id}>
           <Photo p={item(db, l.id)} />
+          {purchase && unitOptions(db,l.id,dateKey()).length>0 && <Field
+            title="Order unit" value={l.unit||''}
+            options={[[ '', 'Single tyre' ], ...unitOptions(db,l.id,dateKey()).map(t=>[t.id,t.values.label+' × '+t.values.factor])]}
+            onChange={e=>{
+              const t=unitOptions(db,l.id,dateKey()).find(x=>x.id===e.target.value)
+              modify(l.id,{unit:t?.id,factor:Number(t?.values.factor||1),packs:1,qty:Number(t?.values.factor||1)})
+            }}/>}
           <Field
-            title="Qty"
+            title={l.unit ? "Packs · "+l.qty+" tyres" : "Qty"}
             type="number"
             required
             min="1"
             max={sale ? stock(item(db, l.id)) : 999}
-            value={l.qty}
-            onChange={(e) => modify(l.id, { qty: e.target.value })}
+            value={l.unit ? l.packs : l.qty}
+            onChange={(e) => modify(l.id, l.unit ? {packs:e.target.value,qty:Number(e.target.value)*l.factor} : { qty: e.target.value })}
           />
           <Field
             title={purchase ? 'Unit cost' : 'Unit price'}
@@ -554,6 +562,7 @@ export function Document({ id }) {
           {cancelled ? 'Cancelled' : awaitingTransfer(d) ? 'Awaiting verification' : 'Settled'}
         </p>
       )}
+      {purchase && d.lines.filter(l=>l.packaging).map(l=><small key={l.id}>{l.label} · {l.packaging.packs} {l.packaging.name} × {l.packaging.factor} tyres</small>)}
       {d.note && <p>{d.note}</p>}
       {d.fee > 0 && (
         <div className="between">

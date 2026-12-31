@@ -58,6 +58,14 @@ export type Source = {
   method?: string
   received?: number
   meter?: number
+  category?: string
+  centre?: string
+  ceiling?: number
+  costCentre?: string
+  orderedOn?: string
+  binPurpose?: string
+  capacity?: number
+  purpose?: string
   qualityHold?: unknown
   recall?: unknown
   gift?: { card: string; amount: number }
@@ -70,6 +78,18 @@ export type Source = {
 export type DB = {
   audit?: { date: string; event: string; ref: string }[]
   snapshots?: { day: string; tested?: string }[]
+  journals: {
+    id: string
+    amount: number
+    credit: string
+    debit: string
+    note: string
+    status: string
+    date: string
+    user: string
+    reviewer: string
+    reviewed: string
+  }[]
   ops: Source[]
   returns: Source[]
   docs: Source[]
@@ -198,6 +218,10 @@ export function sources(db: DB, source: string): Source[] {
       return db.ops.filter((x) => x.kind === 'employee' && x.exit)
     case 'staff':
       return db.ops.filter((x) => x.kind === 'staff' && x.active)
+    case 'expense':
+      return db.cash.filter((x) => x.category === 'Expense' && Number(x.amount) < 0)
+    case 'vendorPayment':
+      return db.cash.filter((x) => x.category === 'Procurement' && Number(x.amount) < 0)
     case 'receipt':
       return db.cash.filter((x) => x.method === 'Card demo' && Number(x.amount) > 0)
     case 'till':

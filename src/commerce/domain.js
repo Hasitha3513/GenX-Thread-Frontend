@@ -1,4 +1,5 @@
 import { giftRestoration, heldBy } from '../domain/operations/commerce.ts'
+import { convertUnit } from '../domain/operations/posting.ts'
 import { enqueue } from '../domain/operations/integration.ts'
 import { active as activeControls } from '../domain/operations/model.ts'
 import { checkDispatch } from '../domain/operations/logistics.ts'
@@ -301,6 +302,7 @@ function post(db, u, a, day, approved = false) {
         qty: number(l.qty, 1, 999),
         label: label(p),
         cost: p.cost,
+        ...(buy ? convertUnit(db,l,day) : {}),
         price: online ? l.price : number(l.price ?? (buy ? p.cost : p.price)),
         received: 0,
       }

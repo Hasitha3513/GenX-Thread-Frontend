@@ -6,6 +6,7 @@ import { sliceParts } from '../batches.js'
 import { purchaseLiability, purchasePayable } from '../../domain/rules/purchaseMatching.js'
 import { addDays } from '../orders.js'
 export const assetAccounts = [
+  'Receivable allowance',
   'Supplier credits',
   'Supplier advances',
   'Asset disposal clearing',

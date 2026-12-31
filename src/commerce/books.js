@@ -1,5 +1,5 @@
 import { recognition } from '../domain/rules/handover.ts'
-import { active } from '../domain/operations/model.ts'
+import { manualAccount } from '../domain/operations/posting.ts'
 import { strictPurchase } from '../domain/rules/purchaseMatching.js'
 import { costOf } from './batches.js'
 export const journalAccounts = [
@@ -34,7 +34,7 @@ export function journalAction(db, a, user, day, next) {
     }
   }
   if (a.type === 'journal') {
-    if(active(db,'M08.01').some(t=>t.values.mode==='Control only'&&[a.debit,a.credit].some(name=>name?.toLowerCase()===t.values.account.toLowerCase())))throw Error('Control accounts cannot receive manual entries.')
+    for(const name of [a.debit,a.credit]) manualAccount(db,name)
     const { date, debit, credit } = a,
       amount = Number(a.amount),
       note = a.note?.trim()
@@ -50,6 +50,7 @@ export function journalAction(db, a, user, day, next) {
   }
   const j = db.journals.find((x) => x.id === a.id)
   if (!j || j.status !== 'Pending') throw Error('Journal unavailable.')
+  if (a.approve) for(const name of [j.debit,j.credit]) manualAccount(db,name)
   if (a.approve && j.date <= db.closedThrough) throw Error('Posting date is closed.')
   j.status = a.approve ? 'Posted' : 'Rejected'
   j.reviewer = user

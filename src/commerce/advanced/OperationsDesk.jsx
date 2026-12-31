@@ -74,12 +74,12 @@ function Evidence({ flow, t }) {
     </div>
   )
 }
-export default function OperationsDesk({ subscriber }) {
+export default function OperationsDesk({ subscriber, embedded = false, initial = 'Workflow' }) {
   const { db, user, show } = useApp()
   const visible = flows.filter((x) => authorized(x, { ...user, subscriber }))
   const [area, setArea] = useState('All areas'),
     [flowId, choose] = useState(''),
-    [mode, view] = useState('Workflow'),
+    [mode, view] = useState(initial),
     [q, search] = useState('')
   const areas = ['All areas', ...new Set(visible.map((x) => x.area))]
   const options = visible.filter(
@@ -143,116 +143,121 @@ export default function OperationsDesk({ subscriber }) {
       </>
     )
   }
-  return (
-    <Desk title="Operations controls" note="Branch records · Local demo · Fictional data only">
-      <div className="control-desk">
-        <div className="control-banner">
-          {[
-            ['Workflow', ClipboardCheck, 'Available workflows', visible.length],
-            ['My reviews', Clock3, 'For my review', review.length],
-            ['My requests', ShieldCheck, 'My pending requests', waiting.length - review.length],
-          ].map(([key, Icon, name, count]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={mode === key}
-              onClick={() => {
-                view(key)
-                setArea('All areas')
-                search('')
-              }}
-            >
-              <Icon aria-hidden />
-              <span>
-                {name}
-                <strong>{count}</strong>
-              </span>
-              <ArrowRight aria-hidden />
-            </button>
-          ))}
-        </div>
-        <section className="panel stack">
-          <div className="control-filters">
-            <Field
-              title="Business area"
-              aria-label="Business area"
-              options={areas}
-              value={area}
-              onChange={(e) => {
-                setArea(e.target.value)
-                choose('')
-                search('')
-              }}
-            />
-            <Field
-              title="Find a control"
-              aria-label="Find a control"
-              value={q}
-              placeholder="Name or ID"
-              onChange={(e) => search(e.target.value)}
-            />
-            {mode === 'Workflow' && !!flow && (
-              <Field
-                title="Control"
-                aria-label="Control"
-                options={options.map((x) => [x.id, x.id + ' · ' + x.name])}
-                value={flow.id}
-                onChange={(e) => choose(e.target.value)}
-              />
-            )}
-          </div>
-          {mode === 'Workflow' && flow && (
-            <div className="control-action">
-              <div>
-                <small>
-                  {flow.area} / {flow.id}
-                </small>
-                <h2>{flow.name}</h2>
-                <p>{flow.explain}</p>
-                {missing && (
-                  <small>
-                    Required first · {missing.label}
-                    {missing.source.startsWith('M') ? ' (' + missing.source + ')' : ''}
-                  </small>
-                )}
-              </div>
-              <Act
-                primary
-                op={operationName(flow, 'Submit')}
-                fields={fields(flow, db)}
-                disabled={!!missing}
-                wide
-                info={<p>{flow.explain} A different authorized user must review the request.</p>}
-              >
-                New request
-              </Act>
-            </div>
-          )}
-          {!options.length && <p>No matching controls. Try a different name or business area.</p>}
-        </section>
-        <h2>
-          {mode === 'Workflow' ? 'Request history' : mode} · {rows.length}
-        </h2>
-        {rows.length ? (
-          <Table
-            name="Operations"
-            headers="ID|Control|Reference|Opened|Maker|Status"
-            rows={rows.map((r) => [
-              r.id,
-              visible.find((f) => f.id === r.flow).name,
-              r.reference,
-              r.date,
-              r.user,
-              r.status,
-            ])}
-            actions={actions}
+  const content = (
+    <div className="control-desk">
+      <div className="control-banner">
+        {[
+          ['Workflow', ClipboardCheck, 'Available workflows', visible.length],
+          ['My reviews', Clock3, 'For my review', review.length],
+          ['My requests', ShieldCheck, 'My requests', all.filter((r) => r.user === user.id).length],
+        ].map(([key, Icon, name, count]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={mode === key}
+            onClick={() => {
+              view(key)
+              setArea('All areas')
+              search('')
+            }}
+          >
+            <Icon aria-hidden />
+            <span>
+              {name}
+              <strong>{count}</strong>
+            </span>
+            <ArrowRight aria-hidden />
+          </button>
+        ))}
+      </div>
+      <section className="panel stack">
+        <div className="control-filters">
+          <Field
+            title="Business area"
+            aria-label="Business area"
+            options={areas}
+            value={area}
+            onChange={(e) => {
+              setArea(e.target.value)
+              choose('')
+              search('')
+            }}
           />
-        ) : (
-          <div className="panel">
-            <p>{mode === 'Workflow' ? 'No requests in this workflow yet.' : 'No matching requests.'}</p>
+          <Field
+            title="Find a control"
+            aria-label="Find a control"
+            value={q}
+            placeholder="Name or ID"
+            onChange={(e) => search(e.target.value)}
+          />
+          {mode === 'Workflow' && !!flow && (
+            <Field
+              title="Control"
+              aria-label="Control"
+              options={options.map((x) => [x.id, x.id + ' · ' + x.name])}
+              value={flow.id}
+              onChange={(e) => choose(e.target.value)}
+            />
+          )}
+        </div>
+        {mode === 'Workflow' && flow && (
+          <div className="control-action">
+            <div>
+              <small>
+                {flow.area} / {flow.id}
+              </small>
+              <h2>{flow.name}</h2>
+              <p>{flow.explain}</p>
+              {missing && (
+                <small>
+                  Required first · {missing.label}
+                  {missing.source.startsWith('M') ? ' (' + missing.source + ')' : ''}
+                </small>
+              )}
+            </div>
+            <Act
+              primary
+              op={operationName(flow, 'Submit')}
+              fields={fields(flow, db)}
+              disabled={!!missing}
+              wide
+              info={<p>{flow.explain} A different authorized user must review the request.</p>}
+            >
+              New request
+            </Act>
           </div>
         )}
-      </div>
+        {!options.length && <p>No matching controls. Try a different name or business area.</p>}
+      </section>
+      <h2>
+        {mode === 'Workflow' ? 'Request history' : mode} · {rows.length}
+      </h2>
+      {rows.length ? (
+        <Table
+          name="Operations"
+          headers="ID|Control|Reference|Opened|Maker|Status"
+          rows={rows.map((r) => [
+            r.id,
+            visible.find((f) => f.id === r.flow).name,
+            r.reference,
+            r.date,
+            r.user,
+            r.status,
+          ])}
+          actions={actions}
+        />
+      ) : (
+        <div className="panel">
+          <p>{mode === 'Workflow' ? 'No requests in this workflow yet.' : 'No matching requests.'}</p>
+        </div>
+      )}
+    </div>
+  )
+  return embedded ? (
+    content
+  ) : (
+    <Desk title="Operations controls" note="Branch records · Local demo · Fictional data only">
+      {content}
     </Desk>
   )
 }

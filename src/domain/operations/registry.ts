@@ -20,7 +20,9 @@ import { logisticsFlows } from './logistics.ts'
 import { commerceFlows } from './commerce.ts'
 import { governanceFlows } from './governance.ts'
 import { integrationFlows } from './integration.ts'
+import { postingFlows } from './posting.ts'
 export const flows: Flow[] = [
+  ...postingFlows,
   ...integrationFlows,
   ...governanceFlows,
   ...commerceFlows,
@@ -47,6 +49,7 @@ function verify(result: Evidence) {
 }
 export function processControl({ db, u, a, day, ledger, tax, add, cash }: Args, flow: Flow, step: Stage) {
   check(authorized(flow, u), 'This workflow is outside your role.')
+  check(!db.branchId || flow.area !== 'Subscriber records', 'Subscriber records require head office.')
   const list = tickets(db, flow.id)
   const current = step === 'Submit' ? undefined : get(list, clean(a.id))
   if (current) check(reader(current, u), 'Restricted case.')

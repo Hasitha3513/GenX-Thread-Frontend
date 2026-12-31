@@ -70,7 +70,9 @@ export function checkDispatch(db: DB, d: Source, day: string) {
   const item = active(db, 'M24.04').find((x) => x.values.delivery === d.id)
   if (!item) {
     check(
-      !active(db, 'M24.01').some((x) => x.values.rule === 'Require manifests'),
+      !active(db, 'M24.01').some(
+        (x) => x.values.rule === 'Require manifests' && clean(x.values.start) <= day,
+      ),
       'An approved fleet manifest is required before dispatch.',
     )
     return
