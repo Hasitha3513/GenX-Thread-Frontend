@@ -37,7 +37,16 @@ import { commercialActions } from '../care/commercial.js'
 import { peopleActions } from '../hr/people.js'
 import { payrollActions } from '../hr/payroll.js'
 import { talentActions } from '../hr/lifecycle.js'
+import { flows, stages, operationName, processControl } from '../../domain/operations/registry.ts'
+import { taxRegister } from '../billing.js'
+import { ledger } from '../books.js'
+const controlActions = Object.fromEntries(flows.flatMap(flow=>stages.map(stage=>[
+  operationName(flow,stage), [flow.roles, ctx=>processControl({
+    ...ctx, tax:(from,to)=>taxRegister(ctx.db,from,to), ledger:(from,to)=>ledger(ctx.db,from,to),
+  },flow,stage)]
+])))
 const operations = {
+  ...controlActions,
   ...communicationControls,
   ...obligationControls,
   ...recruitmentControls,

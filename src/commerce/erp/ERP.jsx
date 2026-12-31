@@ -1,3 +1,4 @@
+import OperationsDesk from '../advanced/OperationsDesk'
 import StandardWorkpapers from '../advanced/StandardWorkpapers'
 import { Subscription, SubscriptionNotice, useSubscription } from '../../features/subscription'
 import { Breadcrumbs } from '../../layouts/AdminLayout/Breadcrumbs'
@@ -18,7 +19,7 @@ import { Statements } from '../Statements.jsx'
 import { canReadDoc, canOpen } from '../access'
 import React, { useState, useEffect } from 'react'
 import {
-  LayoutDashboard,
+  LayoutDashboard, ShieldCheck,
   Boxes,
   Layers,
   Truck,
@@ -85,6 +86,7 @@ const sections = [
     [
       ['dashboard', 'Dashboard', LayoutDashboard],
       ['approvals', 'Approval centre', CheckCheck],
+      ['operations', 'Operations controls', ShieldCheck],
       ['standards', 'Standards workpapers', BookOpen],
       ['owner', 'Owner dashboard', TrendingUp],
       ['notifications', 'Notifications', Bell],
@@ -481,6 +483,7 @@ function Notifications({ list, read, setRead }) {
 function MainView({ page, selected, notices, period, setPeriod, seasonal, access }) {
   const { db } = useApp()
   switch (page) {
+    case 'operations': return <OperationsDesk />
     case 'standards': return <StandardWorkpapers />
     case 'serials':
       return <Serials />

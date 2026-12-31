@@ -1,3 +1,4 @@
+import { checkDispatch } from '../domain/operations/logistics.ts'
 import { onHandover } from '../domain/rules/handover.ts'
 import { approvedBeneficiary } from '../domain/rules/supplierSettlement.ts'
 import { strictPurchase, purchaseLiability, purchasePayable } from '../domain/rules/purchaseMatching.js'
@@ -934,7 +935,10 @@ function post(db, u, a, day, approved = false) {
           d.agent && locate(db.agents, d.agent).active && (u.role !== 'Agent' || d.agent === user),
           'Not your delivery.',
         )
-        if (['Dispatch', 'Deliver', 'Part'].includes(a.step)) checkPack(db, d, day)
+        if (['Dispatch', 'Deliver', 'Part'].includes(a.step)) {
+          checkDispatch(db, d, day)
+          checkPack(db, d, day)
+        }
         if (d.plan?.capacity && a.step === 'Part')
           check(+a.qty <= d.plan.capacity, 'Split this load to fit the vehicle.')
         if (d.plan?.capacity && a.step === 'Deliver')

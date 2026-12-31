@@ -1,4 +1,5 @@
 import { recognition } from '../domain/rules/handover.ts'
+import { active } from '../domain/operations/model.ts'
 import { strictPurchase } from '../domain/rules/purchaseMatching.js'
 import { costOf } from './batches.js'
 export const journalAccounts = [
@@ -33,6 +34,7 @@ export function journalAction(db, a, user, day, next) {
     }
   }
   if (a.type === 'journal') {
+    if(active(db,'M08.01').some(t=>t.values.mode==='Control only'&&[a.debit,a.credit].some(name=>name?.toLowerCase()===t.values.account.toLowerCase())))throw Error('Control accounts cannot receive manual entries.')
     const { date, debit, credit } = a,
       amount = Number(a.amount),
       note = a.note?.trim()

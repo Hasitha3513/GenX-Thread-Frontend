@@ -97,3 +97,159 @@ for (const finish of ['Deliver', 'Refuse'])
       d.bill.tax,
     )
   })
+
+import { flows, operationName } from '../src/domain/operations/registry.ts'
+import { reader } from '../src/domain/operations/model.ts'
+function controls(s) {
+  let serial = 0
+  const submit = (id, values, user = 'accounts', reference = 'CASE-' + ++serial) =>
+    s.op(
+      operationName(
+        flows.find((f) => f.id === id),
+        'Submit',
+      ),
+      { reference, note: 'Sample record', ...values },
+      user,
+    )
+  const review = (id, user = 'admin', decision = 'Approved') =>
+    s.op(
+      operationName(
+        flows.find((f) => f.id === s.row(id).flow),
+        'Review',
+      ),
+      { id, status: 'Pending', decision, note: 'Audited' },
+      user,
+    )
+  const close = (id, user) =>
+    s.op(
+      operationName(
+        flows.find((f) => f.id === s.row(id).flow),
+        'Close',
+      ),
+      { id, status: 'Approved', note: 'Release verified' },
+      user,
+    )
+  const approve = (id, values, user, reviewer) => {
+    const ref = submit(id, values, user)
+    review(ref, reviewer)
+    return ref
+  }
+  return { submit, review, approve, close }
+}
+const windowDates = { start: today, end: dateKey(3) }
+test('all operations have a distinct command, independent reviewer and typed fields', () => {
+  assert.equal(new Set(flows.map((f) => f.id)).size, flows.length)
+  for (const f of flows) {
+    assert.ok(f.roles.length)
+    assert.equal(new Set(f.fields.map((x) => x.key)).size, f.fields.length)
+    assert.ok(!f.fields.some((x) => ['reference', 'id', 'op', 'status', 'note', 'type'].includes(x.key)))
+  }
+})
+test('tax registrations enforce independence, effective periods and linked acknowledgements', () => {
+  const s = setup(),
+    { submit, review, approve } = controls(s)
+  const v = { tax: 'VAT', scope: 'Registered', registration: 'DEMO-V', start: today, end: today }
+  assert.throws(() => submit('M09.01', v, 'sales'))
+  const id = submit('M09.01', v)
+  assert.throws(() => review(id, 'accounts'), /independent/i)
+  review(id)
+  assert.throws(() => review(id), /changed/)
+  assert.throws(() => approve('M09.01', v), /conflicting/)
+  assert.throws(
+    () => submit('M09.06', { ...v, registration: id, declared: 1, credit: 0, receipt: 'TR' }),
+    /differ/,
+  )
+  const filing = approve('M09.06', { ...v, registration: id, declared: 0, credit: 0, receipt: 'TR' })
+  const correction = approve('M09.07', {
+    filing,
+    increase: 50,
+    decrease: 0,
+    paid: 40,
+    receipt: 'T2',
+    reason: 'Adjustment',
+  })
+  assert.equal(s.row(correction).result['Carried balance'], 10)
+  assert.equal(s.row(filing).result['Net LKR'], 0)
+})
+test('respondent cannot see grievance records or review their own case', () => {
+  const s = setup(),
+    { submit, review } = controls(s)
+  const id = submit(
+    'M14.11',
+    { respondent: 'admin', category: 'Discipline', file: 'DEMO-R', ...windowDates },
+    'hr',
+  )
+  assert.equal(reader(s.row(id), { id: 'admin' }), false)
+  assert.throws(() => review(id), /Restricted/)
+  assert.throws(() => review(id, 'sales'))
+})
+test('a stale count and a manual journal to a restricted account fail atomically', () => {
+  const s = setup(),
+    { submit, review, approve } = controls(s)
+  const b = s.db.batches.find((x) => x.depot)
+  const id = submit('M23.06', { batch: b.id, observed: 0, counter: 'CT' }, 'stock')
+  s.db.batches.find((x) => x.id === b.id).depot--
+  assert.throws(() => review(id), /changed/)
+  assert.equal(s.row(id).status, 'Pending')
+  approve('M08.01', { account: 'Equipment', parent: 'Assets', mode: 'Control only' })
+  assert.throws(
+    () =>
+      s.post({
+        type: 'journal',
+        date: today,
+        debit: 'Equipment',
+        credit: 'Prepayments',
+        note: 'QA',
+        amount: 1,
+      }),
+    /Control accounts/,
+  )
+})
+test('dispatch needs a current qualified driver and cannot reuse a vehicle or ignore a safety hold', () => {
+  const s = setup(),
+    { submit, approve, review, close } = controls(s)
+  const delivery = s.order(1),
+    agent = s.doc(delivery).agent
+  const vehicle = s.op('Add vehicle', {
+    name: 'QA-1000',
+    model: 'QA',
+    size: 'R17',
+    axles: 2,
+    meter: 12,
+    measure: 'km',
+    party: 'customer',
+  })
+  const docs = {
+    vehicle,
+    category: 'Heavy',
+    ...windowDates,
+    insurance: dateKey(2),
+    revenue: dateKey(3),
+    rule: 'Require manifests',
+    weight: 800,
+    volume: 1200,
+  }
+  approve('M24.01', docs, 'stock')
+  const route = (step) => s.post({ type: 'route', id: delivery, step, note: 'test' })
+  route('Accept')
+  route('Prepare')
+  assert.throws(() => route('Dispatch'), /manifest/)
+  const trip = { vehicle, delivery, agent, weight: 350, volume: 850, start: today, end: dateKey(1) }
+  assert.throws(() => submit('M24.04', trip, 'stock'), /qualification/)
+  approve('M24.02', { ...windowDates, agent, category: 'Heavy', permit: '****1234' }, 'stock')
+  assert.throws(() => submit('M24.04', { ...trip, end: dateKey(3) }, 'stock'), /insurance/)
+  assert.throws(() => submit('M24.04', { ...trip, weight: 801 }, 'stock'), /exceeds/)
+  approve('M24.04', trip, 'stock')
+  assert.throws(() => submit('M24.04', { ...trip, delivery: s.order(1) }, 'stock'), /conflicting/)
+  const incident = submit(
+    'M24.09',
+    { vehicle, claim: 'DEMO-CL', loss: 1500, covered: 800, occurred: today },
+    'stock',
+  )
+  assert.throws(() => route('Dispatch'), /safety/)
+  review(incident)
+  assert.throws(() => close(incident, 'admin'), /second/)
+  close(incident, 'stock')
+  route('Dispatch')
+  assert.equal(s.doc(delivery).route, 'On road')
+})
