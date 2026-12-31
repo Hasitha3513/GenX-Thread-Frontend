@@ -1,3 +1,4 @@
+import { Beneficiaries, SupplierAdvances, SupplierBatches, ServicePurchases } from './SettlementControls'
 import { batchBlocked } from '../../tyreProfile.js'
 import React, { useState } from 'react'
 import {
@@ -319,6 +320,10 @@ export function Sourcing() {
         ['Purchase requisitions', 'Submit and independently review purchase needs. Convert approved quantities to strict purchase orders.', Requisitions, ['Inventory', 'Accounts']],
         ['Supplier controls', 'Review supplier eligibility and fixed-price quantity agreements before new commitments.', SupplierControls, ['Inventory', 'Accounts']],
         ['Purchase budgets', 'Control purchase commitments against independently reviewed monthly cost-centre limits.', PurchaseBudgets, ['Accounts']],
+        ['Supplier beneficiaries','Review masked supplier bank changes before bank release.',Beneficiaries,['Accounts']],
+        ['Supplier advances','Reserve, approve, allocate and refund supplier advances.',SupplierAdvances,['Accounts']],
+        ['Payment batches','Review individual bank payment results and uncertain exposure.',SupplierBatches,['Accounts']],
+        ['Service procurement','Certify services separately from physical goods receipts.',ServicePurchases,['Accounts','Inventory']],
         ['Supplier payment approvals', 'Reserve, independently approve and record matched supplier liabilities.', SupplierPayments, ['Accounts']],
         [
           'Containers',

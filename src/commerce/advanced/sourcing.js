@@ -187,6 +187,7 @@ export const sourcingActions = {
         !rows('supplierBill').some((x) => x.party === l.party && x.bill === bill && x.sku === l.sku),
         'Duplicate supplier bill line.',
       )
+      ensure(!rows('serviceInvoice').some(x => x.party === l.party && x.reference === bill && x.status !== 'Rejected'), 'Reference belongs to a service invoice.')
       ensure(!rows('supplierBill').some(x => x.party === l.party && x.bill === bill && x.approvedOn), 'Supplier invoice reference already approved.')
       const po = get(db.docs, l.po)
       if (strictPurchase(po)) {

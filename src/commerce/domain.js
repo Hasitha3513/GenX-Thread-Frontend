@@ -1,3 +1,4 @@
+import { approvedBeneficiary } from '../domain/rules/supplierSettlement.ts'
 import { strictPurchase, purchaseLiability, purchasePayable } from '../domain/rules/purchaseMatching.js'
 import { properties, batchInfo } from './tyres/actions.js'
 import { batchBlocked, visibleGroup } from '../tyreProfile.js'
@@ -1119,6 +1120,15 @@ function post(db, u, a, day, approved = false) {
       if (purchase && strictPurchase(d)) {
         paymentRequest = db.ops.find(x => x.kind === 'supplierPayment' && x.id === a.paymentRequest)
         check(paymentRequest?.document === d.id && paymentRequest.status === 'Approved' && paymentRequest.user === user && paymentRequest.reviewer !== user && paymentRequest.amount === amt && paymentRequest.method === a.method, 'An independently approved payment request is required.')
+        if (a.method === 'Bank transfer') approvedBeneficiary(db,d.party,paymentRequest.beneficiary)
+        if (paymentRequest.batch) {
+          const batch = db.ops.find(r=>r.kind==='supplierBatch'&&r.id===paymentRequest.batch)
+          check(batch?.status==='Approved'&&batch.id===a.batch&&batch.user===user&&batch.lines.some(l=>l.request===paymentRequest.id&&['Ready','Confirmed'].includes(l.status)), 'Release through reviewed payment batch.')
+          const line=batch.lines.find(l=>l.request===paymentRequest.id)
+          line.status='Posted'
+          line.attempts.push({day,user,result:'Posted',evidence:required(a.evidence)})
+          if(batch.lines.every(l=>['Posted','Cancelled'].includes(l.status)))batch.status='Completed'
+        }
         paymentRequest.evidence = required(a.evidence)
         paymentRequest.status = 'Posted'
         paymentRequest.posted = day

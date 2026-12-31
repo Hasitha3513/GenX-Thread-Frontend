@@ -39,6 +39,9 @@ export function supplierLedger(db, party) {
     ...db.cash
       .filter((c) => refs.has(c.ref) && c.category === 'Procurement')
       .map((c) => ({ ...c, label: c.method })),
+    ...records(db, 'serviceInvoice').filter(x=>x.party===party&&x.status==='Approved').map(x=>({...x,date:x.reviewed,ref:x.id,label:'Service invoice · '+x.reference})),
+    ...records(db, 'servicePayment').filter(x=>x.party===party&&x.status==='Posted').map(x=>({...x,date:x.posted,ref:x.invoice,label:'Service payment · '+x.reference,amount:-x.amount})),
+    ...records(db, 'supplierAdvanceAllocation').filter(x=>refs.has(x.document)&&x.status==='Posted').map(x=>({...x,date:x.posted,ref:x.document,label:'Advance · '+x.advance,amount:-x.amount})),
     ...records(db, 'creditOffset')
       .filter((x) => refs.has(x.ref))
       .map((x) => ({ ...x, label: 'Credit · ' + x.source, amount: -x.amount })),

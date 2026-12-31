@@ -115,6 +115,8 @@ export function ledger(db, from = '', to = '9999') {
       Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
       Deposit: advance,
       'Supplier recovery': 'Supplier credits',
+      'Supplier advance': 'Supplier advances',
+      'Service purchase': ap,
       Cancellation: advance,
       Procurement: ap,
       Import: inventory,
@@ -148,6 +150,10 @@ export function ledger(db, from = '', to = '9999') {
     }
   for (const r of db.ops || [])
     if (r.kind === 'allocation') pair(r.date, r.doc, advance, ar, r.amount, 'Deposit ' + r.deposit)
+  for (const r of db.ops || []) {
+    if(r.kind==='supplierAdvanceAllocation'&&r.status==='Posted')pair(r.posted,r.document,ap,'Supplier advances',r.amount,r.advance)
+    if(r.kind==='serviceInvoice'&&r.status==='Approved')pair(r.reviewed,r.id,'Operating expenses',ap,r.amount,r.reference)
+  }
   for (const r of db.ops || [])
     if (r.kind === 'rma' && r.sent) {
       pair(r.sent, r.id, 'Supplier returns in transit', inventory, r.base, r.note)

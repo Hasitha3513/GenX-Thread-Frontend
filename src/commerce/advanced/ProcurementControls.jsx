@@ -61,8 +61,8 @@ export function SupplierPayments() {
     <Table headers="Request|PO|Reference|Amount|Method|Maker|Reviewer|Status|Evidence" rows={rows.map(r=>[r.id,r.document,r.reference,money(r.amount),r.method,r.user,r.reviewer||'—',r.status,r.evidence||'—'])}
       actions={([id])=>{const r=rows.find(x=>x.id===id);return <>
         {review(r,user,'Review supplier payment')}
-        {r.status==='Approved' && r.user===user.id && <Act op="Record approved supplier payment" params={{id}} fields={[txt('note','Payment evidence')]} />}
-        {['Pending','Approved'].includes(r.status) && user.role==='Manager' && <Act op="Cancel supplier payment request" params={{id}} fields={[txt('note','Cancellation reason')]} />}
+        {r.status==='Approved' && !r.batch && r.user===user.id && <Act op="Record approved supplier payment" params={{id}} fields={[txt('note','Payment evidence')]} />}
+        {['Pending','Approved'].includes(r.status) && !r.batch && user.role==='Manager' && <Act op="Cancel supplier payment request" params={{id}} fields={[txt('note','Cancellation reason')]} />}
       </>}} />
   </>
 }

@@ -1,3 +1,4 @@
+import { approvedBeneficiary, reservedPayments } from '../../domain/rules/supplierSettlement.ts'
 import { ensure, required, choice, amount, date, get, records, total, supply, finance } from '../suite/core.js'
 import { purchaseLiability, strictPurchase } from '../../domain/rules/purchaseMatching.js'
 import { addDays } from '../orders.js'
@@ -114,11 +115,11 @@ export const procurementActions = {
       const doc = get(db.docs, a.document)
       ensure(strictPurchase(doc), 'This is only for strict invoice matching purchases.')
       ensure(!rows('supplierBill').some(r => r.po === doc.id && r.variance), 'Resolve disputed invoices first.')
-      const reserved = total(rows('supplierPayment').filter(r => r.document === doc.id && ['Pending','Approved'].includes(r.status)), 'amount')
+      const reserved = reservedPayments(db,doc.id)
       const reference = required(a.reference).toUpperCase()
       ensure(!rows('supplierPayment').some(r => r.reference === reference), 'Payment reference already used.')
       return add('supplierPayment', { document: doc.id, party: doc.party, reference, amount: amount(a.amount,1,purchaseLiability(doc)-doc.paid-reserved),
-        method: choice(a.method,['Cash','Bank transfer','Card demo']), note: required(a.note), status: 'Pending' }, 'PAYREQ')
+        method: choice(a.method,['Cash','Bank transfer','Card demo']), beneficiary: a.method === 'Bank transfer' ? approvedBeneficiary(db,doc.party) : '', note: required(a.note), status: 'Pending' }, 'PAYREQ')
     },
   ],
   'Review supplier payment': [
@@ -137,7 +138,7 @@ export const procurementActions = {
     finance,
     ({ find, execute, u, a }) => {
       const r = find('supplierPayment')
-      ensure(r.status === 'Approved' && r.user === u.id && r.reviewer !== u.id, 'Only the requesting operator can record this independently approved payment.')
+      ensure(!r.batch && r.status === 'Approved' && r.user === u.id && r.reviewer !== u.id, 'Only the requesting operator can record this independently approved payment.')
       const evidence = required(a.note)
       execute({ type: 'payPO', id: r.document, amount: r.amount, method: r.method, paymentRequest: r.id, evidence })
       return r
@@ -147,7 +148,7 @@ export const procurementActions = {
     [],
     ({ find, a, day, u }) => {
       const r = find('supplierPayment')
-      ensure(['Pending','Approved'].includes(r.status), 'Only unposted requests can be cancelled.')
+      ensure(!r.batch && ['Pending','Approved'].includes(r.status), 'Only unposted, unbatched requests can be cancelled.')
       return Object.assign(r,{ status: 'Cancelled', cancelled: day, cancelledBy: u.id, cancellation: required(a.note) })
     },
   ],
