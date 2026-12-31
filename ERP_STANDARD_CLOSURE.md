@@ -1,4 +1,9 @@
 # GenX Tread — ERP Standard remediation
+
+For `feature/genx-tread-erp-operations` see the [current operations guide](docs/ERP-OPERATIONS.md) and [256-row trace](docs/ERP-OPERATIONS-TRACE.csv). New purchase orders now require invoice matching. The original register and phase notes below describe the earlier branch and retain their historical counts.
+
+## Historical record for phases 1–10
+
 Review baseline: ERP-Standard `ac9647f08231cf42ae4b9b3428d97e8ea7e3ac98`, TyreShop main `92e2f70ba8a049ba6840109aa9f8ba61de03792b`. Feature branch: `feature/genx-tread-erp-standard-closure`.
 
 ## Scope and status

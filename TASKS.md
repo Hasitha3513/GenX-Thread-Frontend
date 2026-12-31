@@ -84,7 +84,7 @@ Branch `feature/genx-tread-saas-standards` starts from `9e88d00` on `feature/hmt
 
 No existing workspace schema changes. The new company-level ledger has its own validated storage key. Review was limited to the HMTP frontend. A successful local check does not satisfy the separate G1, G2 or G3 release approvals.
 
-## ERP Standard remediation · partial frontend closure
+## ERP Standard remediation · phase 10 historical record
 
 Branch `feature/genx-tread-erp-standard-closure` starts from reviewed main `92e2f70`. See [remediation summary](ERP_STANDARD_CLOSURE.md) and [256-row gap register](docs/ERP-STANDARD-GAP-REGISTER.csv).
 
@@ -100,3 +100,14 @@ Branch `feature/genx-tread-erp-standard-closure` starts from reviewed main `92e2
 - [x] Phase 10: reviewed multilingual message templates, consented fallback, redacted knowledge publishing, obligations, incident evidence and independent trade discrepancy receipt holds.
 - [ ] Remaining applicable requirements in the 256-row register: 61 untouched partial/gap rows (29 P0, 23 P1, 9 P2); 57 workpaper-only rows still need operational integration and 44 improved local rows retain residual scope. Repeat independent acceptance once implemented.
 - [ ] [UNCONFIRMED] Production architecture and backend, verified security and statutory evidence; conditional industry requirements. Do not mark the standard compliant or deploy this branch with these decisions pending.
+
+## Operations and follow-up workflows
+
+Branch `feature/genx-tread-erp-operations` continues the original ten phases at `8268dc3`. Read the [operations guide](docs/ERP-OPERATIONS.md) and [current trace](docs/ERP-OPERATIONS-TRACE.csv) alongside the historical register.
+
+- [x] Require matching on new supplier orders and recognize accepted cash-on-delivery quantities once. Retain historical payment compatibility.
+- [x] Add independently reviewed branch controls for finance, tax, personnel, payroll, fleet trips, stock handling, POS, customer balances, evidence and imports.
+- [x] Bind role checks, approval limits, local membership changes and subscriber evidence to the corresponding account or source record.
+- [x] Add 76 controls and 42 dated workpaper actions covering the 61 open and 57 workpaper-only IDs in the prior register. Keep their residual acceptance requirements visible.
+- [x] Pass variable pay through payroll safeguards and supplier reorder proposals through a separate Finance review. Other workpaper actions require manual completion evidence.
+- [ ] Validate conditional industry scope, production policies and authoritative server behavior separately. No production data migration, live integration, merge or site deployment in this branch.

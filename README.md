@@ -4,6 +4,10 @@
 
 This React and Vite site presents the Colombo shop's catalogue with a guided finder, product links, size comparisons and a local quote draft. Use Node.js 22.12 or later. Run `npm ci`, `npm run dev`, `npm test`, `npm run build` and `npm run preview` for setup, development, tests, static output and preview respectively.
 
+## GenX Tread operations
+
+Open **Workspace → Operations controls** at `/erp/#operations`. The [operations guide](docs/ERP-OPERATIONS.md) describes independent review, the local effects of each control and workpaper follow-ups. The [256-row trace](docs/ERP-OPERATIONS-TRACE.csv) connects the implementation to the pinned standard. Newly created purchase orders require matched invoice approval.
+
 ## GenX Tread · HMTP subscription
 
 See [the subscription walkthrough](SUBSCRIBER.md) for the two-tab manager and payer demo, the Revision 9 mapping, monthly charges and invoice checks. Use the head office branch. Open `/erp/#subscription` as `admin.HMTP`, then appoint `accounts.HMTP` to simulate payments. Only HMTP is configured. Type the company suffix for all staff, employee and agent sign-ins. The customer login stays separate.
