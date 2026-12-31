@@ -1,3 +1,4 @@
+import StandardWorkpapers from '../advanced/StandardWorkpapers'
 import { Subscription, SubscriptionNotice, useSubscription } from '../../features/subscription'
 import { Breadcrumbs } from '../../layouts/AdminLayout/Breadcrumbs'
 import { PeoplePortal } from '../hr/HR'
@@ -84,6 +85,7 @@ const sections = [
     [
       ['dashboard', 'Dashboard', LayoutDashboard],
       ['approvals', 'Approval centre', CheckCheck],
+      ['standards', 'Standards workpapers', BookOpen],
       ['owner', 'Owner dashboard', TrendingUp],
       ['notifications', 'Notifications', Bell],
     ],
@@ -479,6 +481,7 @@ function Notifications({ list, read, setRead }) {
 function MainView({ page, selected, notices, period, setPeriod, seasonal, access }) {
   const { db } = useApp()
   switch (page) {
+    case 'standards': return <StandardWorkpapers />
     case 'serials':
       return <Serials />
     case 'warehouse':

@@ -1,3 +1,4 @@
+import StandardWorkpapers from '../advanced/StandardWorkpapers'
 import React, { useState } from 'react'
 import { Users, CalendarDays, ArrowUpRight, CalendarCheck, Wallet, Banknote } from 'lucide-react'
 import { Desk, Act, Table, BarList, records, dateKey, useApp, money } from '../suite/kit'
@@ -258,6 +259,7 @@ export function PeopleDesk() {
     'HR files': Records,
     Reports,
     Settings: Policy,
+    'Standards workpapers': () => <StandardWorkpapers embedded />,
   }
   if (user.role === 'Accounts') {
     delete modules.Recruitment

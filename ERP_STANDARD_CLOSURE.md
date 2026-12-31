@@ -13,7 +13,10 @@ This release improves existing frontend demonstration behavior; it is **not an a
 
 5. **Supplier settlement and service procurement:** reserved advances, independent allocation/refund, masked beneficiary versions, manual batch evidence with uncertainty/retry controls, certified service invoice and payment without inventory movement.
 
+6. **Standards workpapers:** 64 requirement-specific local calculation and review workflows, with role-filtered navigation, source reference validation, calculation results, draft/submission/independent review, return/revision and archive. Workpapers never alter operational source transactions, permissions, stock or payroll. Scenario rates and business assumptions are explicitly user-entered and provisional.
+
 ## Using the changes
+- Open Standards workpapers from Workspace (HR: HR & payroll tab). Select the module/workflow, complete its specific form, submit for independent review, revise returned workpapers and archive approved evidence. A workpaper is not an authorization to post.
 - In Supply desk, use Purchase requisitions, Supplier controls, Purchase budgets, Invoice matching and Supplier payment approvals. Strict purchases require an independently approved matched invoice before payment and an independently approved payment request before local posting. Existing full-receipt POs remain unchanged. New manually created POs can select strict matching; requisition conversion always uses strict matching.
 - Manager configures branch-level Workspace controls / Module entitlements. Managers and authorized Accounts users may independently review applicable evidence; local demo identities, not production roles, are used for maker-checker decisions.
 - Warehouse bins are defined per branch and independently reviewed. The bin rules apply to location, receipt, metadata changes and stock restoration into a managed bin. New quantities left unassigned remain available for placement; bin capacity is depot unit count only. Quarantine blocks normal allocation and picking, and explicit Manager release does not override separate quality holds or recalls.
@@ -29,7 +32,8 @@ This release improves existing frontend demonstration behavior; it is **not an a
 - Full independent P0/P1/P2 re-audit and business owner acceptance required before any release.
 
 ## Verification
-- `npm run check` completed successfully: TypeScript check, lint, architecture, formatting, 228 business/domain tests, 21 UI/API tests, 145 route renders with no errors, production client/SSR build and 5 static-site tests.
-- Focused `tests/erp-standard.test.js` adds 12 regression scenarios covering the new local safeguards.
+- `npm run check` completed successfully: TypeScript check, lint, architecture, formatting, 234 business/domain tests (phase 6), 21 UI/API tests, route renders with no errors, production client/SSR build and 5 static-site tests.
+- Focused `tests/erp-standard.test.js` adds 18 regression scenarios covering the new local safeguards.
 - New `scripts/erp_standard_journey.py` passed on Chromium at widths 1280 px and 390 px: entitlement change, requisition approval and conversion, warehouse bin approval and redacted privacy review.
+- Phase 6 workpaper browser journey passed independently on Chromium at 1280 and 390 px (create, submit, independent approval, archive and history).
 - No real payments, deployment or production acceptance. Full existing browser suite is a separate regression gate; the stable phase 4 run subsequently passed.
