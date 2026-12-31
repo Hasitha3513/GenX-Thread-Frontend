@@ -121,6 +121,7 @@ export function ledger(db, from = '', to = '9999') {
       Procurement: ap,
       Import: inventory,
       Asset: 'Equipment',
+      'Asset disposal': 'Asset disposal clearing',
       Expense: 'Operating expenses',
       'Staff advance': 'Staff advances',
       'Payroll remittance': 'Payroll payable',
@@ -204,6 +205,12 @@ export function ledger(db, from = '', to = '9999') {
     if (r.kind === 'opening') pair(r.asOf, r.id, r.debit, r.credit, r.amount, r.note)
     if (r.kind === 'depreciation')
       pair(r.date, r.id, 'Depreciation expense', 'Accumulated depreciation', r.amount, r.asset)
+    if (r.kind === 'assetDisposal' && r.status === 'Posted') {
+      pair(r.posted,r.id,'Asset disposal clearing','Equipment',r.cost,r.asset)
+      pair(r.posted,r.id,'Accumulated depreciation','Asset disposal clearing',r.accumulated,r.asset)
+      if(r.gain>=0)pair(r.posted,r.id,'Asset disposal clearing','Other income',r.gain,'Asset disposal gain')
+      else pair(r.posted,r.id,'Operating expenses','Asset disposal clearing',-r.gain,'Asset disposal loss')
+    }
   }
   for (const j of db.journals)
     if (j.status === 'Posted') pair(j.date, j.id, j.debit, j.credit, j.amount, j.note)

@@ -7,6 +7,7 @@ import { addDays } from '../orders.js'
 export const assetAccounts = [
   'Supplier credits',
   'Supplier advances',
+  'Asset disposal clearing',
   'Supplier returns in transit',
   'Cash & bank',
   'Equipment',
@@ -326,6 +327,9 @@ export const financeActions = {
       const x = find('asset'),
         period = day.slice(0, 7),
         entries = rows('depreciation').filter((r) => r.asset === x.id)
+      ensure(!x.disposed,'Asset already disposed.')
+      ensure(!rows('assetDisposal').some(r=>r.asset===x.id&&['Pending','Approved'].includes(r.status)), 'Resolve the open asset disposal before depreciating.')
+      ensure(day>=x.date,'Depreciation cannot precede acquisition.')
       ensure(
         entries.length < x.months && !entries.some((r) => r.period === period),
         'Already posted this month or fully depreciated.',

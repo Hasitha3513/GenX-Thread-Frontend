@@ -95,5 +95,6 @@ Branch `feature/genx-tread-erp-standard-closure` starts from reviewed main `92e2
 - [x] Phase 5: supplier advance allocation/refund, approved masked beneficiary, bank batch evidence and uncertainty control, service procurement and AP liability.
 - [x] Phase 6: 64 requirement-specific planning, reconciliation and review workpapers, validated inputs and calculated results, independent review and version history. Not operational closure.
 - [x] Phase 7: atomic clock import, self-service employee shift swap consent and independent review, live-stock replenishment requisitions, calibration and sampling/CAPA batch holds.
+- [x] Phase 8: independent local managed asset acquisition, custody, verification, and sale/retirement/missing write-off with balanced disposal postings.
 - [ ] Remaining applicable requirements in the 256-row register; repeat independent acceptance once implemented.
 - [ ] [UNCONFIRMED] Production architecture and backend, verified security and statutory evidence; conditional industry requirements. Do not mark the standard compliant or deploy this branch with these decisions pending.

@@ -1,3 +1,4 @@
+import AssetControls from '../advanced/AssetControls'
 import React, { useState } from 'react'
 import {
   Desk,
@@ -311,24 +312,25 @@ export function Financials() {
             />
           </div>
           <Table
-            headers="ID|Asset|Class|Acquired|Cost|Depreciation|Carrying value"
+            headers="ID|Asset|Class|Acquired|Cost|Depreciation|Carrying value|Custody|Verification|Status"
             rows={assets.map((x) => {
               const n = total(
                 entries.filter((e) => e.asset === x.id),
                 'amount',
               )
-              return [x.id, x.name, x.category, x.date, money(x.value), money(n), money(x.value - n)]
+              return [x.id,(x.tag?x.tag+' · ':'')+x.name,x.category,x.date,money(x.value),money(n),money(x.disposed?0:x.value-n),[x.custodian,x.location].filter(Boolean).join(' · ')||'Unassigned',x.verification||'Unverified',x.disposed?'Disposed':'Active']
             })}
             actions={([id]) => (
               <Act
                 op="Depreciate"
                 params={{ id }}
-                disabled={entries.some((x) => x.asset === id && x.period === dateKey().slice(0, 7))}
+                disabled={assets.find(x=>x.id===id)?.disposed||records(db,'assetDisposal').some(x=>x.asset===id&&['Pending','Approved'].includes(x.status))||entries.some((x) => x.asset === id && x.period === dateKey().slice(0, 7))}
               />
             )}
           />
         </>
       )}
+      {tab === tabs[3] && <AssetControls />}
       {tab === tabs[4] && (
         <>
           <div className="op-filter">
