@@ -20,6 +20,7 @@ import {
   Button,
   Inputs,
 } from './Board'
+import { WarehouseBins } from './WarehouseControls'
 import { Requisitions, SupplierControls, PurchaseBudgets, SupplierPayments } from './ProcurementControls'
 import { strictPurchase } from '../../domain/rules/purchaseMatching.js'
 import { branchKey, branchName, matchRows, containerCost } from './sourcing'
@@ -218,6 +219,7 @@ function Imports() {
 }
 function Bins() {
   const { db } = useApp()
+  const bins = records(db,'warehouseBin').filter(r=>r.status==='Approved')
   return (
     <>
       <Table
@@ -225,7 +227,7 @@ function Bins() {
         rows={lotFields(db).map((b) => [b.id, b.sku, b.code, b.depot, b.bin || ''])}
         actions={([id, , , , bin]) => (
           <>
-            <Act op="Locate lot" params={{ id }} fields={[txt('bin', 'Aisle / rack / bin')]} />
+            <Act op="Locate lot" params={{ id }} fields={[bins.length ? ['bin','Approved warehouse bin',bins.map(r=>[r.code,r.code+' · '+r.zone+' · '+r.purpose])] : txt('bin', 'Aisle / rack / bin')]} />
             {!!bin && (
               <Act
                 op="Verify pick"
@@ -324,6 +326,7 @@ export function Sourcing() {
           Imports,
           ['Inventory'],
         ],
+        ['Warehouse bins', 'Review unique zone/bin layout and limit depot capacity. Quarantined stock needs explicit release.', WarehouseBins, ['Inventory']],
         [
           'Bin picking',
           'Locate each warehouse lot and check the oldest eligible bin before picking.',

@@ -1,3 +1,4 @@
+import { locateManagedLot } from './warehouse.js'
 import { supplierEligible } from './procurement.js'
 import { strictPurchase } from '../../domain/rules/purchaseMatching.js'
 import { lineShare } from '../billing.js'
@@ -296,7 +297,7 @@ export const sourcingActions = {
   ],
   'Locate lot': [
     supply,
-    ({ db, a }) => {
+    ({ db, a, u }) => {
       const lot = get(db.batches, a.id)
       ensure(
         lot.depot + lot.shop > 0 ||
@@ -308,8 +309,7 @@ export const sourcingActions = {
           ),
         'No units to locate.',
       )
-      lot.bin = required(a.bin).toUpperCase()
-      return lot
+      return locateManagedLot(db,lot,required(a.bin).toUpperCase(),u,'')
     },
   ],
   'Verify pick': [

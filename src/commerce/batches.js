@@ -1,3 +1,4 @@
+import { checkBinCapacity } from '../domain/rules/warehouseBins.js'
 import { batchBlocked } from '../tyreProfile.js'
 export const batchValue = (db, sku) =>
   db.batches.reduce((v, b) => v + (!sku || b.sku === sku ? (b.shop + b.depot) * b.cost : 0), 0)
@@ -39,6 +40,7 @@ export function allocate(db, p, qty, place, ref, day, next, options) {
     for (const part of options.restore) {
       const b = rows.find((x) => x.id === part.batch)
       if (!b) throw Error('Batch missing.')
+      if (place === 'depot' && b.bin) checkBinCapacity(db,b.bin,part.qty)
       b[place] += part.qty
     }
     return options.restore.map((t) => ({ ...t, place }))

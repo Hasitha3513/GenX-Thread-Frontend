@@ -83,3 +83,14 @@ Branch `feature/genx-tread-saas-standards` starts from `9e88d00` on `feature/hmt
 - [ ] Future work requires server authorization, trusted identity verification, durable assignment events, contract publication, isolated database provisioning and independently reconciled provider outcomes. The private operator portal and deployment are outside this branch.
 
 No existing workspace schema changes. The new company-level ledger has its own validated storage key. Review was limited to the HMTP frontend. A successful local check does not satisfy the separate G1, G2 or G3 release approvals.
+
+## ERP Standard remediation · partial frontend closure
+
+Branch `feature/genx-tread-erp-standard-closure` starts from reviewed main `92e2f70`. See [remediation summary](ERP_STANDARD_CLOSURE.md) and [256-row gap register](docs/ERP-STANDARD-GAP-REGISTER.csv).
+
+- [x] Phase 1: optional strict receipts, GRNI, independent invoice matching, tax snapshots, issued contact snapshots, separation of employment exit and recovery, independent till review.
+- [x] Phase 2: local module gates, assignment-version access recertification, legal hold and independent retention eligibility review.
+- [x] Phase 3: purchase requisition, supplier qualification/agreement, monthly purchase commitment ceiling, disbursement request and independent review.
+- [x] Phase 4: local privacy access/redaction review, risk mitigation and finding retest, managed warehouse bin capacity and quarantine release.
+- [ ] Remaining applicable requirements in the 256-row register; repeat independent acceptance once implemented.
+- [ ] [UNCONFIRMED] Production architecture and backend, verified security and statutory evidence; conditional industry requirements. Do not mark the standard compliant or deploy this branch with these decisions pending.

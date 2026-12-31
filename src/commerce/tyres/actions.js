@@ -1,3 +1,5 @@
+import { locateManagedLot } from '../advanced/warehouse.js'
+import { approvedBin } from '../../domain/rules/warehouseBins.js'
 import { choice, ensure, get, required, records, supply } from '../suite/core.js'
 import { dotDate } from '../suite/stock.js'
 import {
@@ -54,7 +56,7 @@ export function properties(db, p, a) {
   }
   return values
 }
-export function batchInfo(db, b, a, day) {
+export function batchInfo(db, b, a, day, u) {
   const data = {}
   if (a.dot !== undefined) {
     const dot = clean(a.dot, 4)
@@ -66,7 +68,19 @@ export function batchInfo(db, b, a, day) {
       )
     data.dot = dot
   }
-  if (a.bin !== undefined) data.bin = clean(a.bin, 48).toUpperCase()
+  if (a.bin !== undefined) {
+    const code = clean(a.bin,48).toUpperCase()
+    if (code !== (b.bin || '')) {
+      if (!code) {
+        ensure(b.binPurpose !== 'Quarantine' && !approvedBin(db,b.bin), 'Relocate to an approved bin rather than clearing a managed assignment.')
+        data.bin = ''
+      } else {
+        const located = locateManagedLot(db,{...b},code,u,'')
+        data.bin = located.bin
+        data.binPurpose = located.binPurpose
+      }
+    }
+  }
   if (a.supplier !== undefined) data.supplier = a.supplier ? get(db.suppliers, a.supplier).id : ''
   if (a.origin !== undefined) data.origin = clean(a.origin, 60)
   return data
@@ -134,10 +148,10 @@ export const tyreActions = {
   ],
   'Update batch details': [
     supply,
-    ({ db, day, a, add }) => {
+    ({ db, day, a, add, u }) => {
       const b = get(db.batches, a.id)
       const before = { dot: b.dot, bin: b.bin, supplier: b.supplier, origin: b.origin }
-      const data = batchInfo(db, b, a, day)
+      const data = batchInfo(db, b, a, day, u)
       ensure(
         !b.supplier ||
           !db.docs.some((d) => d.id === b.ref && d.type === 'Purchase') ||

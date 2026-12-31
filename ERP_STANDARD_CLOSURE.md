@@ -1,0 +1,33 @@
+# GenX Tread — ERP Standard remediation
+Review baseline: ERP-Standard `ac9647f08231cf42ae4b9b3428d97e8ea7e3ac98`, TyreShop main `92e2f70ba8a049ba6840109aa9f8ba61de03792b`. Feature branch: `feature/genx-tread-erp-standard-closure`.
+
+## Scope and status
+
+This release improves existing frontend demonstration behavior; it is **not an all-gaps closure, production deployment or ERP Standard certification**. Keep the existing tyre store, ERP catalog, public routes and legacy purchase behavior. Do not merge or deploy. Backend and conditional industry scope have not been confirmed. The original audit covered 39 modules and 256 submodules (76 demo, 107 partial, 50 gap, 23 conditional). Of the 157 prior partial/gap rows, 45 were P0, 92 P1, 20 P2. Local improvements touch 22 requirement rows; some were already demo rows and all have residual requirements. See [the full traceability register](docs/ERP-STANDARD-GAP-REGISTER.csv). Classifications reflect the original audit, not a recalculated production compliance score.
+
+## Delivered phases
+1. **Transaction controls:** optional strict PO recognizes accepted goods into GRNI and independently approved matched supplier invoice into payable. Original tax allocation is snapshotted per approved bill. Historic new document issuer/party snapshots. Local independent till review and employment end revocation separated from recovery.
+2. **Local governance:** branch-specific, effective-dated module toggles for route planning, report builder, scheduled reports and supply scenarios; access reviews tied to exact local account revision; document retention and independent hold release, disposal eligibility review without deletion.
+3. **Procurement:** independent requisition approval and partial conversion with quantity and unit-price limits; local supplier qualification, effective fixed-price single-SKU agreement and monthly purchase budget with commitment ceiling at order. Strict invoice disbursements reserve the available amount until independently approved and recorded with evidence. Guard legacy paths against duplicate approved bill references and reserve conflicts.
+4. **Local compliance and warehouse:** allowlisted privacy access summary with independent approval bound to exact record set, stale review rejection and erasure eligibility only; independent risk mitigation and audit retests; independently approved, branch-local warehouse bins with unit capacities, quarantine placement, sale/pick denial and explicit release.
+
+## Using the changes
+- In Supply desk, use Purchase requisitions, Supplier controls, Purchase budgets, Invoice matching and Supplier payment approvals. Strict purchases require an independently approved matched invoice before payment and an independently approved payment request before local posting. Existing full-receipt POs remain unchanged. New manually created POs can select strict matching; requisition conversion always uses strict matching.
+- Manager configures branch-level Workspace controls / Module entitlements. Managers and authorized Accounts users may independently review applicable evidence; local demo identities, not production roles, are used for maker-checker decisions.
+- Warehouse bins are defined per branch and independently reviewed. The bin rules apply to location, receipt, metadata changes and stock restoration into a managed bin. New quantities left unassigned remain available for placement; bin capacity is depot unit count only. Quarantine blocks normal allocation and picking, and explicit Manager release does not override separate quality holds or recalls.
+- Workspace controls includes Privacy requests, Risk mitigation and Audit findings. Privacy approvals cover a subject-only, allowlisted local summary, not secure data delivery or actual erasure.
+- Document control is an evidence register. No file destruction, private document storage, remote session revocation or live banking occurs.
+- Local purchase commitment budget applies to ordered documents by cost centre and month. Existing unregistered suppliers retain the baseline policy. Approved suspension/expired qualification prevents new commitments; existing payables remain payable.
+
+## Outstanding and release conditions
+- All rows of the register marked open or conditional require additional work or scope approval. Improved rows are not certified closed.
+- Production tenant provisioning and isolation; trusted federation, MFA and session management; server-enforced permissions/SoD; transactional durable posting, concurrency and outbox; secure files, external gateway and webhooks, backup/restore, audit, privacy and statutory tax/payroll/filing need backend services and specialist validation. Do not create fake production compliance through browser-only state.
+- Additional local workflows not covered by these commits include, among others, supplier advance allocations, service acceptance, full warehouse execution and weight/dimension capacities, offline POS reconciliation, statutory review evidence, additional compliance request types, expanded HR, plans, analytics and integration governance. See each requirement in the register.
+- Manufacturing, rentals, projects and recurring customer-contract billing remain conditional; do not assume they belong to tyre retail and service.
+- Full independent P0/P1/P2 re-audit and business owner acceptance required before any release.
+
+## Verification
+- `npm run check` completed successfully: TypeScript check, lint, architecture, formatting, 228 business/domain tests, 21 UI/API tests, 145 route renders with no errors, production client/SSR build and 5 static-site tests.
+- Focused `tests/erp-standard.test.js` adds 12 regression scenarios covering the new local safeguards.
+- New `scripts/erp_standard_journey.py` passed on Chromium at widths 1280 px and 390 px: entitlement change, requisition approval and conversion, warehouse bin approval and redacted privacy review.
+- No real payments, deployment or production acceptance. Full existing browser suite is a separate regression gate; the initial run overlapped incremental edits and was interrupted by a login timeout, so do not count it as a full pass.

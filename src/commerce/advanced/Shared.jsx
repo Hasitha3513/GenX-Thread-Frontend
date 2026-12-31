@@ -1,3 +1,4 @@
+import { Privacy, Risks, Findings } from '../governance/ComplianceControls'
 import { Entitlements, AccessReviews, DocumentControls } from '../governance/Controls'
 import React, { useState } from 'react'
 import {
@@ -204,6 +205,9 @@ export function Shared() {
         ['Module entitlements', 'Enable or disable selected optional branch capabilities without deleting historical records.', Entitlements, []],
         ['Access recertification', 'Review an exact HR access grant and independently retain or revoke it.', AccessReviews, ['Accounts']],
         ['Document retention', 'Track retention deadlines, hold releases and disposal eligibility.', DocumentControls, ['Accounts']],
+        ['Privacy requests', 'Review local access summaries and retention / erasure eligibility without deleting any data.', Privacy, ['Accounts']],
+        ['Risk mitigation', 'Score risk, independently review the response, then submit and review residual exposure evidence.', Risks, ['Accounts']],
+        ['Audit findings', 'Track remediation deadlines, corrections and independent retest outcomes.', Findings, ['Accounts']],
         ['Staff access', 'Manage HR-linked accounts, roles and access conditions under Settings.', Staff, []],
         [
           'Change history',

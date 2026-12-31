@@ -84,7 +84,7 @@ export function packList(db, d, day) {
           serial: u?.serial || '',
           weeks,
           limit,
-          problem: lot.qualityHold
+          problem: lot.binPurpose === 'Quarantine' ? 'Quarantine bin' : lot.qualityHold
             ? 'Quality hold'
             : lot.recall
               ? 'Recall'

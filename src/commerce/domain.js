@@ -154,7 +154,7 @@ function post(db, u, a, day, approved = false) {
   }
   const accessChange =
     type === 'operation' &&
-    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service', 'Record employment end', 'Set module entitlement', 'Open access review', 'Decide access review', 'Cancel access review', 'Register document control', 'Place document hold', 'Release document hold', 'Request document disposal review', 'Decide document disposal review'].includes(
+    ['Add employee login', 'Change employee access', 'Disable self service', 'Enable self service', 'Record employment end', 'Set module entitlement', 'Open access review', 'Decide access review', 'Cancel access review', 'Register document control', 'Place document hold', 'Release document hold', 'Request document disposal review', 'Decide document disposal review', 'Open privacy request', 'Review privacy request', 'Record privacy response delivery', 'Return privacy request for re-review', 'Submit risk and mitigation', 'Review risk assessment', 'Submit mitigation evidence', 'Review mitigation evidence', 'Open audit finding', 'Submit finding correction', 'Retest audit finding'].includes(
       a.op,
     )
   check(day > db.closedThrough || type === 'period' || accessChange, 'Accounting period closed.')
@@ -579,7 +579,10 @@ function post(db, u, a, day, approved = false) {
         code: a.code,
         cost: a.cost ? number(a.cost) : p.cost,
       })
-      if (direction > 0) Object.assign(locate(db.batches, parts[0].batch), batchInfo(db, null, a, day))
+      if (direction > 0) {
+        const lot = locate(db.batches,parts[0].batch)
+        Object.assign(lot, batchInfo(db,lot,a,day,u))
+      }
       if (direction > 0 && a.cost) p.cost = number(a.cost)
       if (type === 'move')
         move(p, qty, why, 'Transfer', a.place === 'depot' ? 'shop' : 'depot', { restore: parts })
@@ -1085,7 +1088,8 @@ function post(db, u, a, day, approved = false) {
         const p = item(db, l.id)
         p.cost = l.price
         const [part] = move(p, qty, 'Goods received', ref, a.place || 'depot', { code: a.code })
-        Object.assign(locate(db.batches, part.batch), batchInfo(db, null, { ...a, supplier: d.party }, day))
+        const lot = locate(db.batches,part.batch)
+        Object.assign(lot,batchInfo(db,lot,{...a,supplier:d.party},day,u))
       }
       check(count, 'Enter at least one received unit.')
       ;(d.receipts ??= []).push(receipt)

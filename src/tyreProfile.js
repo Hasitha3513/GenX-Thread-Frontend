@@ -129,4 +129,4 @@ export function prepareTyres(db) {
   for (const p of db.products || [])
     if (!p.tyreGroup) Object.assign(p, { ...defaultsFor(p), ...p, tyreGroup: groupOf(p) })
 }
-export const batchBlocked = (b) => Boolean(b?.recall || b?.qualityHold)
+export const batchBlocked = (b) => Boolean(b?.recall || b?.qualityHold || b?.binPurpose === 'Quarantine')

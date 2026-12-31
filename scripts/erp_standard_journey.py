@@ -63,9 +63,26 @@ def exercise(browser, width):
         assert result['converted']==2 and len(result['orders'])==1, result
         po = read(stock, "db.docs.find(d=>d.source==='"+req['id']+"')")
         assert po['matching']=='Strict' and po['lines'][0]['qty']==2, po
+        button(stock,'Warehouse bins').click()
+        act(stock,'Propose warehouse bin',{'code':'QA-BIN','zone':'QA Zone','capacity':'200','purpose':'Storage','note':'QA layout'})
+        admin.goto(BASE+'/erp/#sourcing')
+        button(admin,'Warehouse bins').click()
+        act(admin,'Review warehouse bin',{'decision':'Approved','note':'QA independent capacity review'})
+        assert read(admin,"db.ops.find(r=>r.kind==='warehouseBin' && r.code==='QA-BIN').status")=='Approved'
+        accounts.goto(BASE+'/erp/#shared')
+        button(accounts,'Privacy requests').click()
+        act(accounts,'Open privacy request',{'request':'Access summary','verification':'Synthetic identity review reference'})
+        admin.goto(BASE+'/erp/#shared')
+        button(admin,'Privacy requests').click()
+        act(admin,'Review privacy request',{'decision':'Approve','note':'QA independent scope review'})
+        button(admin,'View approved summary').click()
+        expect(admin.get_by_role('dialog')).to_be_visible()
+        expect(admin.get_by_role('dialog')).to_contain_text('records')
+        admin.keyboard.press('Escape')
         assert stock.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+        assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         assert not errors, errors
-        print(width, 'entitlement, independent requisition approval, and strict PO conversion passed')
+        print(width, 'entitlement, requisition, strict PO, warehouse bin approval and redacted privacy review passed')
     finally:
         context.close()
 
