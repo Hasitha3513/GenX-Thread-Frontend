@@ -1,3 +1,4 @@
+import { renderedTemplate } from './communicationControls.js'
 import { get, ensure, choice, required, records, amount, date, selling, review } from '../suite/core.js'
 import { companyFor, priceFor, free } from '../suite/crm.js'
 import { addDays } from '../orders.js'
@@ -175,7 +176,7 @@ export const engagementActions = {
   ],
   'Queue message': [
     selling,
-    ({ db, a, rows, add }) => {
+    ({ db, a, rows, add, day }) => {
       const p = preferences(db, a.party),
         topic = choice(a.topic, ['Marketing', 'Orders', 'Service']),
         ref = required(a.reference)
@@ -186,7 +187,7 @@ export const engagementActions = {
         channel: p.channel,
         topic,
         reference: ref,
-        note: required(a.note),
+        ...(a.template?renderedTemplate(db,a.template,p.party,topic,ref,day,p):{note:required(a.note)}),
       }
       allowed(db, data)
       ensure(
@@ -202,11 +203,21 @@ export const engagementActions = {
       const r = find('outgoing')
       ensure(r.status !== 'Delivered', 'Already delivered.')
       allowed(db, r)
+      if(r.template)ensure(get(records(db,'messageTemplate'),r.template).status==='Approved','Template retired; review current message.')
       r.status = choice(a.status, ['Delivered', 'Failed'])
       r.attempts.push({ day, status: r.status })
       return r
     },
   ],
+  'Queue consented fallback': [selling,({a,db,day,find,u})=>{
+    const r=find('outgoing'),p=preferences(db,r.party)
+    ensure(r.status==='Failed'&&p&&p.channel!==r.channel,'Failed message and independently updated channel consent required.')
+    const next={...r,language:p.language,channel:p.channel}
+    allowed(db,next)
+    const message=renderedTemplate(db,a.template,r.party,r.topic,r.reference,day,p)
+    ;(r.fallbacks??=[]).push({day,user:u.id,channel:r.channel,language:r.language,template:r.template,note:r.note,reason:required(a.note)})
+    return Object.assign(r,{...message,language:p.language,channel:p.channel,status:'Queued'})
+  }],
   'Set deadlines': [
     selling,
     ({ a, db, find, day }) => {

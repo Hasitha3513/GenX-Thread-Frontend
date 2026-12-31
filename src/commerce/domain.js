@@ -1076,6 +1076,7 @@ function post(db, u, a, day, approved = false) {
       d.status = 'Ordered'
       event = 'Purchase ordered'
     } else if (type === 'receive') {
+      check(!db.ops.some(r=>r.kind==='tradeDiscrepancy'&&r.purchase===d.id&&r.hold&&r.status!=='Cleared'),'Trade document discrepancy must be independently cleared before receiving.')
       check(purchase && ['Ordered', 'Partial'].includes(d.status), 'Select an outstanding purchase order.')
       let count = 0
       const receipt = { id: next('GRN'), date: day, units: 0, value: 0 }

@@ -1,3 +1,5 @@
+import { MessageTemplates, KnowledgeArticles } from './CommunicationControls'
+import { activeTemplates } from './communicationControls.js'
 import React, { useState } from 'react'
 import {
   Board,
@@ -14,6 +16,7 @@ import {
   num,
   when,
   Field,
+  select,
 } from './Board'
 import { preferences, ticketStage } from './engagement'
 import { companyFor, priceFor } from '../suite/crm'
@@ -230,11 +233,14 @@ function Outbox() {
         ])}
         actions={([id, , , , , , state]) =>
           state !== 'Delivered' && (
+            <>
             <Act
               op="Simulate delivery"
               params={{ id }}
               fields={[['status', 'Test outcome', ['Delivered', 'Failed']]]}
             />
+            {state==='Failed'&&<Act op="Queue consented fallback" params={{id}} fields={[select('template','Approved template for new consent',activeTemplates(db,dateKey()),x=>x.code+' · '+x.channel+' · '+x.language),txt('note','Fallback reason')]}/>}
+            </>
           )
         }
       />
@@ -342,6 +348,8 @@ export function Engagement() {
       title="Customer programmes"
       subtitle="Manage benefits, service commitments and campaigns."
       panels={[
+        ['Message templates', 'Review versioned multilingual templates and queue with current consent.', MessageTemplates, ['Sales']],
+        ['Knowledge articles', 'Publish redacted internally reviewed guidance from resolved support tickets.', KnowledgeArticles, ['Sales']],
         ['Offers', 'Only new campaign awards expire. Customers see reminders in their account.', Offers],
         [
           'Wholesale',

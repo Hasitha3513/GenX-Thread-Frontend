@@ -1,3 +1,4 @@
+import { Obligations, Incidents } from '../governance/ObligationControls'
 import { Privacy, Risks, Findings } from '../governance/ComplianceControls'
 import { Entitlements, AccessReviews, DocumentControls } from '../governance/Controls'
 import React, { useState } from 'react'
@@ -206,6 +207,8 @@ export function Shared() {
         ['Access recertification', 'Review an exact HR access grant and independently retain or revoke it.', AccessReviews, ['Accounts']],
         ['Document retention', 'Track retention deadlines, hold releases and disposal eligibility.', DocumentControls, ['Accounts']],
         ['Privacy requests', 'Review local access summaries and retention / erasure eligibility without deleting any data.', Privacy, ['Accounts']],
+        ['Policy obligations', 'Review dated obligation evidence and track deadlines.', Obligations, ['Accounts']],
+        ['Safety incidents', 'Record fictional incident evidence and independently review corrections.', Incidents, ['Inventory']],
         ['Risk mitigation', 'Score risk, independently review the response, then submit and review residual exposure evidence.', Risks, ['Accounts']],
         ['Audit findings', 'Track remediation deadlines, corrections and independent retest outcomes.', Findings, ['Accounts']],
         ['Staff access', 'Manage HR-linked accounts, roles and access conditions under Settings.', Staff, []],

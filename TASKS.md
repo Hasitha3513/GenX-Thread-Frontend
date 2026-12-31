@@ -97,5 +97,6 @@ Branch `feature/genx-tread-erp-standard-closure` starts from reviewed main `92e2
 - [x] Phase 7: atomic clock import, self-service employee shift swap consent and independent review, live-stock replenishment requisitions, calibration and sampling/CAPA batch holds.
 - [x] Phase 8: independent local managed asset acquisition, custody, verification, and sale/retirement/missing write-off with balanced disposal postings.
 - [x] Phase 9: controlled recruitment, evaluated interviews, independent dated offer, position reservation, accepted-term and expiry validation at hire.
-- [ ] Remaining applicable requirements in the 256-row register; repeat independent acceptance once implemented.
+- [x] Phase 10: reviewed multilingual message templates, consented fallback, redacted knowledge publishing, obligations, incident evidence and independent trade discrepancy receipt holds.
+- [ ] Remaining applicable requirements in the 256-row register: 61 untouched partial/gap rows (29 P0, 23 P1, 9 P2); 57 workpaper-only rows still need operational integration and 44 improved local rows retain residual scope. Repeat independent acceptance once implemented.
 - [ ] [UNCONFIRMED] Production architecture and backend, verified security and statutory evidence; conditional industry requirements. Do not mark the standard compliant or deploy this branch with these decisions pending.

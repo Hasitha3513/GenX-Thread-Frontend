@@ -1,3 +1,5 @@
+import { communicationControls } from '../advanced/communicationControls.js'
+import { obligationControls } from '../governance/obligationControls.js'
 import { recruitmentControls } from '../hr/recruitmentControls.js'
 import { assetControls } from '../advanced/assetControls.js'
 import { timeControlActions } from '../hr/timeControls.js'
@@ -36,6 +38,8 @@ import { peopleActions } from '../hr/people.js'
 import { payrollActions } from '../hr/payroll.js'
 import { talentActions } from '../hr/lifecycle.js'
 const operations = {
+  ...communicationControls,
+  ...obligationControls,
   ...recruitmentControls,
   ...assetControls,
   ...timeControlActions,

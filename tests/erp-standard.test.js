@@ -9,7 +9,7 @@ import { taxRegister } from '../src/commerce/billing.js'
 const day = '2026-12-30'
 function setup() {
   let db = seed()
-  const roles = { admin: 'Manager', accounts: 'Accounts', stock: 'Inventory', hr: 'HR', sales: 'Sales' }
+  const roles = { admin: 'Manager', accounts: 'Accounts', stock: 'Inventory', hr: 'HR', sales: 'Sales', customer:'Customer' }
   const post = (a, id = 'admin', date = day) => {
     const res = transact(db, { id, role: roles[id] || (id.startsWith('staff-')?'Employee':undefined) }, a, date)
     db = res.db
@@ -531,4 +531,66 @@ test('Controlled recruitment requires approved interview, reserved dated offer, 
  const employee=s.op('Save employment',employment,'hr')
  assert.equal(records(s.db,'candidate').find(x=>x.id===id).employee,employee)
  assert.equal(records(s.db,'employmentOffer').find(x=>x.id===offer).status,'Converted')
+})
+test('Approved message templates require valid placeholders, current consent, and consented fallback preserves original attempt evidence',()=>{
+ const s=setup(),party='customer'
+ const pref=channel=>s.op('Save communication preferences',{channel,language:'English',Marketing:'No',Orders:'Yes',Service:'Yes'},party)
+ pref('SMS')
+ const template=(channel,body)=>s.op('Propose message template',{code:'ORDER',topic:'Orders',language:'English',channel,from:day,body,note:'Fictional text'},'sales')
+ assert.throws(()=>template('SMS','Hello {{secret}}'),/placeholders/)
+ const sms=template('SMS','Hello {{customer}}: order {{reference}}.')
+ assert.throws(()=>s.op('Queue message',{party,topic:'Orders',reference:'R-1',template:sms},'sales'))
+ s.op('Review message template',{id:sms,decision:'Approved',note:'Independent'})
+ const id=s.op('Queue message',{party,topic:'Orders',reference:'R-1',template:sms},'sales')
+ const row=()=>records(s.db,'outgoing').find(x=>x.id===id)
+ assert(row().note.includes('R-1'))
+ s.op('Simulate delivery',{id,status:'Failed'},'sales')
+ const email=template('Email','Order update {{reference}}')
+ s.op('Review message template',{id:email,decision:'Approved',note:'Independent'})
+ assert.throws(()=>s.op('Queue consented fallback',{id,template:email,note:'No changed consent'},'sales'),/updated channel consent/)
+ pref('Email')
+ assert.throws(()=>s.op('Simulate delivery',{id,status:'Delivered'},'sales'),/current consent/)
+ s.op('Queue consented fallback',{id,template:email,note:'Customer updated consent'},'sales')
+ assert.equal(row().channel,'Email')
+ assert.equal(row().fallbacks[0].channel,'SMS')
+ assert.equal(row().attempts[0].status,'Failed')
+ s.op('Retire message template',{id:email,note:'Retired'})
+ assert.throws(()=>s.op('Simulate delivery',{id,status:'Delivered'},'sales'),/retired/)
+})
+test('Knowledge article requires resolved ticket and independent reviewed redacted version',()=>{
+ const s=setup(),ticket=s.op('New ticket',{party:'customer',category:'General',note:'Fictional ticket'},'sales')
+ const article={code:'KB01',ticket,title:'Guide',body:'Check the product reference.',note:'Redacted'}
+ assert.throws(()=>s.op('Propose knowledge article',article,'sales'),/resolved/)
+ s.op('Update ticket',{id:ticket,owner:'Desk',status:'Resolved',note:'Checked'},'sales')
+ assert.throws(()=>s.op('Propose knowledge article',{...article,body:'Contact fake@example.com'},'sales'),/Remove email/)
+ const id=s.op('Propose knowledge article',article,'sales')
+ s.op('Review knowledge article',{id,decision:'Published',note:'Manual redaction checked'})
+ assert.equal(records(s.db,'knowledgeArticle').find(x=>x.id===id).status,'Published')
+})
+test('Recurring policy evidence and safety incident corrections preserve deadlines and independent returned decisions',()=>{
+ const s=setup()
+ const id=s.op('Propose policy obligation',{reference:'POL01',title:'Fictional policy',owner:'Accounts',category:'Finance',due:day,frequency:'Monthly',note:'Proposal'},'accounts')
+ s.op('Review policy obligation',{id,decision:'Active',note:'Approved'})
+ s.op('Submit obligation evidence',{id,fulfilled:day,reference:'E01',note:'Submitted'},'accounts')
+ assert.throws(()=>s.op('Review obligation evidence',{id,decision:'Accepted',nextDue:day,note:'No date change'}),/follow/)
+ s.op('Review obligation evidence',{id,decision:'Accepted',nextDue:'2027-01-30',note:'Reviewed'})
+ const r=records(s.db,'policyObligation').find(x=>x.id===id);assert.equal(r.status,'Active');assert.equal(r.due,'2027-01-30');assert.equal(r.evidence[0].due,day)
+ const incident=s.op('Report safety incident',{occurred:day,site:'Yard',category:'Near miss',severity:'Low',summary:'Fictional event',containment:'Logged',owner:'Inventory',due:day},'stock')
+ s.op('Submit incident correction',{id:incident,cause:'Fictional cause',action:'Corrected',verification:'Checked'},'stock')
+ s.op('Review incident correction',{id:incident,decision:'Returned',note:'Incomplete'})
+ s.op('Submit incident correction',{id:incident,cause:'Fictional cause',action:'Correction',verification:'New evidence'},'stock')
+ s.op('Review incident correction',{id:incident,decision:'Closed',note:'Independently checked'})
+ assert.equal(records(s.db,'safetyIncident').find(x=>x.id===incident).reviews.length,2)
+})
+test('Trade document receipt hold cannot be bypassed until independently cleared',()=>{
+ const s=setup(),sku=s.db.products[0].id
+ const po=s.post({type:'Purchase',party:s.db.suppliers[0].id,lines:[{id:sku,qty:2,price:100}],matching:'Strict'},'stock')
+ s.post({type:'order',id:po},'stock')
+ const id=s.op('Record trade document discrepancy',{purchase:po,reference:'DISC-1',document:'Packing list',issue:'Fictional mismatch',hold:'Hold receipt'},'stock')
+ assert.throws(()=>s.post({type:'receive',id:po,receipt:{[sku]:1}},'stock'),/discrepancy/)
+ s.op('Submit trade document correction',{id,reference:'REV-2',note:'Corrected'},'stock')
+ assert.throws(()=>s.post({type:'receive',id:po,receipt:{[sku]:1}},'stock'),/discrepancy/)
+ s.op('Review trade document correction',{id,decision:'Cleared',note:'Independent review'},'accounts')
+ s.post({type:'receive',id:po,receipt:{[sku]:1}},'stock')
+ assert.equal(s.db.docs.find(x=>x.id===po).status,'Partial')
 })

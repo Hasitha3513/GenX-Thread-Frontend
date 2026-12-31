@@ -1,3 +1,4 @@
+import { TradeDiscrepancies } from '../governance/ObligationControls'
 import Replenishment from './Replenishment'
 import { Beneficiaries, SupplierAdvances, SupplierBatches, ServicePurchases } from './SettlementControls'
 import { batchBlocked } from '../../tyreProfile.js'
@@ -332,6 +333,7 @@ export function Sourcing() {
           Imports,
           ['Inventory'],
         ],
+        ['Trade discrepancies', 'Record document issues and block receipt until independent evidence clearance.', TradeDiscrepancies, ['Inventory','Accounts']],
         ['Replenishment', 'Calculate suggestions using current stock and confirmed inbound; create ordinary requisitions.', Replenishment, ['Inventory','Accounts']],
         ['Warehouse bins', 'Review unique zone/bin layout and limit depot capacity. Quarantined stock needs explicit release.', WarehouseBins, ['Inventory']],
         [

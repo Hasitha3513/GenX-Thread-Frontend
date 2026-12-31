@@ -120,6 +120,7 @@ const pages = {
     'alerts',
   ],
   Inventory: [
+    'shared',
     'standards',
     'tyre-care',
     'tyre-categories',
