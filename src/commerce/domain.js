@@ -1,3 +1,4 @@
+import { onHandover } from '../domain/rules/handover.ts'
 import { approvedBeneficiary } from '../domain/rules/supplierSettlement.ts'
 import { strictPurchase, purchaseLiability, purchasePayable } from '../domain/rules/purchaseMatching.js'
 import { properties, batchInfo } from './tyres/actions.js'
@@ -378,7 +379,7 @@ function post(db, u, a, day, approved = false) {
         party: { name: party.name, address: online ? src.address || '' : party.address || '', phone: online ? src.phone : party.phone || '' },
       },
       ...(buy ? { costCentre: src.costCentre || 'Operations', ...(src.agreement ? { agreement: src.agreement } : {}) } : {}),
-      ...(buy && src.matching === 'Strict' ? { matching: 'Strict', matchedTotal: 0 } : {}),
+      ...(buy ? { matching: 'Strict', matchedTotal: 0 } : {}),
     }
     if (buy) {
       check(costCentres.includes(doc.costCentre), 'Select a valid cost centre.')
@@ -955,7 +956,9 @@ function post(db, u, a, day, approved = false) {
             !awaitingTransfer(d) && Number(a.qty) < d.lines.reduce((n, x) => n + remaining(d, x), 0),
             'Use final delivery for the last units or verify payment.',
           )
+          const delivered = d.method === 'Pay on delivery' ? onHandover(d, l, Number(a.qty), day) : null
           trip(d, l, a.qty, u, day, a, 0, 0)
+          if (delivered) d.trips.at(-1).posting = delivered
           refreshCode(d)
           d.route = 'Assigned'
         } else if (d.route === 'On road' && a.step === 'Deliver') {
@@ -1313,6 +1316,10 @@ export function seed() {
       )
   }
   let po = head({ type: 'Purchase', party: db.suppliers[0].id, lines: lines(5, 6) }, -6)
+  // The opening supplier balance predates independent invoice approval.
+  const historical = db.docs.find(d => d.id === po)
+  delete historical.matching
+  delete historical.matchedTotal
   head({ type: 'order', id: po }, -5)
   head({ type: 'receive', id: po, receipt: { [db.products[5].id]: 6 } }, -4)
   head({ type: 'payPO', id: po, amount: 115000, method: 'Bank transfer' }, -4)

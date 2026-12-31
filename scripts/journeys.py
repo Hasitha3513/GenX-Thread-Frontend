@@ -25,6 +25,10 @@ def exercise(browser, width):
       const p=db.products[0]
       const q=post({type:'Quote',party:'customer',expiry:dateKey(2),lines:[{id:p.id,qty:1,price:p.price-1000}]})
       const po=post({type:'Purchase',party:db.suppliers[0].id,lines:[{id:p.id,qty:2,price:5000}]})
+      // Load one pre-migration PO so this continues to cover legacy receipts.
+      const previous=db.docs.find(d=>d.id===po)
+      delete previous.matching
+      delete previous.matchedTotal
       localStorage.setItem('hmtp:commerce:1',JSON.stringify(db))
       return [q,po]
     }""")

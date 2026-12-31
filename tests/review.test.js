@@ -119,6 +119,9 @@ test('06-07 revoked credit and unmatched bills require resolution', () => {
     party: s.db.suppliers[0].id,
     lines: [{ id: s.p.id, qty: 10, price: 100 }],
   })
+  // Retain coverage of historic full-receipt purchases loaded from storage.
+  delete s.doc(po).matching
+  delete s.doc(po).matchedTotal
   s.post({ type: 'order', id: po })
   s.post({ type: 'receive', id: po, receipt: { [s.p.id]: 10 } })
   const bill = s.op(
@@ -402,6 +405,9 @@ test('36–37 paid receipt, shipment variance and supplier cash recovery post on
       party: s.db.suppliers[0].id,
       lines: [{ id: s.p.id, qty: 10, price: 100 }],
     })
+  // Retain coverage of historic full-receipt purchases loaded from storage.
+  delete s.doc(po).matching
+  delete s.doc(po).matchedTotal
   s.post({ type: 'order', id: po })
   const ship = s.op('Ship import', {
     po,

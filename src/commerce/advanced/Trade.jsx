@@ -188,6 +188,7 @@ export function Trips({ d, customer = false }) {
       {d.trips?.map((t, i) => (
         <small key={i}>
           {t.day} · {t.qty} × {t.sku} · {t.serials.join(', ')} · Fee {money(t.fee)} · Received {money(t.paid)}
+          {t.posting && <> · Accepted {money(t.posting.net + t.posting.tax)} including tax · Freight at final handover</>}
         </small>
       ))}
       {!!d.trips?.length &&

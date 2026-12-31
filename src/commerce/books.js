@@ -1,3 +1,4 @@
+import { recognition } from '../domain/rules/handover.ts'
 import { strictPurchase } from '../domain/rules/purchaseMatching.js'
 import { costOf } from './batches.js'
 export const journalAccounts = [
@@ -68,20 +69,15 @@ export function ledger(db, from = '', to = '9999') {
     advance = 'Customer advances'
   const levy = (date, id, value) => pair(date, id, 'Levy expense', 'Levy payable', value, 'Business levy')
   for (const d of db.docs) {
-    if (d.type === 'Sale' && d.status === 'Completed') {
-      const date = d.completed || d.date,
-        tax = d.bill?.tax || 0
-      pair(date, d.id, ar, 'Sales', d.total - tax, d.name)
-      pair(date, d.id, ar, 'Output tax', tax, d.name)
-      pair(
-        date,
-        d.id,
-        'Cost of sales',
-        inventory,
-        d.lines.reduce((s, l) => s + (l.issueCost ?? l.qty * l.cost), 0),
-        d.name,
-      )
-      levy(date, d.id, d.bill?.levy)
+    if (d.type === 'Sale') {
+      for (const item of recognition(d)) {
+        pair(item.date, d.id, ar, 'Sales', item.net, d.name)
+        pair(item.date, d.id, ar, 'Output tax', item.tax, d.name)
+        pair(item.date, d.id, 'Cost of sales', inventory, item.cost, d.name)
+        levy(item.date, d.id, item.levy)
+      }
+      if (d.status !== 'Completed') continue
+      const date = d.completed || d.date
       const prepaid = db.cash
         .filter((c) => c.ref === d.id && c.category === 'Sales' && c.date < date)
         .reduce((s, c) => s + c.amount, 0)

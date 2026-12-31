@@ -202,7 +202,7 @@ export function CreateDoc({ kind, initial }) {
         <Field title="Cost centre" name="costCentre" options={costCentres.map(x => [x,x])} defaultValue="Operations" />
         <Field key={party} title="Approved supplier agreement (optional)" name="agreement" options={[[ '', 'No agreement' ], ...(db.ops || []).filter(x => x.kind === 'purchaseAgreement' && x.party === party && x.status === 'Approved' && x.from <= dateKey() && x.until >= dateKey()).map(x => [x.id, x.id + ' · ' + x.sku + ' · ' + money(x.price)])]} />
       </div>}
-      {purchase && <Field title="Supplier invoice recognition" name="matching" options={[["Legacy", "Full receipt (existing workflow)"], ["Strict", "Independent invoice matching (GRNI)"]]} defaultValue="Legacy" />}
+      {purchase && <div className="hint"><strong>Independent invoice matching</strong><small>Receive goods, match the supplier invoice and have a second person approve it before requesting payment.</small></div>}
       {sale && (
         <Field
           title="Sales agent (optional)"

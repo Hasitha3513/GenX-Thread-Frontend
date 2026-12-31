@@ -174,11 +174,14 @@ test('a quotation holds its original prices, consumes stock only on conversion a
   assert.throws(() => perform('convert', { id }))
   assert.throws(() => perform('Quote', { party: 'customer', lines: [line()], expiry: dateKey(-1) }))
 })
-test('draft PO, partial receipt, balance and supplier cash settlement', () => {
+test('historical draft PO, partial receipt, balance and supplier cash settlement', () => {
   const { db, perform, tyre, sku, line, cash, doc } = setup()
   const before = cash(),
     old = tyre(),
     id = perform('Purchase', { party: db().suppliers[0].id, lines: [{ ...line(8), price: 85000 }] }, 'stock')
+  // Simulate an existing draft saved by the previous version.
+  delete doc(id).matching
+  delete doc(id).matchedTotal
   assert.throws(() => perform('receive', { id, receipt: { [sku]: 3 } }))
   perform('order', { id }, 'stock')
   perform('receive', { id, receipt: { [sku]: 3 } }, 'stock')

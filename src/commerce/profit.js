@@ -1,18 +1,17 @@
+import { recognition } from '../domain/rules/handover.ts'
 import { journalImpact } from './books.js'
 import { sum } from '../domain/rules/sum.js'
 import { costOf } from './batches.js'
 
 export function profit(db, from, to) {
   const within = (date) => date >= from && date <= to
-  const invoices = db.docs.filter(
-    (d) => d.type === 'Sale' && d.status === 'Completed' && within(d.completed || d.date),
-  )
+  const invoices = db.docs.filter(d => d.type === 'Sale').flatMap(recognition).filter(i => within(i.date))
   const returns = db.returns.filter((r) => r.status === 'Approved' && within(r.resolved || r.date))
   const cash = db.cash.filter((c) => within(c.date))
-  const billed = sum(invoices, (d) => d.total - (d.bill?.tax || 0))
+  const billed = sum(invoices, (d) => d.net)
   const changes = sum(returns, (r) => r.net ?? r.delta)
-  const levy = sum(invoices, (d) => d.bill?.levy || 0) + sum(returns, (r) => r.levy || 0)
-  const cost = sum(invoices, (d) => sum(d.lines, (l) => l.issueCost ?? l.cost * l.qty))
+  const levy = sum(invoices, (d) => d.levy) + sum(returns, (r) => r.levy || 0)
+  const cost = sum(invoices, (d) => d.cost)
   const reversed = sum(
     db.returns.filter(
       (r) => r.status === 'Approved' && r.restock && within(r.restockedOn || r.resolved || r.date),
@@ -58,7 +57,7 @@ export function profit(db, from, to) {
     capital,
     roi: capital ? (net / capital) * 100 : null,
     rows: [
-      ['Completed sales incl. freight, excluding taxes', billed],
+      ['Recognized sales incl. freight, excluding taxes', billed],
       ['Refunds and exchange differences', changes],
       ['Cost of tyres issued', -cost],
       ['Cost of tyres restocked', reversed],
