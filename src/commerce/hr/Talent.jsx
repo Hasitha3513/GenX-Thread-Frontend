@@ -1,3 +1,5 @@
+import RecruitmentControls from './RecruitmentControls'
+import { acceptedOffer } from './offerRules.js'
 import React from 'react'
 import { Act, Table, select, when, note, num, dateKey, records, useApp } from '../suite/kit'
 import { workers, employeeName } from './pay'
@@ -27,6 +29,7 @@ export function Recruitment({ m }) {
             select('job', 'Vacancy', jobs, (x) => x.id + ' · ' + x.role),
             text('name', 'Candidate'),
             text('contact', 'Contact reference'),
+            ['workflow','Hiring workflow',['Controlled','Legacy']],
           ]}
         />
       </div>
@@ -52,7 +55,7 @@ export function Recruitment({ m }) {
           if (['Declined', 'Hired'].includes(stage)) return null
           return (
             <>
-              {stage === 'Offered' && (
+              {stage === 'Offered' && (!c.controlled||acceptedOffer(db,c,dateKey())) && (
                 <button
                   className="btn"
                   onClick={() => show('New hire', <StaffForm candidate={c} m={m} />, true)}
@@ -64,7 +67,7 @@ export function Recruitment({ m }) {
                 op="Update application"
                 params={{ id }}
                 fields={[
-                  ['stage', 'Stage', Array.from(new Set([stages[stages.indexOf(stage) + 1], 'Declined']))],
+                  ['stage', 'Stage', c.controlled?(stage==='Applied'?['Shortlisted','Declined']:['Declined']):Array.from(new Set([stages[stages.indexOf(stage) + 1], 'Declined']))],
                   ['meeting', 'Interview date', 'date', '', { optional: true }],
                   note('Decision details'),
                 ]}
@@ -73,6 +76,7 @@ export function Recruitment({ m }) {
           )
         }}
       />
+      <RecruitmentControls />
     </>
   )
 }

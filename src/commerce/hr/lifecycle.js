@@ -54,6 +54,7 @@ export const talentActions = {
           department: job.department,
           role: job.role,
           stage: 'Applied',
+          controlled: a.workflow==='Controlled',
         },
         'CV',
       )
@@ -65,6 +66,7 @@ export const talentActions = {
       const c = find('candidate')
       ensure(!c.employee && c.stage !== 'Declined')
       const stage = choice(a.stage, stages.slice(1))
+      if(c.controlled)ensure(stage==='Declined'||(stage==='Shortlisted'&&c.stage==='Applied'),'Controlled applicants require evaluated interview and accepted offer workflows.')
       ensure(
         stage === 'Declined' || stages.indexOf(stage) === stages.indexOf(c.stage) + 1,
         'Complete the next stage first.',

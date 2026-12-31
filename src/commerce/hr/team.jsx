@@ -1,3 +1,4 @@
+import { acceptedOffer } from './offerRules.js'
 import { ClockImports, ShiftSwaps } from './TimeControls'
 import React, { useState } from 'react'
 import {
@@ -32,9 +33,10 @@ export const personField = (list) =>
 export const monthField = (key, title, m) => [key, title, 'month', m]
 export function StaffForm({ m, p, candidate }) {
   const { db, run } = useApp()
-  const t = terms(db, p?.id, m) || p || {}
-  const [basis, set] = useState(t.basis || 'Monthly')
   const day = dateKey()
+  const offer=candidate?.controlled?acceptedOffer(db,candidate,day):null
+  const t = offer || terms(db, p?.id, m) || p || {}
+  const [basis, set] = useState(t.basis || 'Monthly')
   return (
     <Form
       button={p ? 'Save employment' : 'Register employee'}
@@ -52,7 +54,7 @@ export function StaffForm({ m, p, candidate }) {
           fields={[
             text('code', 'Employee no.', p?.code || p?.id),
             text('name', 'Full name', p?.name || candidate?.name),
-            when('joined', 'Join date', p?.joined || (m === periodOf(day) ? day : m + '-01'), {
+            when('joined', 'Join date', p?.joined || offer?.joined || (m === periodOf(day) ? day : m + '-01'), {
               readOnly: !!p?.joined,
             }),
             text('epfNo', 'EPF member no.', p?.epfNo, true),
@@ -78,7 +80,7 @@ export function StaffForm({ m, p, candidate }) {
             text('title', 'Designation', t.title || candidate?.role),
             text('site', 'Location / cost centre', t.site || db.branchName || 'Head office'),
             ['contract', 'Contract', contractTypes, t.contract],
-            monthField('from', 'Effective month', m),
+            monthField('from', 'Effective month', offer?periodOf(offer.joined):m),
             ['until', 'Contract end', 'date', t.until || '', { optional: true }],
             ['roster', 'Usual shift', shifts, t.roster],
             num('standard', 'Regular hours / day', t.standard || 8, 1, 16),

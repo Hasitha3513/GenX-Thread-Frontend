@@ -1,3 +1,4 @@
+import { assertAcceptedOffer } from './offerRules.js'
 import { records, ensure, required, amount, date, total, choice, days, review } from '../suite/core.js'
 import { addDays } from '../orders.js'
 import {
@@ -102,7 +103,7 @@ export function leaveBalance(db, id, year, type, m = year + '-12') {
   return allowance == null ? null : allowance - used
 }
 function personnel(ctx) {
-  const { db, a, add, find, rows } = ctx
+  const { db, a, add, find, rows, day } = ctx
   const prior = a.id ? find('employee') : null
   const code = required(a.code).toUpperCase()
   ensure(!workers(db).some((p) => p !== prior && p.code === code), 'Employee number already exists.')
@@ -160,6 +161,7 @@ function personnel(ctx) {
   if (a.candidate && !prior) {
     const c = find('candidate', a.candidate)
     ensure(c.stage === 'Offered' && !c.employee, 'Offer required.')
+    const offer=assertAcceptedOffer(db,c,data,t,day)
     ensure(
       rows('candidate').filter((v) => v.job === c.job && v.stage === 'Hired').length <
         find('vacancy', c.job).spots,
@@ -167,6 +169,7 @@ function personnel(ctx) {
     )
     c.employee = p.id
     c.stage = 'Hired'
+    if(offer){offer.status='Converted';offer.employee=p.id;offer.hiredOn=day}
   }
   return p
 }

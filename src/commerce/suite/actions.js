@@ -1,3 +1,4 @@
+import { recruitmentControls } from '../hr/recruitmentControls.js'
 import { assetControls } from '../advanced/assetControls.js'
 import { timeControlActions } from '../hr/timeControls.js'
 import { replenishmentActions } from '../advanced/replenishment.js'
@@ -35,6 +36,7 @@ import { peopleActions } from '../hr/people.js'
 import { payrollActions } from '../hr/payroll.js'
 import { talentActions } from '../hr/lifecycle.js'
 const operations = {
+  ...recruitmentControls,
   ...assetControls,
   ...timeControlActions,
   ...replenishmentActions,

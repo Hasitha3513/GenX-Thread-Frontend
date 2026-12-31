@@ -19,7 +19,10 @@ This release improves existing frontend demonstration behavior; it is **not an a
 
 8. **Fixed asset lifecycle:** independent capitalization into Equipment and Cash, versioned custody and physical verification, disposal of sold, retired or independently confirmed missing assets with clearing, accumulated depreciation and gain/loss reconciliation. Pending disposal freezes depreciation and disposed assets cannot be charged again. No statutory or external accounting certification.
 
+9. **Controlled recruitment:** optional controlled applicant mode, independently reviewed interview scoring, dated offer and vacancy-reservation checks, manual candidate acceptance evidence, and exact accepted-term matching at hire. Existing legacy applicants still work.
+
 ## Using the changes
+- HR Recruitment creates controlled applicants by default. Shortlist, schedule, record and independently review interview, propose/approve dated offer, record acceptance, then hire using the exact accepted terms. Legacy applicant mode is retained for earlier workflows.
 - Financial planning / Fixed assets includes managed acquisition, custody and count evidence, and disposal; older quick register remains supported.
 - Clock imports are in HR attendance; shift swaps in HR roster and employee self service. The new Supply desk Replenishment panel converts live shortage suggestions into normal requisitions (not orders). In Tyre lifecycle, Quality inspection & CAPA controls sampling, calibration evidence, corrective action and hold release.
 - Open Standards workpapers from Workspace (HR: HR & payroll tab). Select the module/workflow, complete its specific form, submit for independent review, revise returned workpapers and archive approved evidence. A workpaper is not an authorization to post.
@@ -38,10 +41,11 @@ This release improves existing frontend demonstration behavior; it is **not an a
 - Full independent P0/P1/P2 re-audit and business owner acceptance required before any release.
 
 ## Verification
-- `npm run check` completed successfully: TypeScript check, lint, architecture, formatting, 240 business/domain tests (phase 8), 21 UI/API tests, 149 route renders with no errors, production client/SSR build and 5 static-site tests.
-- Focused `tests/erp-standard.test.js` adds 24 regression scenarios covering the new local safeguards.
+- `npm run check` completed successfully: TypeScript check, lint, architecture, formatting, 241 business/domain tests (phase 9), 21 UI/API tests, 149 route renders with no errors, production client/SSR build and 5 static-site tests.
+- Focused `tests/erp-standard.test.js` adds 25 regression scenarios covering the new local safeguards.
 - New `scripts/erp_standard_journey.py` passed on Chromium at widths 1280 px and 390 px: entitlement change, requisition approval and conversion, warehouse bin approval and redacted privacy review.
 - Phase 6 workpaper browser journey passed independently on Chromium at 1280 and 390 px (create, submit, independent approval, archive and history).
 - Phase 7 browser journey passed at 1280 and 390 px for policy-controlled live replenishment and batch hold/retest; clock import and shift swap have focused domain regression coverage.
 - Phase 8 fixed asset journey passed at 1280 and 390 px (acquisition, depreciation and independent disposal).
+- Phase 9 controlled recruitment journey passed at 1280 and 390 px (interview, approved offer, response and hire).
 - No real payments, deployment or production acceptance. Full existing browser suite is a separate regression gate; the stable phase 4 run subsequently passed.
