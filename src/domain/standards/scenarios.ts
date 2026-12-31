@@ -56,7 +56,6 @@ const f: Role[] = ['Accounts'],
   i: Role[] = ['Inventory'],
   s: Role[] = ['Sales'],
   h: Role[] = ['HR'],
-  m: Role[] = [],
   fi: Role[] = ['Accounts', 'Inventory'],
   fs: Role[] = ['Accounts', 'Sales']
 const def = (
@@ -168,7 +167,7 @@ export const definitions: Definition[] = [
     'M04.03',
     'Governance',
     'Delegation proposal',
-    m,
+    [],
     [
       t('delegator', 'Delegator demo identifier'),
       t('delegate', 'Delegate demo identifier'),
@@ -187,7 +186,7 @@ export const definitions: Definition[] = [
     'M04.04',
     'Governance',
     'Escalation timetable',
-    m,
+    f,
     [
       t('policy', 'Policy reference'),
       d('start', 'Submitted date'),
@@ -1398,7 +1397,7 @@ export const definitions: Definition[] = [
     'M39.01',
     'Strategy',
     'Objective target review',
-    m,
+    f,
     [
       t('objective', 'Objective'),
       n('baseline', 'Baseline', -1e10),

@@ -812,3 +812,140 @@ test('consent, order, supplier and design flows match actual source documents', 
   )
   approve('M37.01', { customer, delegate: 'QA', ceiling: 100, ...windowDates }, 'sales')
 })
+
+import { followUps } from '../src/domain/operations/followUp.ts'
+import { definitionFor } from '../src/domain/standards/scenarios.ts'
+
+function worksheet(s, requirement, extra = {}) {
+  const def = definitionFor(requirement)
+  const maker = { HR: 'hr', Accounts: 'accounts', Inventory: 'stock', Sales: 'sales' }[def.roles[0]]
+  const employee = 'TEST-PERSON',
+    period = today.slice(0, 7)
+  const sale = s.db.docs.find((x) => x.status === 'Placed')
+  const po = s.db.docs.find((x) => x.status === 'Received')
+  s.db.ops.push(
+    { id: employee, kind: 'employee', joined: today },
+    { id: 'TERMS-DEMO', kind: 'employment', employee, from: period },
+  )
+  const sku = s.db.products[0].id
+  if (requirement === 'M23.07') sale.lines[0].id = po.lines[0].id
+  const links = {
+    employee,
+    supplier: s.db.suppliers[0].id,
+    customer: s.db.customers[0].id,
+    product: sku,
+    sale: sale.id,
+    purchase: po.id,
+  }
+  const samples = {
+    'M03.02': { a: 50, b: 35, c: 15 },
+    'M03.06': { hours: 0 },
+    'M03.08': { currency: 'USD' },
+    'M09.05': { loss: 0 },
+    'M13.04': { charges: 3 },
+    'M14.01': { approved: 4 },
+    'M14.08': { new: 'Workshop' },
+    'M15.05': { taken: 0, leave: 'Annual' },
+    'M16.03': { period, already: 0, bonus: 500, arrears: 230, recovery: 10 },
+    'M18.02': { committed: 3 },
+    'M20.05': { gross: 4 },
+    'M22.08': { received: 3 },
+    'M22.09': { second: s.db.products[1].id },
+    'M23.07': { sku: po.lines[0].id },
+    'M24.10': { available: 10 },
+    'M30.03': { units: po.lines[0].received },
+    'M35.03': { target: 15, lead: 2, buffer: 3 },
+    'M35.04': { stock: 10 },
+    'M39.01': { target: 20 },
+    'M39.03': { budget: 15 },
+  }
+  const inputs = Object.fromEntries(
+    def.fields.map((f) => [
+      f.key,
+      f.source
+        ? links[f.source]
+        : f.options
+          ? f.options[0]
+          : f.kind === 'number'
+            ? Math.max(1, f.min || 0)
+            : f.kind === 'date'
+              ? today
+              : 'Demo',
+    ]),
+  )
+  const paper = s.op('Create workpaper', { requirement, ...inputs, ...samples[requirement], ...extra }, maker)
+  s.op('Submit workpaper', { id: paper, version: 1, note: 'Source checked' }, maker)
+  s.op('Review workpaper', { id: paper, version: 2, decision: 'Approved', note: 'Checked inputs' })
+  return { maker, fields: { paper, due: today, task: 'Check results', epf: 'Include', etf: 'Exclude' } }
+}
+for (const flow of followUps)
+  test(
+    flow.id + ' workpaper action needs independent release, tracked completion and replay protection',
+    () => {
+      const s = setup(),
+        { approve, submit, close } = controls(s)
+      const { maker, fields } = worksheet(s, flow.id)
+      const pay = () => s.db.ops.filter((x) => x.kind === 'payItem')
+      assert.equal(pay().length, 0)
+      assert.throws(() => submit(flow.id, { ...fields, due: dateKey(-1) }, maker))
+      const ref = approve(flow.id, fields, maker)
+      assert.equal(s.row(ref).result.Version, 3)
+      if (flow.id === 'M16.03') {
+        assert.deepEqual(
+          pay()
+            .map((x) => x.amount)
+            .sort((a, b) => a - b),
+          [10, 230, 500],
+        )
+        assert.equal(pay().filter((x) => x.epf).length, 2)
+        assert.equal(
+          pay().some((x) => x.etf),
+          false,
+        )
+      }
+      if (flow.id === 'M35.03') {
+        const rop = s.row(s.row(ref).result['Reorder request'])
+        assert.equal(rop.status, 'Pending')
+        assert.equal(rop.minimum, 5)
+        assert.equal(rop.target, 15)
+      }
+      assert.throws(() => close(ref, 'admin'))
+      close(ref, maker)
+      assert.equal(s.row(ref).status, 'Closed')
+      assert.throws(() => submit(flow.id, fields, maker), /already/)
+    },
+  )
+test('reviewing a changed paper or releasing overlapping payroll items cannot mutate source records', () => {
+  const s = setup(),
+    { submit, review } = controls(s)
+  const { maker, fields } = worksheet(s, 'M16.03')
+  const ref = submit('M16.03', fields, maker)
+  assert.throws(() => submit('M16.03', fields, maker), /open request/)
+  s.op('Archive workpaper', { id: fields.paper, version: 3, note: 'Evidence filed' }, maker)
+  assert.throws(() => review(ref), /Source changed/)
+  review(ref, 'admin', 'Declined')
+  const second = submit('M16.03', fields, maker)
+  s.op(
+    'Add pay item',
+    {
+      employee: 'TEST-PERSON',
+      period: today.slice(0, 7),
+      component: 'Bonus',
+      amount: 50,
+      note: 'Already paid',
+    },
+    'accounts',
+  )
+  assert.throws(() => review(second), /already/)
+  assert.equal(s.db.ops.filter((x) => x.kind === 'payItem').length, 1)
+})
+test('unmatched statement and overcapacity route cannot be released', () => {
+  for (const [id, x] of [
+    ['M13.04', { charges: 8 }],
+    ['M24.10', { drive: 40 }],
+  ]) {
+    const s = setup(),
+      { maker, fields } = worksheet(s, id, x)
+    assert.throws(() => controls(s).submit(id, fields, maker), /unmatched|capacity/)
+  }
+})

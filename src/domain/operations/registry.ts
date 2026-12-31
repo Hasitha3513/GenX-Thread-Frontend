@@ -21,6 +21,7 @@ import { commerceFlows } from './commerce.ts'
 import { governanceFlows } from './governance.ts'
 import { integrationFlows } from './integration.ts'
 import { postingFlows } from './posting.ts'
+import { followUps } from './followUp.ts'
 export const flows: Flow[] = [
   ...postingFlows,
   ...integrationFlows,
@@ -28,8 +29,12 @@ export const flows: Flow[] = [
   ...commerceFlows,
   ...financeFlows,
   ...logisticsFlows,
+  ...followUps,
 ]
 type Args = {
+  available: Context['available']
+  addPayItem: Context['addPayItem']
+  reorder: Context['reorder']
   cash: Context['cash']
   db: DB
   u: User
@@ -47,7 +52,11 @@ function verify(result: Evidence) {
     check(typeof v === 'string' || Number.isFinite(v), 'Invalid calculated value.')
   return result
 }
-export function processControl({ db, u, a, day, ledger, tax, add, cash }: Args, flow: Flow, step: Stage) {
+export function processControl(
+  { db, u, a, day, ledger, tax, add, cash, available, addPayItem, reorder }: Args,
+  flow: Flow,
+  step: Stage,
+) {
   check(authorized(flow, u), 'This workflow is outside your role.')
   check(!db.branchId || flow.area !== 'Subscriber records', 'Subscriber records require head office.')
   const list = tickets(db, flow.id)
@@ -65,6 +74,9 @@ export function processControl({ db, u, a, day, ledger, tax, add, cash }: Args, 
     tax,
     ledger,
     cash,
+    available,
+    addPayItem,
+    reorder,
     active: (id) => active(db, id),
     unique: (field) => {
       check(
@@ -74,6 +86,11 @@ export function processControl({ db, u, a, day, ledger, tax, add, cash }: Args, 
     },
   }
   if (!current) {
+    if (v.paper)
+      check(
+        !list.some((t) => t.status === 'Pending' && t.values.paper === v.paper),
+        'This workpaper already has an open request.',
+      )
     check(!list.some((t) => key(t.reference) === reference), 'Reference already recorded in this workflow.')
     check(reader({ flow: flow.id, values: v } as Ticket, u), 'Restricted case.')
     const result = verify(flow.calculate(ctx))
@@ -89,6 +106,8 @@ export function processControl({ db, u, a, day, ledger, tax, add, cash }: Args, 
       current.status === 'Approved' && !flow.permanent && current.reviewer !== u.id,
       'A second operator must close an active record.',
     )
+    if (flow.area === 'Workpaper actions')
+      check(current.user === u.id, 'Only the responsible maker can complete this action.')
     flow.finish?.(ctx, current)
     return Object.assign(current, { status: 'Closed', closed: day, closedBy: u.id, closingNote: reason })
   }

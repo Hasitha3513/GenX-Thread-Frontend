@@ -1,3 +1,5 @@
+import { followUps } from '../../domain/operations/followUp.ts'
+import { operationName } from '../../domain/operations/registry.ts'
 import React, { useState } from 'react'
 import { useApp, records, Act, Desk, Table, Metrics, Field } from '../suite/kit'
 import { canScenario, definitions, sourceRows } from '../../domain/standards/scenarios.ts'
@@ -32,8 +34,17 @@ export default function StandardWorkpapers({embedded=false}){
   const all=records(db,'standardScenario').filter(r=>visible.some(d=>d.id===r.requirement))
   const rows=all.filter(r=>r.requirement===definition.id&&(filter==='All'||r.status===filter))
   const actions=([id])=>{
+    const follow=followUps.find(x=>x.id===definition.id)
     const r=rows.find(x=>x.id===id), own=r.user===user.id, params={id,version:r.version}
+    const action=follow&&records(db,'control').find(t=>t.values.paper===id&&['Pending','Approved','Closed'].includes(t.status))
     return <div className="row wrap">
+      {follow&&['Approved','Archived'].includes(r.status)&&(action?<span>{action.id} · {action.status} · {action.values.due}</span>:
+      <Act op={operationName(follow,'Submit')} info={<p>{follow.explain} You own this action after independent approval. Track it in Operations controls.</p>} params={{paper:r.id}} fields={[
+        ['reference','Unique action reference','text','',{maxLength:48}],
+        ['due','Completion due','date'],
+        ['task','Next action','text','',{maxLength:140}],
+        ...follow.fields.filter(f=>f.options).map(f=>[f.key,f.label,[['','Choose'],...f.options]]),note()
+      ]}>Request follow-up</Act>)}
       <button type="button" className="btn" onClick={()=>show(r.id+' · '+definition.name,<Details row={r} definition={definition}/>,true)}>Details</button>
       {own&&['Draft','Returned'].includes(r.status)&&<><Act op="Revise workpaper" params={params} fields={[...fields(definition,db,r.values),note('revisionNote','Revision reason')]} wide/><Act op="Cancel workpaper" params={params} fields={[note()]}/></>}
       {own&&r.status==='Draft'&&<Act op="Submit workpaper" params={params} fields={[note()]}/>}

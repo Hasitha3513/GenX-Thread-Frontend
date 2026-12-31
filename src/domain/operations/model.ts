@@ -20,6 +20,19 @@ export type Ticket = {
 }
 export type Source = {
   id: string
+  days?: number
+  leaveType?: string
+  start?: string
+  requirement?: string
+  values?: Record<string, string | number>
+  reviewer?: string
+  version?: number
+  results?: { label: string; value: string | number }[]
+  lines?: { id: string; qty: number; received?: number }[]
+  component?: string
+  cancelled?: string
+  from?: string
+  verify?: boolean
   name?: string
   status?: string
   active?: boolean
@@ -154,6 +167,9 @@ export const F = ['Accounts'],
   S = ['Sales'],
   A = ['Accounts', 'Inventory', 'Sales', 'HR']
 export type Context = {
+  available: (sku: string) => number
+  addPayItem: (input: Record<string, unknown>) => Source
+  reorder: (input: Record<string, unknown>) => Source
   cash: (amount: number, category: string, ref: string, method: string, note: string) => void
   db: DB
   day: string
@@ -188,6 +204,15 @@ export function group(area: string, roles: string[]) {
   ): Flow => ({ id, name, area, roles, fields, explain, calculate, ...extra })
 }
 export function sources(db: DB, source: string): Source[] {
+  if (source.startsWith('paper/'))
+    return db.ops
+      .filter(
+        (x) =>
+          x.kind === 'standardScenario' &&
+          x.requirement === source.slice(6) &&
+          ['Approved', 'Archived'].includes(x.status || ''),
+      )
+      .map((x) => ({ id: x.id, name: String(x.values?.reference) }))
   if (source.startsWith('M')) return active(db, source).map((x) => ({ id: x.id, name: x.reference }))
   switch (source) {
     case 'outbound':

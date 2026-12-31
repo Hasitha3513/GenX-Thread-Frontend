@@ -19,9 +19,9 @@ import { counterActions } from './counter.js'
 import { inventoryActions } from './stock.js'
 import { financeActions } from './finance.js'
 import { workshopActions } from './garage.js'
-import { crmActions } from './crm.js'
+import { crmActions, free } from './crm.js'
 import { managementActions } from './management.js'
-import { sharedActions } from '../advanced/shared.js'
+import { checkOperator, sharedActions } from '../advanced/shared.js'
 import { sourcingActions } from '../advanced/sourcing.js'
 import { serviceActions } from '../advanced/service.js'
 import { tradeActions } from '../advanced/trade.js'
@@ -42,7 +42,17 @@ import { taxRegister } from '../billing.js'
 import { ledger } from '../books.js'
 const controlActions = Object.fromEntries(flows.flatMap(flow=>stages.map(stage=>[
   operationName(flow,stage), [flow.roles, ctx=>processControl({
-    ...ctx, tax:(from,to)=>taxRegister(ctx.db,from,to), ledger:(from,to)=>ledger(ctx.db,from,to),
+    ...ctx,
+    available:sku=>free(ctx.db,get(ctx.db.products,sku),ctx.day),
+    addPayItem:a=>{
+      checkOperator(ctx.db,ctx.u,{type:'operation',op:'Add pay item'},ctx.day)
+      return payrollActions['Add pay item'][1]({...ctx,a})
+    },
+    reorder:a=>{
+      checkOperator(ctx.db,ctx.u,{type:'operation',op:'Propose reorder policy'},ctx.day)
+      return replenishmentActions['Propose reorder policy'][1]({...ctx,a})
+    },
+    tax:(from,to)=>taxRegister(ctx.db,from,to), ledger:(from,to)=>ledger(ctx.db,from,to),
   },flow,stage)]
 ])))
 const operations = {

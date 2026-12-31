@@ -1,5 +1,6 @@
 """Exercise the real command path and role restrictions in a fresh local browser profile."""
 import os
+from datetime import date, timedelta
 from playwright.sync_api import sync_playwright, expect
 
 BASE = 'http://127.0.0.1:' + os.environ.get('HMTP_TEST_PORT', '4589')
@@ -62,12 +63,34 @@ def exercise(browser,width):
             p.screenshot(path=os.path.join(os.environ['OPS_IMG'],f'ops-{width}.png'))
         admin.goto(BASE+'/erp/#operations/review')
         expect(admin.get_by_text('No matching requests.', exact=True)).to_be_visible()
+        # A reviewed workpaper still needs a separate, explicitly requested action.
+        due=(date.today()+timedelta(days=3)).isoformat()
+        p.goto(BASE+'/erp/#standards')
+        p.get_by_label('Workflow',exact=True).select_option('M35.03')
+        act(p,'Create workpaper',{'reference':'QA-MIN','sku':x['id'],'daily':'2','lead':'3','buffer':'2','target':'16','source':'Supplier'})
+        act(p,'Submit workpaper',{'note':'Verified demand'})
+        admin.goto(BASE+'/erp/#standards')
+        admin.get_by_label('Workflow',exact=True).select_option('M35.03')
+        act(admin,'Review workpaper',{'decision':'Approved','note':'Verified estimate'})
+        p.reload()
+        p.get_by_label('Workflow',exact=True).select_option('M35.03')
+        act(p,'Request follow-up',{'reference':'QA-ROP','due':due,'task':'Check finance review','note':'QA control'})
+        assert not any(o['kind']=='reorderPolicy' and o.get('sku')==x['id'] for o in data(p)['ops'])
+        admin.goto(BASE+'/erp/#operations/review')
+        act(admin,'Review',{'decision':'Approved','note':'Approved for finance review'})
+        p.goto(BASE+'/erp/#operations')
+        p.get_by_role('button',name='My follow-ups').first.click()
+        expect(p.get_by_text('Check finance review',exact=True).first).to_be_visible()
+        assert any(o['kind']=='reorderPolicy' and o.get('minimum')==8 and o['status']=='Pending' for o in data(p)['ops'])
+        bounds(p)
+        act(p,'Complete action',{'note':'Handed off to finance'})
+        expect(p.get_by_text('No matching requests.',exact=True)).to_be_visible()
         hr=visit('hr')
         choose(hr,'M14.11')
         expect(hr.get_by_text('Restricted personnel case',exact=True)).to_be_visible()
         bounds(hr)
         assert not errors, errors
-        print(width,'role filtering, price review, posting, history and layout passed')
+        print(width,'role filtering, price review, workpaper release, history and layout passed')
     finally:
         context.close()
 with sync_playwright() as api:

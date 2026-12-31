@@ -91,12 +91,17 @@ export default function OperationsDesk({ subscriber, embedded = false, initial =
   const all = tickets(db).filter((r) => visible.some((f) => f.id === r.flow) && reader(r, user))
   const waiting = all.filter((r) => r.status === 'Pending'),
     review = waiting.filter((r) => r.user !== user.id)
+  const followUps = all
+    .filter((r) => r.status === 'Approved' && r.values.paper && r.user === user.id)
+    .sort((a, b) => a.values.due.localeCompare(b.values.due))
   const rows = (
-    mode === 'Workflow'
-      ? all.filter((r) => r.flow === flow?.id)
-      : mode === 'My reviews'
-        ? review
-        : all.filter((r) => r.user === user.id)
+    mode === 'Follow-ups'
+      ? followUps
+      : mode === 'Workflow'
+        ? all.filter((r) => r.flow === flow?.id)
+        : mode === 'My reviews'
+          ? review
+          : all.filter((r) => r.user === user.id)
   ).filter((r) => options.some((f) => f.id === r.flow))
   const missing = flow?.fields.find((f) => f.source && !sources(db, f.source).length)
   const actions = ([id]) => {
@@ -129,7 +134,7 @@ export default function OperationsDesk({ subscriber, embedded = false, initial =
               Review
             </Act>
           ))}
-        {t.status === 'Approved' && !def.permanent && t.reviewer !== user.id && (
+        {t.status === 'Approved' && !def.permanent && t.reviewer !== user.id && (!t.values.paper || own) && (
           <Act
             op={operationName(def, 'Close')}
             params={params}
@@ -137,7 +142,7 @@ export default function OperationsDesk({ subscriber, embedded = false, initial =
             info={info}
             wide
           >
-            Close record
+            {t.values.paper ? 'Complete action' : 'Close record'}
           </Act>
         )}
       </>
@@ -148,6 +153,7 @@ export default function OperationsDesk({ subscriber, embedded = false, initial =
       <div className="control-banner">
         {[
           ['Workflow', ClipboardCheck, 'Available workflows', visible.length],
+          ['Follow-ups', Clock3, 'My follow-ups', followUps.length],
           ['My reviews', Clock3, 'For my review', review.length],
           ['My requests', ShieldCheck, 'My requests', all.filter((r) => r.user === user.id).length],
         ].map(([key, Icon, name, count]) => (
@@ -235,14 +241,24 @@ export default function OperationsDesk({ subscriber, embedded = false, initial =
       {rows.length ? (
         <Table
           name="Operations"
-          headers="ID|Control|Reference|Opened|Maker|Status"
+          headers={
+            mode === 'Follow-ups'
+              ? 'ID|Action|Reference|Due|Maker|Status'
+              : 'ID|Control|Reference|Opened|Maker|Status'
+          }
           rows={rows.map((r) => [
             r.id,
-            visible.find((f) => f.id === r.flow).name,
+            mode === 'Follow-ups' ? r.values.task : visible.find((f) => f.id === r.flow).name,
             r.reference,
-            r.date,
+            mode === 'Follow-ups' ? r.values.due : r.date,
             r.user,
-            r.status,
+            mode === 'Follow-ups'
+              ? r.values.due < dateKey()
+                ? 'Overdue'
+                : r.values.due === dateKey()
+                  ? 'Due today'
+                  : 'Upcoming'
+              : r.status,
           ])}
           actions={actions}
         />
