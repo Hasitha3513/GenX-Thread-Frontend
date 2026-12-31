@@ -1,3 +1,4 @@
+import { giftPayment, heldBy } from '../../domain/operations/commerce.ts'
 import { strictPurchase, purchasePayable, purchaseLiability } from '../../domain/rules/purchaseMatching.js'
 import { priceFor } from './crm.js'
 import { records, total, ensure, get, amount, required, date, finance, selling, review } from './core.js'
@@ -81,6 +82,7 @@ export const counterActions = {
     ({ db, u, a, day, find }) => {
       const s = find('shift')
       ensure(s.user === u.id && s.status === 'Open')
+      ensure(!heldBy(db, 'M19.06', t => t.status==='Pending' && t.values.till===s.id), 'Resolve pending offline receipts before closing this till.')
       const counted = amount(a.counted, 0),
         expected = expectedCash(db, s)
       return Object.assign(s, {
@@ -126,7 +128,8 @@ export const counterActions = {
         price: priceFor(db, get(db.products, l.id), a.party, day),
       }))
       const splits = Object.entries(a.payments || {}).filter(([, v]) => Number(v) !== 0)
-      ensure(splits.length, 'Enter the payment amount.')
+      const gift = giftPayment(db,a.party,day,a.gift,a.giftAmount)
+      ensure(splits.length || gift, 'Enter the payment amount.')
       for (const [m, v] of splits) {
         ensure(
           ['Cash', 'Card demo', 'Bank transfer'].includes(m) && db.tenders.counter.includes(m),
@@ -148,7 +151,7 @@ export const counterActions = {
       const d = make('Sale', {
         party: a.party,
         lines,
-        method: splits[0][0],
+        method: splits[0]?.[0] || 'Gift card',
         pos: true,
         tradeIn: credit?.value || 0,
       })
@@ -157,7 +160,8 @@ export const counterActions = {
         credit.invoice = d.id
         d.tradeIn = credit.id
       }
-      ensure(total(splits, (p) => Number(p[1])) === d.total, 'Payments must add up to the bill total.')
+      if (gift) d.gift = {card:a.gift, amount:gift}
+      ensure(gift + total(splits, (p) => Number(p[1])) === d.total, 'Payments must add up to the bill total.')
       if (a.hold) {
         const h = find('hold', a.hold)
         ensure(
@@ -167,7 +171,7 @@ export const counterActions = {
         Object.assign(h, { status: 'Sold', invoice: d.id })
       }
       d.shift = shift.id
-      if (splits.length > 1) d.originalMethod = d.method = 'Split'
+      if (splits.length + Number(!!gift) > 1) d.originalMethod = d.method = 'Split'
       for (const [m, v] of splits) cash(Number(v), 'Sales', d.id, m)
       return d
     },

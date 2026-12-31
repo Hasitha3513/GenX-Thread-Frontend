@@ -27,6 +27,7 @@ export const liabilities = [
   'Output tax',
   'Levy payable',
   'Customer advances',
+  'Gift card liability',
 ]
 export const openAccounts = [...assetAccounts, ...liabilities, 'Owner equity', 'Retained earnings']
 export const costCentres = [

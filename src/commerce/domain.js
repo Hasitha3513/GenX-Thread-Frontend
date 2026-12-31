@@ -1,3 +1,4 @@
+import { giftRestoration, heldBy } from '../domain/operations/commerce.ts'
 import { checkDispatch } from '../domain/operations/logistics.ts'
 import { onHandover } from '../domain/rules/handover.ts'
 import { approvedBeneficiary } from '../domain/rules/supplierSettlement.ts'
@@ -351,7 +352,8 @@ function post(db, u, a, day, approved = false) {
         'Choose a checkout method.',
       )
     }
-    const paid = kind === 'Sale' && methods.includes(method) ? amount : 0
+    const giftTender = type==='operation' && a.op==='POS sale' && method==='Gift card'
+    const paid = kind === 'Sale' && (methods.includes(method)||giftTender) ? amount : 0
     const status = online ? 'Placed' : kind === 'Sale' ? 'Completed' : buy ? 'Draft' : 'Open'
     const doc = {
       id,
@@ -421,7 +423,7 @@ function post(db, u, a, day, approved = false) {
       for (const l of lines)
         l.issued = take(item(db, l.id), l.qty, online ? 'Online order' : 'Counter sale', id, l)
       if (!online) {
-        check(db.tenders.counter.includes(method), 'Invalid sale method.')
+        check(giftTender || db.tenders.counter.includes(method), 'Invalid sale method.')
         if (method === 'On account') doc.dueDate = creditDue(db, party.id, amount, day)
       }
       issueUnits(db, doc, a.op === 'POS sale' ? a.lines : [])
@@ -851,6 +853,7 @@ function post(db, u, a, day, approved = false) {
       if (!r.restock) r.inspection = { status: 'Quarantined', receivedBy: user, received: day }
       Object.assign(r, adjustment(db, r, swap, day))
       const orig = locate(db.docs, r.doc)
+      check(!heldBy(db,'M20.06',t=>t.result.Invoice===orig.id),'Resolve the card dispute before issuing a refund.')
       if (openBalance(orig) > 0) {
         check(payable(db, orig) === openBalance(orig), 'Resolve pending cheques first.')
         r.credit = Math.min(openBalance(orig), Math.max(0, -r.delta))
@@ -866,6 +869,10 @@ function post(db, u, a, day, approved = false) {
         )
         let due = -settlement
         const before = db.returns.filter((x) => x.doc === orig.id && x.id !== r.id && x.status === 'Approved')
+        if(orig.gift){
+          r.giftRefund = giftRestoration(orig,before,due)
+          due -= r.giftRefund
+        }
         const sources = db.cash.filter((c) => c.ref === orig.id && c.category === 'Sales' && c.amount > 0)
         const methods = [...new Set(sources.map((c) => c.method))]
         for (const method of methods) {

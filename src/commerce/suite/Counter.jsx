@@ -1,3 +1,4 @@
+import { availableGifts } from '../../domain/operations/commerce.ts'
 import { purchaseLiability, purchasePayable } from '../../domain/rules/purchaseMatching.js'
 import { free, priceFor } from './crm.js'
 import React, { useState } from 'react'
@@ -36,7 +37,11 @@ export function POS() {
   const buyback = credits.find((c) => c.id === credit)
   const lines = cart.map((l) => ({ ...l, price: priceFor(db, item(db, l.id), party, dateKey()) })),
     invoice = bill(lines, effectiveTaxes(db, dateKey()), false, buyback?.value || 0)
-  const left = invoice.grand - total(Object.values(pay), Number)
+  const [giftID, setGift] = useState('')
+  const cards = availableGifts(db,party,dateKey())
+  const card = cards.find(x=>x.id===giftID)
+  const giftAmount = Math.min(card?.balance || 0, invoice.grand)
+  const left = invoice.grand - giftAmount - total(Object.values(pay), Number)
   const available = (p) => Math.max(0, free(db, p, dateKey(), party))
   const products = db.products
     .filter((p) => sellable(p) && available(p) > 0)
@@ -48,6 +53,7 @@ export function POS() {
     set([])
     resume('')
     trade('')
+    setGift('')
     tender({})
   }
   function change(p, n, serial) {
@@ -141,6 +147,7 @@ export function POS() {
             value={party}
             set={(v) => {
               setParty(v)
+              setGift('')
               trade('')
               tender({})
             }}
@@ -179,6 +186,8 @@ export function POS() {
               format={(r) => r.serial + ' · ' + money(r.value)}
             />
           )}
+          {!!cards.length && <Picker title="Gift card" rows={cards} value={card?.id} set={id=>{setGift(id);tender({})}} all="No gift card" format={c=>c.reference+' · '+money(c.balance)} />}
+          {!!giftAmount && <div className="between"><span>Gift tender</span><strong>{money(giftAmount)}</strong></div>}
           <Charges invoice={invoice} />
           <div className="between">
             <h2>Total</h2>
@@ -218,6 +227,7 @@ export function POS() {
                     type: 'operation',
                     op: 'POS sale',
                     buyback: buyback?.id,
+                    gift:card?.id, giftAmount,
                     lines,
                     party,
                     hold,

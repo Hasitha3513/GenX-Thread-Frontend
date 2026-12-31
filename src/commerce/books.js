@@ -80,6 +80,7 @@ export function ledger(db, from = '', to = '9999') {
       }
       if (d.status !== 'Completed') continue
       const date = d.completed || d.date
+      if (d.gift) pair(date, d.id, 'Gift card liability', ar, d.gift.amount, d.gift.card)
       const prepaid = db.cash
         .filter((c) => c.ref === d.id && c.category === 'Sales' && c.date < date)
         .reduce((s, c) => s + c.amount, 0)
@@ -112,6 +113,7 @@ export function ledger(db, from = '', to = '9999') {
     const counter = {
       Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
       Deposit: advance,
+      'Gift funding': 'Gift card liability',
       'Supplier recovery': 'Supplier credits',
       'Supplier advance': 'Supplier advances',
       'Service purchase': ap,
@@ -171,6 +173,7 @@ export function ledger(db, from = '', to = '9999') {
     pair(date, r.id, pool, 'Sales', r.net ?? r.delta, 'Return or exchange')
     pair(date, r.id, pool, 'Output tax', r.tax, 'Return tax')
     if (r.credit) pair(date, r.id, pool, ar, r.credit, 'Offset unpaid invoice')
+    if (r.giftRefund) pair(date, r.id, pool, 'Gift card liability', r.giftRefund, 'Restore gift balance')
     levy(date, r.id, r.levy)
     const original = db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)
     const restored = r.restock ? (r.returnCost ?? (original?.cost || 0) * r.qty) : 0

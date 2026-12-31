@@ -253,3 +253,61 @@ test('dispatch needs a current qualified driver and cannot reuse a vehicle or ig
   route('Dispatch')
   assert.equal(s.doc(delivery).route, 'On road')
 })
+
+import { availableGifts } from '../src/domain/operations/commerce.ts'
+test('gift issue, split POS tender, replay and refund settle the original liability once', () => {
+  const s = setup(),
+    p = s.db.products[0],
+    { approve } = controls(s)
+  const card = approve(
+    'M19.07',
+    { customer: 'customer', value: 2000, end: dateKey(3), payment: 'QA-BANK' },
+    'sales',
+  )
+  s.op('Open till', { float: 0 }, 'sales')
+  const sale = {
+    party: 'customer',
+    gift: card,
+    giftAmount: 2000,
+    payments: { Cash: p.price - 2000 },
+    lines: [{ id: p.id, qty: 1 }],
+  }
+  assert.throws(() => s.op('POS sale', { ...sale, party: s.db.customers[1].id }, 'sales'))
+  const id = s.op('POS sale', sale, 'sales')
+  assert.equal(availableGifts(s.db, 'customer', today).length, 0)
+  assert.equal(s.db.cash.find((x) => x.ref === id).amount, p.price - 2000)
+  assert.throws(() => s.op('POS sale', sale, 'sales'))
+  const ret = s.post({ type: 'return', id, sku: p.id, qty: 1, reason: 'Wrong fit' })
+  s.post({ type: 'resolve', id: ret, approve: true, restock: true, serials: [] })
+  assert.equal(availableGifts(s.db, 'customer', today)[0].balance, 2000)
+  assert.equal(s.db.cash.find((x) => x.ref === ret).amount, 2000 - p.price)
+  const rows = ledger(s.db)
+  assert.equal(rows.filter((x) => x.debit === 'Gift card liability' && x.ref === id)[0].amount, 2000)
+  assert.equal(rows.find((x) => x.credit === 'Gift card liability' && x.ref === ret).amount, 2000)
+})
+test('offline device sequence, pending till close and reviewed card dispute', () => {
+  const s = setup(),
+    p = s.db.products[0],
+    { submit, review, close } = controls(s)
+  const till = s.op('Open till', { float: 0 }, 'sales')
+  const sale = s.op(
+    'POS sale',
+    { party: 'customer', payments: { 'Card demo': p.price }, lines: [{ id: p.id, qty: 1 }] },
+    'sales',
+  )
+  const record = { till, sale, device: 'QA-DEV', sequence: 1, value: p.price }
+  assert.throws(() => submit('M19.06', { ...record, sequence: 2 }, 'sales'), /sequence/)
+  const id = submit('M19.06', record, 'sales')
+  assert.throws(() => s.op('Close till', { id: till, counted: 0 }, 'sales'), /pending offline/)
+  review(id)
+  s.op('Close till', { id: till, counted: 0 }, 'sales')
+  const receipt = s.db.cash.find((x) => x.ref === sale).id
+  const dispute = submit('M20.06', { receipt, claimed: 300, end: dateKey(2), notice: 'QA-CB' })
+  const ret = s.post({ type: 'return', id: sale, sku: p.id, qty: 1, reason: 'Wrong fit' })
+  const resolve = () => s.post({ type: 'resolve', id: ret, approve: true, restock: true, serials: [] })
+  assert.throws(resolve, /dispute/)
+  review(dispute)
+  close(dispute, 'accounts')
+  resolve()
+  assert.equal(s.db.cash.find((c) => c.ref === ret).amount, -p.price)
+})

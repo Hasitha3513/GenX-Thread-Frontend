@@ -565,6 +565,7 @@ export function Document({ id }) {
         <b>{money(d.bill?.base ?? d.total - d.fee)}</b>
       </div>
       <Charges invoice={d.bill} />
+      {d.gift && <p>Gift card · {money(d.gift.amount)}</p>}
       <div className="between">
         <b>{tr('Total')}</b>
         <h2>{money(d.total)}</h2>
