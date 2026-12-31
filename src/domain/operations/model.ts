@@ -1,6 +1,6 @@
 export type Fields = Record<string, string>
 export type Evidence = Record<string, string | number>
-export type User = { id: string; role: string }
+export type User = { id: string; role: string; subscriber?: string }
 export type Ticket = {
   kind: 'control'
   id: string
@@ -246,7 +246,11 @@ export function distinct(rows: Ticket[], v: Fields, field: string, dated = false
     'A conflicting active record already exists for ' + field + '.',
   )
 }
-export const authorized = (f: Flow, u: User) => u.role === 'Manager' || f.roles.includes(u.role)
+export const authorized = (f: Flow, u: User) =>
+  f.area === 'Subscriber records'
+    ? (u.id === 'admin' && u.role === 'Manager' && u.subscriber === 'owner') ||
+      (u.id === 'accounts' && u.role === 'Accounts' && u.subscriber === 'payer')
+    : u.role === 'Manager' || f.roles.includes(u.role)
 export function reader(t: Ticket, u: User) {
   return !(
     t.flow === 'M14.11' &&

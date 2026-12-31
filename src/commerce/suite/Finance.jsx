@@ -94,7 +94,7 @@ export function Limits() {
     p = policies(db),
     manager = user.role === 'Manager',
     rows = records(db, 'approval').filter(
-      (r) => manager || r.user === user.id || canReviewRequest(user, r) || r.reviewedBy === user.id,
+      (r) => manager || r.user === user.id || canReviewRequest(user, r, db, dateKey()) || r.reviewedBy === user.id,
     )
   return (
     <Desk
@@ -138,7 +138,7 @@ export function Limits() {
         actions={([id]) =>
           canReviewRequest(
             user,
-            rows.find((r) => r.id === id),
+            rows.find((r) => r.id === id), db, dateKey(),
           ) && decision(id)
         }
       />

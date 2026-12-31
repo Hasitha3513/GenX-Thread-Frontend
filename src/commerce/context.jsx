@@ -1,3 +1,5 @@
+import { member } from '../domain/rules/subscription.ts'
+import { readBook } from '../services/storage/subscription.ts'
 import { DataGrid } from '../components/tables/DataGrid'
 import { Dialog } from '../components/common/Dialog'
 export { SearchBox } from '../components/forms/SearchBox'
@@ -137,9 +139,11 @@ export function Provider({ children }) {
       const branch = a.type === 'seasonSettings' ? current : atBranch(current, currentBranch())
       const guarded =
         ['Sale', 'checkout', 'convert', 'paySale', 'payPO'].includes(a.type) || a.op === 'POS sale'
+      const billingAccess = / · M0[17]\./.test(a.op||'') && ['admin','accounts'].includes(user?.id)
+        ? member(user, branch.branchId||'HQ', readBook(), dateKey()) : null
       result = transact(
         branch,
-        user,
+        billingAccess ? {...user, subscriber:billingAccess} : user,
         guarded ? { ...a, requestId: crypto.randomUUID(), expectedRevision: branch.revision } : a,
       )
       request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)

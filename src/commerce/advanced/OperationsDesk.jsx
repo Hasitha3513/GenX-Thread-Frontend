@@ -74,9 +74,9 @@ function Evidence({ flow, t }) {
     </div>
   )
 }
-export default function OperationsDesk() {
+export default function OperationsDesk({ subscriber }) {
   const { db, user, show } = useApp()
-  const visible = flows.filter((x) => authorized(x, user))
+  const visible = flows.filter((x) => authorized(x, { ...user, subscriber }))
   const [area, setArea] = useState('All areas'),
     [flowId, choose] = useState(''),
     [mode, view] = useState('Workflow'),

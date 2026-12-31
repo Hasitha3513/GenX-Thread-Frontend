@@ -1,3 +1,4 @@
+import { staffSuspended } from '../../domain/operations/governance.ts'
 import { accessWindowIssue } from '../../domain/rules/accessWindow.js'
 import { ensure, required, date, choice, records } from '../suite/core.js'
 import { terms, workers, periodOf } from './pay.js'
@@ -29,6 +30,7 @@ export const hrIdentity = (db, id, day) => {
 }
 export function staffStatus(db, s, day = todayLocal().slice(0, 10), time = todayLocal().slice(11, 16)) {
   if (!s || !s.active) return 'Disabled'
+  if (staffSuspended(db,s.id,day)) return 'Suspended'
   if (s.branch !== branchKey(db)) return 'Different branch'
   if (![...erpRoles, 'Employee'].includes(s.role)) return 'Invalid role'
   const { issue, job } = hrIdentity(db, s.employee, day)

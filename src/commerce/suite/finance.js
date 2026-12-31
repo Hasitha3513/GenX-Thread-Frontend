@@ -1,3 +1,4 @@
+import { deputy, policyLimit } from '../../domain/operations/governance.ts'
 import { records, total, get, amount, required, date, choice, finance, review, ensure, days } from './core.js'
 import { ledger, trial } from '../books.js'
 import { lineShare } from '../billing.js'
@@ -52,15 +53,16 @@ export const policies = (db) => ({
   ...{ margin: 0, expense: 100000, purchase: 0, terms: 30 },
   ...db.controls,
 })
-export function gate(db, u, a) {
+export function gate(db, u, a, day) {
   const revision = a.type === 'operation' && a.op === 'Issue revision'
   if (revision) ensure(['Manager', 'Sales'].includes(u.role), 'This action is unavailable for your role.')
   if (u.role === 'Manager' && !revision && !['Quote', 'offer'].includes(a.type)) return
   const policy = policies(db)
+  policy.purchase = policyLimit(db,day,'Purchase',policy.purchase)
   if (
     a.type === 'entry' &&
     a.direction === 'Expense' &&
-    +a.amount > (policy.limits?.[a.category] ?? policy.expense)
+    +a.amount > policyLimit(db,day,'Expense',policy.limits?.[a.category] ?? policy.expense)
   )
     return 'Expense'
   if (a.type === 'order' && policy.purchase && get(db.docs, a.id).total > policy.purchase) return 'Purchase'
@@ -103,11 +105,12 @@ export function marginSnapshot(db, d) {
 export function belowFloor(snapshot) {
   return snapshot.floor > 0 && snapshot.lines.some((l) => l.net * (100 - snapshot.floor) < l.cost * 100)
 }
-export function canReviewRequest(u, r) {
+export function canReviewRequest(u, r, db, day) {
   return (
     r.status === 'Pending' &&
     u.id !== r.user &&
     (u.role === 'Manager' ||
+      (db && deputy(db, day, u, r)) ||
       (u.role === 'Accounts' && r.role === 'Manager' && ['Margin', 'Discount'].includes(r.reason)))
   )
 }
@@ -260,7 +263,7 @@ export const financeActions = {
     ({ db, find, a, u, day, execute }) => {
       const request = find('approval')
       ensure(
-        canReviewRequest(u, request),
+        canReviewRequest(u, request, db, day),
         'A different authorized reviewer is required for a pending request.',
       )
       const r = review(request, u, day, a.approve ? 'Approved' : 'Rejected')

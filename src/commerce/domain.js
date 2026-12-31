@@ -1,4 +1,5 @@
 import { giftRestoration, heldBy } from '../domain/operations/commerce.ts'
+import { active as activeControls } from '../domain/operations/model.ts'
 import { checkDispatch } from '../domain/operations/logistics.ts'
 import { onHandover } from '../domain/rules/handover.ts'
 import { approvedBeneficiary } from '../domain/rules/supplierSettlement.ts'
@@ -163,7 +164,7 @@ function post(db, u, a, day, approved = false) {
     )
   check(day > db.closedThrough || type === 'period' || accessChange, 'Accounting period closed.')
   const shortage = recallDeficits(db, day)
-  const reason = !approved && gate(db, u, a)
+  const reason = !approved && gate(db, u, a, day)
   if (reason) return submitApproval(db, u, a, day, reason)
 
   const cash = (amount, category, ref, method = 'Cash', note = '') => {
@@ -329,6 +330,10 @@ function post(db, u, a, day, approved = false) {
       : online
         ? { id: user, name: required(src.name) }
         : locate(db.customers, src.party)
+    if (!online && !buy && !src.source) {
+      const alias = activeControls(db, 'M03.11').find(x=>x.values.old===party.id)
+      check(!alias, 'Select the surviving customer record '+alias?.values.keep+' instead.')
+    }
     if (online) {
       check(u.role === 'Customer', 'Sign in as a customer to check out.')
       check(

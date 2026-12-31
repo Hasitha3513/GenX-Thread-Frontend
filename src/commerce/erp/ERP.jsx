@@ -480,10 +480,10 @@ function Notifications({ list, read, setRead }) {
     </Page>
   )
 }
-function MainView({ page, selected, notices, period, setPeriod, seasonal, access }) {
+function MainView({ subscriber, page, selected, notices, period, setPeriod, seasonal, access }) {
   const { db } = useApp()
   switch (page) {
-    case 'operations': return <OperationsDesk />
+    case 'operations': return <OperationsDesk subscriber={subscriber} />
     case 'standards': return <StandardWorkpapers />
     case 'serials':
       return <Serials />
@@ -684,7 +684,7 @@ function BackOffice() {
   const returns = db.returns.filter((r) => r.status === 'Pending')
   const list = [
     ...db.ops
-      .filter((x) => x.kind === 'approval' && canReviewRequest(user, x))
+      .filter((x) => x.kind === 'approval' && canReviewRequest(user, x, db, dateKey()))
       .map((x) => ({
         id: x.id,
         title: x.reason + ' approval · ' + x.id,
@@ -904,7 +904,7 @@ function BackOffice() {
           {page === 'subscription' ? (
             <Subscription account={subscription} root={root} />
           ) : (
-            <MainView
+            <MainView subscriber={subscription?.role}
               key={page}
               page={page}
               seasonal={seasonal}

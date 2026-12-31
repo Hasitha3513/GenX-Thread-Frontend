@@ -18,7 +18,8 @@ import {
 import { financeFlows } from './finance.ts'
 import { logisticsFlows } from './logistics.ts'
 import { commerceFlows } from './commerce.ts'
-export const flows: Flow[] = [...commerceFlows, ...financeFlows, ...logisticsFlows]
+import { governanceFlows } from './governance.ts'
+export const flows: Flow[] = [...governanceFlows, ...commerceFlows, ...financeFlows, ...logisticsFlows]
 type Args = {
   cash: Context['cash']
   db: DB

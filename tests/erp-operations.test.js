@@ -311,3 +311,74 @@ test('offline device sequence, pending till close and reviewed card dispute', ()
   resolve()
   assert.equal(s.db.cash.find((c) => c.ref === ret).amount, -p.price)
 })
+
+import { staffStatus } from '../src/commerce/hr/permissions.js'
+test('staff suspension invalidates existing session, expiry and cross-role denials', () => {
+  const s = setup(),
+    { approve, submit } = controls(s)
+  const employee = s.op(
+    'Save employment',
+    {
+      code: 'HRQA',
+      name: 'Test Employee',
+      department: 'Operations',
+      title: 'Fitter',
+      site: 'Yard',
+      contract: 'Permanent',
+      basis: 'Monthly',
+      joined: '2026-10-01',
+      from: '2026-10',
+      salary: 100000,
+      rate: 500,
+      standard: 8,
+      allowance: 0,
+      roster: 'Day',
+      note: 'Demo',
+    },
+    'hr',
+  )
+  const staff = s.op('Enable self service', { id: employee, login: 'qatest' })
+  const version = s.row(staff).accessVersion || 0
+  assert.throws(
+    () => submit('M02.04', { staff, target: 'Accounts', duty: 'Supplier creation' }, 'hr'),
+    /Incompatible/,
+  )
+  approve('M02.02', { staff, mode: 'Suspend', ...windowDates }, 'hr')
+  assert.equal(staffStatus(s.db, s.row(staff), today), 'Suspended')
+  assert.equal(s.row(staff).accessVersion, version + 1)
+  assert.equal(staffStatus(s.db, s.row(staff), dateKey(4)), 'Active')
+  assert.throws(
+    () => submit('M07.04', { invoice: 'T', due: today, grace: 1, balance: 1 }, 'accounts'),
+    /outside/,
+  )
+})
+test('ceiling applies at order and aliases preserve original invoices', () => {
+  const s = setup(),
+    { approve, submit } = controls(s)
+  approve('M04.01', { kind: 'Purchase', ceiling: 50, ...windowDates })
+  const lines = [{ id: s.db.products[0].id, qty: 1, price: 100 }]
+  const id = s.post({ type: 'Purchase', party: s.db.suppliers[0].id, lines }, 'stock')
+  const auth = s.post({ type: 'order', id }, 'stock')
+  assert.equal(s.row(auth).status, 'Pending')
+  assert.equal(s.doc(id).status, 'Draft')
+  const old = s.db.customers[1].id,
+    keep = s.db.customers[2].id
+  const sale = () => s.post({ type: 'Sale', party: old, method: 'Cash', lines })
+  const previous = sale()
+  approve('M03.11', { old, keep, proof: 'QA' })
+  assert.throws(sale, /surviving/)
+  assert.throws(() => submit('M03.11', { old: keep, keep: old, proof: 'QA-2' }), /circular/)
+  assert.equal(s.doc(previous).party, old)
+})
+test('voided numbers are never reused, obsolete document versions cannot be signed', () => {
+  const s = setup(),
+    { approve, submit, close } = controls(s),
+    document = s.db.docs[0].id
+  const number = approve('M03.10', { document, series: 'QA' })
+  close(number, 'accounts')
+  const next = approve('M03.10', { document, series: 'QA' })
+  assert.equal(s.row(next).result.Number, 'QA-000002')
+  const revision = approve('M05.01', { document, file: 'REV1', scan: 'Cleared' })
+  approve('M05.01', { document, file: 'REV2', scan: 'Quarantined' })
+  assert.throws(() => submit('M05.03', { revision, signer: 'A', receipt: 'B' }), /latest/)
+})
