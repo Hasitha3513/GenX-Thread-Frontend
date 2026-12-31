@@ -6,11 +6,26 @@ import { profit } from '../src/commerce/profit.js'
 import { taxRegister } from '../src/commerce/billing.js'
 
 const today = dateKey()
-function setup() {
+function setup(withBilling = false) {
   let db = seed()
   const post = (a, id = 'admin', day = today) => {
-    const result = transact(db, { id, role: profile[id].role }, a, day)
+    const result = transact(
+      db,
+      {
+        id,
+        role: profile[id].role,
+        ...(withBilling ? { subscriber: id === 'admin' ? 'owner' : 'payer' } : {}),
+      },
+      a,
+      day,
+    )
     db = result.db
+    const transition = db.ops.find((row) => row.id === result.ref && row.kind === 'control')
+    if (transition && a.op?.startsWith('Review · ')) {
+      assert.equal(transition.status, a.decision)
+      assert.notEqual(transition.reviewer, transition.user)
+      assert.ok(Object.keys(transition.result).length > 0)
+    }
     return result.ref
   }
   const op = (op, fields = {}, ...args) => post({ type: 'operation', op, ...fields }, ...args)
@@ -131,7 +146,11 @@ function controls(s) {
     )
   const approve = (id, values, user, reviewer) => {
     const ref = submit(id, values, user)
+    const original = s.db
+    assert.throws(() => review(ref, user || 'accounts'), /Independent|respondent|restricted/i)
+    assert.equal(s.db, original)
     review(ref, reviewer)
+    assert.throws(() => review(ref, reviewer), /changed|available/i)
     return ref
   }
   return { submit, review, approve, close }
@@ -191,6 +210,9 @@ test('a stale count and a manual journal to a restricted account fail atomically
   s.db.batches.find((x) => x.id === b.id).depot--
   assert.throws(() => review(id), /changed/)
   assert.equal(s.row(id).status, 'Pending')
+  review(id, 'admin', 'Declined')
+  const recount = approve('M23.06', { batch: b.id, observed: b.depot - 1, counter: 'RECOUNT' }, 'stock')
+  assert.equal(s.row(recount).result.Variance, 0)
   approve('M08.01', { account: 'Equipment', parent: 'Assets', mode: 'Control only' })
   assert.throws(
     () =>
@@ -414,6 +436,7 @@ test('service scopes, atomic queue, replay, retries and revocation', () => {
   )
   assert.throws(() => submit('M33.01', { identity, scope: 'Inventory', ...windowDates }), /scope/)
   const client = approve('M33.01', { identity, scope: 'Orders', ...windowDates })
+  approve('M33.07', { client, version: 2, consumers: 3, passed: 3, rollback: 'revision 1' })
   const sale = {
     type: 'Sale',
     party: 'customer',
@@ -556,4 +579,236 @@ test('bin putaway refuses overloaded handling units before moving any stock', ()
   assert.throws(() => submit('M23.02', request, 'stock'), /capacity/)
   approve('M23.02', { ...request, volume: 100 }, 'stock')
   assert.equal(s.db.batches.find((x) => x.id === batch).bin, 'BIN-A')
+})
+
+test('tenant handoff evidence and payer-only support, configuration rollback and disputes stay out of trading', () => {
+  const s = setup(true),
+    { approve, submit, close } = controls(s)
+  const settings = structuredClone(s.db.settings),
+    cash = structuredClone(s.db.cash)
+  approve('M01.01', { company: 'HMTP', owner: 'sample', handoff: 'R1' })
+  approve('M01.03', { ticket: 'S1', scope: 'Diagnostics', ...windowDates })
+  assert.throws(
+    () => submit('M01.03', { ticket: 'S2', scope: 'Diagnostics', start: today, end: dateKey(8) }),
+    /seven days/,
+  )
+  approve('M01.04', { end: today, export: 'Copy', retention: 'Legal hold' })
+  const version = approve('M01.05', { business: 'Test company', address: 'Test address', phone: '000-0000' })
+  assert.equal(s.db.settings.name, 'Test company')
+  close(version, 'accounts')
+  assert.deepEqual(s.db.settings, settings)
+  const sample = { period: today.slice(0, 7), event: 'ROSTER', sample: today }
+  approve('M07.02', sample)
+  assert.throws(() => submit('M07.02', sample), /Already/)
+  const followup = approve('M07.04', { invoice: 'Demo', due: today, grace: 3, balance: 1000 })
+  approve('M07.05', { followup, disputed: 600, caseRef: 'A' })
+  assert.throws(() => submit('M07.05', { followup, disputed: 401, caseRef: 'B' }), /exceed/)
+  assert.deepEqual(s.db.cash, cash)
+})
+test('live account and approval sources prevent impersonation, excess approval scope and stale escalation', () => {
+  const s = setup(),
+    { approve, submit } = controls(s)
+  s.db.ops.push({
+    id: 'QA-USR',
+    kind: 'staff',
+    accessVersion: 1,
+    active: true,
+    login: 'staff-book',
+    role: 'Accounts',
+    branch: 'HQ',
+  })
+  const staff = 'QA-USR'
+  assert.throws(
+    () => submit('M02.01', { staff, login: 'staff-book.OTHER', factor: 'Authenticator', receipt: 'A' }, 'hr'),
+    /mismatch/,
+  )
+  approve('M02.01', { staff, login: 'staff-book.HMTP', factor: 'Authenticator', receipt: 'A' }, 'hr')
+  approve('M02.05', { staff, device: 'demo', incident: 'DEVICE' }, 'hr')
+  assert.equal(s.row(staff).accessVersion, 2)
+  approve('M02.04', { staff, target: 'Accounts', duty: 'None' }, 'hr')
+  approve('M04.03', { staff, kind: 'Purchase', ceiling: 1000, ...windowDates })
+  s.db.ops.push({
+    id: 'AUTH-QA',
+    kind: 'approval',
+    status: 'Pending',
+    user: 'stock',
+    action: { type: 'order' },
+  })
+  approve('M04.05', { approval: 'AUTH-QA', due: today, owner: 'Accounts' })
+  const grievance = approve(
+    'M14.11',
+    { respondent: 'qa-other', category: 'Grievance', file: 'PROTECTED-REFERENCE', ...windowDates },
+    'hr',
+  )
+  assert.equal(s.row(grievance).status, 'Approved')
+  assert.doesNotMatch(JSON.stringify(s.db.audit), /PROTECTED-REFERENCE/)
+})
+test('evidence lifecycle, budget, impairment, withholding, schedule, backup drill and report validation', () => {
+  const s = setup(),
+    { approve, submit } = controls(s),
+    period = today.slice(0, 7)
+  const sale = s.post({
+    type: 'Sale',
+    party: 'customer',
+    method: 'On account',
+    lines: [{ id: s.db.products[0].id, qty: 1 }],
+  })
+  const amount = s.doc(sale).total
+  approve('M03.01', { registration: 'TEST', currency: 'LKR', legal: 'Test' })
+  approve('M05.05', { document: sale, inbound: 'CAPTURE', classification: 'Sale', total: amount })
+  const revision = approve('M05.01', { document: sale, file: 'QA-v1', scan: 'Cleared' })
+  const sign = approve('M05.03', { revision, signer: 'QA', receipt: 'QA-A' })
+  approve('M05.01', { document: sale, file: 'QA-v2', scan: 'Cleared' })
+  assert.equal(s.row(sign).status, 'Closed')
+  approve('M08.07', { company: 'QA2', period, due: 45, owed: 45, other: 'J-1' })
+  approve('M08.10', { sale, mode: 'Provide', value: 1000 })
+  assert.throws(() => submit('M08.10', { sale, mode: 'Release', value: 1001 }), /Allowance/)
+  approve('M08.10', { sale, mode: 'Release', value: 500 })
+  const pay = s.db.cash.find((x) => x.category === 'Procurement')
+  approve('M09.04', {
+    transfer: pay.id,
+    gross: -2 * pay.amount,
+    rate: 5000,
+    certificate: 'C',
+    remittance: 'R',
+  })
+  const lease = approve('M12.04', {
+    asset: 'A1',
+    period,
+    principal: 4000,
+    rate: 100,
+    instalment: 1100,
+    months: 4,
+  })
+  assert.equal(s.row(lease).result['Closing balance'], 0)
+  s.op('Save snapshot')
+  s.op('Test restore', { index: 0 })
+  approve('M31.07', { target: 60, actual: 35, evidence: 'DR1' })
+  approve('M31.06', { start: today, end: today, purpose: 'Monthly review', custodian: 'QA' })
+  approve('M32.03', { start: today, end: today, owner: 'Finance' })
+  s.db.ops.push({ id: 'BANK-QA', kind: 'bank', status: 'Matched' })
+  approve('M33.04', { stream: 'Bank', source: 'BANK-QA', cursor: 0, next: 10 })
+})
+test('contribution and year-end reconciliation, benefit splits and approved gratuity eligibility', () => {
+  const s = setup(),
+    { approve, submit } = controls(s)
+  const period = today.slice(0, 7),
+    employee = 'EMP-QA'
+  s.db.ops.push(
+    { id: employee, kind: 'employee', name: 'Sample worker' },
+    {
+      id: 'PAY-QA',
+      kind: 'payroll',
+      employee,
+      period,
+      gross: 50000,
+      staffEPF: 3000,
+      employerEPF: 4000,
+      employerETF: 1000,
+      net: 45000,
+      apit: 2000,
+    },
+    { kind: 'remittance', id: 'REM-QA', amount: 7000, period },
+    { kind: 'employee', id: 'OLD-QA', exit: today },
+  )
+  approve('M14.12', { employee, position: 'Foreman', readiness: 'Ready', ...windowDates }, 'hr')
+  const election = approve(
+    'M14.14',
+    { employee, plan: 'Cover', count: 2, fee: 500, share: 1000, ...windowDates },
+    'hr',
+  )
+  assert.equal(s.row(election).result['Monthly deduction'], 150)
+  const tax = approve('M16.04', { employee, period, exempt: 10000, fixed: 0, rate: 500, rule: 'demo' }, 'hr')
+  assert.equal(s.row(tax).result['Review difference'], 0)
+  const fund = { employee, period, staff: 3000, employer: 4000, etf: 1000 }
+  assert.throws(() => submit('M16.05', { ...fund, staff: 2000 }, 'hr'), /differ/)
+  approve('M16.05', fund, 'hr')
+  approve(
+    'M16.08',
+    {
+      employee: 'OLD-QA',
+      eligible: 'Eligible',
+      years: 3,
+      unit: 1500,
+      final: 3000,
+      recovery: 0,
+      authority: 'HR-QA',
+    },
+    'hr',
+  )
+  approve('M16.09', { remittance: 'REM-QA', paid: 7000, receipt: 'R1' })
+  approve('M16.10', { employee, year: period.slice(0, 4), declared: 50000 })
+})
+test('service job recovery, fuel log, shutdown collision, replenishment and pick wave limits', () => {
+  const s = setup(),
+    { approve, submit } = controls(s)
+  s.db.ops.push(
+    { kind: 'vehicle', id: 'VEH-QA', meter: 0 },
+    { kind: 'part', id: 'PART-QA', qty: 2 },
+    { kind: 'job', id: 'JOB-QA', costing: { part: 'PART-QA', qty: 2, parts: 400, total: 800 } },
+  )
+  const vehicle = 'VEH-QA'
+  approve('M24.06', { vehicle, meter: 10, litres: 1, value: 50 }, 'stock')
+  assert.throws(() => submit('M24.06', { vehicle, meter: 10, litres: 1, value: 50 }, 'stock'), /advance/)
+  approve('M25.05', { vehicle, bay: 'A', scope: 'Inspect', ...windowDates }, 'stock')
+  assert.throws(() => submit('M25.05', { vehicle, bay: 'B', scope: 'Check', ...windowDates }, 'stock'))
+  const part = approve('M29.04', { job: 'JOB-QA', unused: 1, covered: 250 }, 'stock')
+  assert.equal(s.row(part).result['Customer charge'], 350)
+  assert.equal(s.row('PART-QA').qty, 3)
+  const product = s.db.products[0]
+  s.post({ type: 'stock', id: product.id, qty: 4, direction: 'Add', place: 'depot', note: 'Batch' })
+  const batch = s.db.batches.at(-1).id
+  const target = s.op(
+    'Propose warehouse bin',
+    { code: 'BIN-R', zone: 'A', capacity: 8, purpose: 'Storage', note: 'Bin' },
+    'stock',
+  )
+  s.op('Review warehouse bin', { id: target, decision: 'Approved', note: 'Approved' })
+  approve('M23.03', { batch, target, count: 4 }, 'stock')
+  const wave = { batch, qty: 3, end: today, picker: 'S1' }
+  approve('M23.04', wave, 'stock')
+  assert.throws(() => submit('M23.04', wave, 'stock'), /stock/)
+})
+test('consent, order, supplier and design flows match actual source documents', () => {
+  const s = setup(),
+    { approve, submit } = controls(s),
+    product = s.db.products[0].id,
+    customer = 'customer'
+  const sale = s.post({
+    type: 'Sale',
+    method: 'Card demo',
+    party: customer,
+    lines: [{ id: product, qty: 1 }],
+  })
+  const amount = s.doc(sale).total
+  const receipt = s.db.cash.find((x) => x.ref === sale).id
+  approve('M20.03', { receipt, provider: 'QA-01', fee: 50, net: amount - 50 })
+  approve('M20.04', { sale, market: 'QA', external: 'EXT1', total: amount }, 'sales')
+  const consent = { channel: 'SMS', language: 'English', Orders: 'Yes', Marketing: 'No', Service: 'Yes' }
+  s.op('Save communication preferences', consent, 'customer')
+  s.db.ops.push({
+    kind: 'outgoing',
+    id: 'OUT-QA',
+    status: 'Queued',
+    attempts: [],
+    party: customer,
+    topic: 'Service',
+    channel: 'SMS',
+  })
+  approve('M06.03', { outgoing: 'OUT-QA', event: 'MSG-A', outcome: 'Delivered' }, 'sales')
+  assert.equal(s.row('OUT-QA').status, 'Delivered')
+  const contact = { customer, channel: 'SMS', topic: 'Service', next: today, owner: 'Team' }
+  approve('M17.03', contact, 'sales')
+  assert.throws(() => submit('M17.03', { ...contact, topic: 'Marketing' }, 'sales'), /consent/)
+  approve('M03.09', { product, attribute: 'Load rating', format: 'Number', value: '123' }, 'stock')
+  const project = approve('M34.01', { concept: 'Demo', price: 200, cost: 100, fixed: 250, units: 4 }, 'stock')
+  approve('M34.02', { product, concept: project, revision: 'QA', ...windowDates }, 'stock')
+  const po = s.db.docs.find((x) => x.type === 'Purchase' && x.status === 'Ordered')
+  approve('M37.03', { purchase: po.id, supplier: po.party, promised: today, value: po.total }, 'stock')
+  approve(
+    'M18.09',
+    { supplier: po.party, product, customer, qty: 5, price: 400, cost: 300, proof: 'ABC', handover: today },
+    'sales',
+  )
+  approve('M37.01', { customer, delegate: 'QA', ceiling: 100, ...windowDates }, 'sales')
 })
