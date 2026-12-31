@@ -1,4 +1,4 @@
-import { purchaseLiability } from '../../domain/rules/purchaseMatching.js'
+import { strictPurchase, purchaseLiability } from '../../domain/rules/purchaseMatching.js'
 import { batchBlocked } from '../../tyreProfile.js'
 import {
   amount,
@@ -391,6 +391,7 @@ export const fleetActions = {
       const lot = get(db.batches, a.batch),
         d = get(received(db), lot.ref),
         line = get(d.lines, lot.sku)
+      ensure(!strictPurchase(d) || d.matchedTotal === d.total, 'Complete strict invoice matching before authorising a supplier credit.')
       const place = choice(a.place, ['depot', 'shop']),
         qty = amount(a.qty, 1, lot[place])
       return add(
@@ -457,8 +458,9 @@ export const fleetActions = {
       if (a.mode === 'Cash') cash(r.value, 'Supplier recovery', r.id, 'Cash', r.credit)
       else {
         const d = get(received(db), a.target)
+        const reserved = strictPurchase(d) ? total(records(db,'supplierPayment').filter(p => p.document === d.id && ['Pending','Approved'].includes(p.status)), 'amount') : 0
         ensure(
-          a.mode === 'Offset' && d.party === r.party && purchaseLiability(d) - d.paid >= r.value,
+          a.mode === 'Offset' && d.party === r.party && purchaseLiability(d) - d.paid - reserved >= r.value,
           'Choose an open bill with sufficient balance for the same supplier.',
         )
         d.paid += r.value

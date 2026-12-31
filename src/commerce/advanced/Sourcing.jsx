@@ -20,6 +20,7 @@ import {
   Button,
   Inputs,
 } from './Board'
+import { Requisitions, SupplierControls, PurchaseBudgets, SupplierPayments } from './ProcurementControls'
 import { strictPurchase } from '../../domain/rules/purchaseMatching.js'
 import { branchKey, branchName, matchRows, containerCost } from './sourcing'
 import { branches } from '../suite/management'
@@ -310,9 +311,13 @@ export function Sourcing() {
         ],
         [
           'Invoice matching',
-          'Compare supplier lines with ordered and received quantities. Exceptions stay open for review. This register does not post another payable.',
+          'Compare supplier lines with ordered and received quantities. Exceptions stay open for review. Strict purchase orders recognize a payable only after independent invoice approval.',
           Matching,
         ],
+        ['Purchase requisitions', 'Submit and independently review purchase needs. Convert approved quantities to strict purchase orders.', Requisitions, ['Inventory', 'Accounts']],
+        ['Supplier controls', 'Review supplier eligibility and fixed-price quantity agreements before new commitments.', SupplierControls, ['Inventory', 'Accounts']],
+        ['Purchase budgets', 'Control purchase commitments against independently reviewed monthly cost-centre limits.', PurchaseBudgets, ['Accounts']],
+        ['Supplier payment approvals', 'Reserve, independently approve and record matched supplier liabilities.', SupplierPayments, ['Accounts']],
         [
           'Containers',
           'Allocate shared charges across SKUs. Review before posting inventory and bank outflow.',

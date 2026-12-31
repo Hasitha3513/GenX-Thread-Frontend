@@ -1,3 +1,4 @@
+import { supplierEligible } from './procurement.js'
 import { strictPurchase } from '../../domain/rules/purchaseMatching.js'
 import { lineShare } from '../billing.js'
 import { batchBlocked } from '../../tyreProfile.js'
@@ -185,6 +186,7 @@ export const sourcingActions = {
         !rows('supplierBill').some((x) => x.party === l.party && x.bill === bill && x.sku === l.sku),
         'Duplicate supplier bill line.',
       )
+      ensure(!rows('supplierBill').some(x => x.party === l.party && x.bill === bill && x.approvedOn), 'Supplier invoice reference already approved.')
       const po = get(db.docs, l.po)
       if (strictPurchase(po)) {
         ensure(
@@ -256,7 +258,8 @@ export const sourcingActions = {
   ],
   'Receive container': [
     supply,
-    ({ a, db, add, rows, move, cash }) => {
+    ({ a, db, add, rows, move, cash, day }) => {
+      ensure(supplierEligible(db, a.supplier, day), 'Supplier approval is suspended or expired.')
       const code = required(a.code),
         lines = containerCost(db, a)
       ensure(!rows('container').some((c) => c.code === code), 'Container already received.')

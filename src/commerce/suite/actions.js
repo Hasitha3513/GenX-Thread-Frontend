@@ -1,4 +1,5 @@
 import { requireEntitlement } from '../../domain/rules/entitlements.js'
+import { procurementActions } from '../advanced/procurement.js'
 import { governanceActions } from '../governance/actions.js'
 import { grants } from '../access.js'
 import { shopActions } from '../review/shop.js'
@@ -26,6 +27,7 @@ import { peopleActions } from '../hr/people.js'
 import { payrollActions } from '../hr/payroll.js'
 import { talentActions } from '../hr/lifecycle.js'
 const operations = {
+  ...procurementActions,
   ...governanceActions,
   ...talentActions,
   ...peopleActions,

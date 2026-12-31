@@ -1,4 +1,4 @@
-import { purchaseLiability, purchasePayable } from '../domain/rules/purchaseMatching.js'
+import { strictPurchase, purchaseLiability, purchasePayable } from '../domain/rules/purchaseMatching.js'
 import { properties, batchInfo } from './tyres/actions.js'
 import { batchBlocked, visibleGroup } from '../tyreProfile.js'
 import { checkPickup } from './review/shop.js'
@@ -9,7 +9,8 @@ import { remaining, trip, refreshCode } from './advanced/trade.js'
 import { checkOperator, trace } from './advanced/shared.js'
 import { free, waitingHold, priceFor, syncCRM, companyFor, recallDeficits } from './suite/crm.js'
 import { saveCalendar } from '../seasons/calendar.js'
-import { gate, belowFloor, marginSnapshot, policies } from './suite/finance.js'
+import { checkPurchaseTerms } from './advanced/procurement.js'
+import { gate, belowFloor, marginSnapshot, policies, costCentres } from './suite/finance.js'
 import { receiveUnits, cancelUnits } from './suite/returnUnits.js'
 import { issueUnits, validateUnits } from './suite/stock.js'
 import { operation } from './suite/actions.js'
@@ -375,7 +376,12 @@ function post(db, u, a, day, approved = false) {
         issuer: { name: db.settings.name, address: db.settings.address, phone: db.settings.phone },
         party: { name: party.name, address: online ? src.address || '' : party.address || '', phone: online ? src.phone : party.phone || '' },
       },
+      ...(buy ? { costCentre: src.costCentre || 'Operations', ...(src.agreement ? { agreement: src.agreement } : {}) } : {}),
       ...(buy && src.matching === 'Strict' ? { matching: 'Strict', matchedTotal: 0 } : {}),
+    }
+    if (buy) {
+      check(costCentres.includes(doc.costCentre), 'Select a valid cost centre.')
+      checkPurchaseTerms(db, doc, day, false)
     }
     if (quote) {
       doc.source = quote.id
@@ -1061,6 +1067,8 @@ function post(db, u, a, day, approved = false) {
       event = d.type + ' cancelled'
     } else if (type === 'order') {
       check(purchase && d.status === 'Draft', 'Purchase already submitted.')
+      checkPurchaseTerms(db, d, day, true)
+      d.orderedOn = day
       d.status = 'Ordered'
       event = 'Purchase ordered'
     } else if (type === 'receive') {
@@ -1103,6 +1111,14 @@ function post(db, u, a, day, approved = false) {
           'Resolve supplier bill disputes before payment.',
         )
       const amt = number(a.amount, 1, payable(db, d))
+      let paymentRequest
+      if (purchase && strictPurchase(d)) {
+        paymentRequest = db.ops.find(x => x.kind === 'supplierPayment' && x.id === a.paymentRequest)
+        check(paymentRequest?.document === d.id && paymentRequest.status === 'Approved' && paymentRequest.user === user && paymentRequest.reviewer !== user && paymentRequest.amount === amt && paymentRequest.method === a.method, 'An independently approved payment request is required.')
+        paymentRequest.evidence = required(a.evidence)
+        paymentRequest.status = 'Posted'
+        paymentRequest.posted = day
+      }
       d.originalMethod ??= d.method
       d.method = a.method
       if (a.method === 'Cheque') {
@@ -1112,7 +1128,7 @@ function post(db, u, a, day, approved = false) {
         d.paid += amt
         if (d.pendingCollection) d.pendingCollection = openBalance(d)
         if (!openBalance(d)) d.settled = day
-        cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method)
+        cash(purchase ? -amt : amt, purchase ? 'Procurement' : 'Sales', ref, a.method, paymentRequest ? paymentRequest.reference + ' · ' + paymentRequest.evidence : undefined)
         event = isTransferOrder(d) ? 'Bank transfer verified' : 'Payment recorded'
       }
     } else if (type === 'request' || type === 'return') {

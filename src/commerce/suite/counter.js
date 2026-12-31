@@ -231,8 +231,10 @@ export const counterActions = {
         l = get(d.lines, b.sku)
       const qty = amount(a.qty, 1, b[a.place]),
         value = l.price * qty
+      ensure(!strictPurchase(d) || d.matchedTotal === d.total, 'Complete strict invoice matching before applying a supplier credit.')
       ensure(!d.bill?.tax, 'Use a separate supplier tax adjustment for taxed purchases.')
-      ensure(value <= purchaseLiability(d) - d.paid, 'Return cannot exceed the unpaid recognized purchase balance.')
+      const reserved = strictPurchase(d) ? total(records(db, 'supplierPayment').filter(r => r.document === d.id && ['Pending','Approved'].includes(r.status)), 'amount') : 0
+      ensure(value <= purchaseLiability(d) - d.paid - reserved, 'Return cannot exceed the unreserved unpaid recognized purchase balance.')
       const row = add(
         'supplierReturn',
         { ref: d.id, amount: value, qty, reason: required(a.reason), batch: b.id },

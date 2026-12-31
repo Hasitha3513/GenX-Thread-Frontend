@@ -1,3 +1,4 @@
+import { costCentres } from './suite/finance.js'
 import { strictPurchase, purchasePayable } from '../domain/rules/purchaseMatching.js'
 import { LotFields, CategorySelect } from './tyres/Management'
 import { belongs, groupPath } from '../tyreProfile.js'
@@ -158,7 +159,7 @@ export function CreateDoc({ kind, initial }) {
     sale = kind === 'Sale'
   const make = (p) => ({ id: p.id, qty: 1, price: purchase ? p.cost : p.price })
   const [lines, set] = useState(initial ? [make(initial)] : [])
-  const [party, setParty] = useState(db.customers[0]?.id)
+  const [party, setParty] = useState((purchase ? db.suppliers : db.customers)[0]?.id)
   const invoice = bill(lines, effectiveTaxes(db, dateKey()), purchase)
   const modify = (id, part) => set(lines.map((l) => (l.id === id ? { ...l, ...part } : l)))
   const action = sale ? 'Create invoice' : purchase ? 'Save purchase order' : 'Generate quotation'
@@ -197,6 +198,10 @@ export function CreateDoc({ kind, initial }) {
           />
         )}
       </div>
+      {purchase && <div className="two">
+        <Field title="Cost centre" name="costCentre" options={costCentres.map(x => [x,x])} defaultValue="Operations" />
+        <Field key={party} title="Approved supplier agreement (optional)" name="agreement" options={[[ '', 'No agreement' ], ...(db.ops || []).filter(x => x.kind === 'purchaseAgreement' && x.party === party && x.status === 'Approved' && x.from <= dateKey() && x.until >= dateKey()).map(x => [x.id, x.id + ' · ' + x.sku + ' · ' + money(x.price)])]} />
+      </div>}
       {purchase && <Field title="Supplier invoice recognition" name="matching" options={[["Legacy", "Full receipt (existing workflow)"], ["Strict", "Independent invoice matching (GRNI)"]]} defaultValue="Legacy" />}
       {sale && (
         <Field
@@ -638,7 +643,7 @@ export function Document({ id }) {
           payable(db, d) > 0 &&
           (isTransferOrder(d)
             ? canVerifyTransfer(user) && action('paySale', 'Verify bank transfer', true)
-            : action(purchase ? 'payPO' : 'paySale', 'Record payment', true))}
+            : strictPurchase(d) ? <span className="hint">Request, approve and record this payment in Supply desk → Supplier payment approvals.</span> : action(purchase ? 'payPO' : 'paySale', 'Record payment', true))}
         {canReturn && (permit(user, 'return') || permit(user, 'request')) && (
           <button className="btn" onClick={() => show('Return or exchange', <ReturnForm d={d} />)}>
             {tr('Return or exchange')}
