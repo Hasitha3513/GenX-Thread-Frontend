@@ -15,7 +15,10 @@ This release improves existing frontend demonstration behavior; it is **not an a
 
 6. **Standards workpapers:** 64 requirement-specific local calculation and review workflows, with role-filtered navigation, source reference validation, calculation results, draft/submission/independent review, return/revision and archive. Workpapers never alter operational source transactions, permissions, stock or payroll. Scenario rates and business assumptions are explicitly user-entered and provisional.
 
+7. **Operational frontend:** independent clock import into attendance, future single-day roster swap requiring both employee consents, policy-controlled live-stock requisitions, instrument calibration evidence and effective Quality/CAPA batch holds with independent retest release.
+
 ## Using the changes
+- Clock imports are in HR attendance; shift swaps in HR roster and employee self service. The new Supply desk Replenishment panel converts live shortage suggestions into normal requisitions (not orders). In Tyre lifecycle, Quality inspection & CAPA controls sampling, calibration evidence, corrective action and hold release.
 - Open Standards workpapers from Workspace (HR: HR & payroll tab). Select the module/workflow, complete its specific form, submit for independent review, revise returned workpapers and archive approved evidence. A workpaper is not an authorization to post.
 - In Supply desk, use Purchase requisitions, Supplier controls, Purchase budgets, Invoice matching and Supplier payment approvals. Strict purchases require an independently approved matched invoice before payment and an independently approved payment request before local posting. Existing full-receipt POs remain unchanged. New manually created POs can select strict matching; requisition conversion always uses strict matching.
 - Manager configures branch-level Workspace controls / Module entitlements. Managers and authorized Accounts users may independently review applicable evidence; local demo identities, not production roles, are used for maker-checker decisions.
@@ -32,8 +35,9 @@ This release improves existing frontend demonstration behavior; it is **not an a
 - Full independent P0/P1/P2 re-audit and business owner acceptance required before any release.
 
 ## Verification
-- `npm run check` completed successfully: TypeScript check, lint, architecture, formatting, 234 business/domain tests (phase 6), 21 UI/API tests, route renders with no errors, production client/SSR build and 5 static-site tests.
-- Focused `tests/erp-standard.test.js` adds 18 regression scenarios covering the new local safeguards.
+- `npm run check` completed successfully: TypeScript check, lint, architecture, formatting, 238 business/domain tests (phase 7), 21 UI/API tests, 149 route renders with no errors, production client/SSR build and 5 static-site tests.
+- Focused `tests/erp-standard.test.js` adds 22 regression scenarios covering the new local safeguards.
 - New `scripts/erp_standard_journey.py` passed on Chromium at widths 1280 px and 390 px: entitlement change, requisition approval and conversion, warehouse bin approval and redacted privacy review.
 - Phase 6 workpaper browser journey passed independently on Chromium at 1280 and 390 px (create, submit, independent approval, archive and history).
+- Phase 7 browser journey passed at 1280 and 390 px for policy-controlled live replenishment and batch hold/retest; clock import and shift swap have focused domain regression coverage.
 - No real payments, deployment or production acceptance. Full existing browser suite is a separate regression gate; the stable phase 4 run subsequently passed.

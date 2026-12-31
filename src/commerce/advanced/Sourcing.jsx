@@ -1,3 +1,4 @@
+import Replenishment from './Replenishment'
 import { Beneficiaries, SupplierAdvances, SupplierBatches, ServicePurchases } from './SettlementControls'
 import { batchBlocked } from '../../tyreProfile.js'
 import React, { useState } from 'react'
@@ -331,6 +332,7 @@ export function Sourcing() {
           Imports,
           ['Inventory'],
         ],
+        ['Replenishment', 'Calculate suggestions using current stock and confirmed inbound; create ordinary requisitions.', Replenishment, ['Inventory','Accounts']],
         ['Warehouse bins', 'Review unique zone/bin layout and limit depot capacity. Quarantined stock needs explicit release.', WarehouseBins, ['Inventory']],
         [
           'Bin picking',

@@ -1,3 +1,4 @@
+import QualityControls from './QualityControls'
 import React from 'react'
 import { Board, Entry, Actions, Table, Act, num, txt, select, useApp, records, money, note } from './Board'
 import { recallDeficits } from '../suite/crm'
@@ -238,6 +239,7 @@ export function Service() {
       title="Tyre lifecycle"
       subtitle="Customer traceability, fitting history and workshop planning"
       panels={[
+        ['Quality inspection & CAPA', 'Sample batches, verify instrument calibration and control corrective-action release.', QualityControls, ['Inventory']],
         [
           'Batch recalls',
           'Block a lot and trace original invoices, including previously returned units. Log contact outcomes separately from actual returns.',

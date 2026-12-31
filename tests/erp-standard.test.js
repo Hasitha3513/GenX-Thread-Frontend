@@ -11,7 +11,7 @@ function setup() {
   let db = seed()
   const roles = { admin: 'Manager', accounts: 'Accounts', stock: 'Inventory', hr: 'HR', sales: 'Sales' }
   const post = (a, id = 'admin', date = day) => {
-    const res = transact(db, { id, role: roles[id] }, a, date)
+    const res = transact(db, { id, role: roles[id] || (id.startsWith('staff-')?'Employee':undefined) }, a, date)
     db = res.db
     return res.ref
   }
@@ -384,4 +384,86 @@ test('All standards workpaper definitions are unique and typed, with no repeated
   assert.equal(definitions.length,64)
   assert.equal(new Set(definitions.map(x=>x.id)).size,64)
   for(const x of definitions){assert.equal(new Set(x.fields.map(f=>f.key)).size,x.fields.length);assert(x.note.length>10);assert(x.fields.length>=4)}
+})
+function testEmployee(s,code) {
+ return s.op('Save employment',{code,name:'Fictional '+code,department:'Operations',title:'Fitter',site:'Yard',contract:'Permanent',basis:'Monthly',joined:'2026-10-01',from:'2026-10',salary:100000,rate:500,standard:8,allowance:0,roster:'Day',note:'Demo'},'hr')
+}
+test('Clock imports reserve event/date, require independent review, atomically reject stale rows and preserve normal attendance',()=>{
+ const s=setup(), one=testEmployee(s,'CLOCK-A'), two=testEmployee(s,'CLOCK-B')
+ const line=(event,employee)=>event+','+employee+',2026-12-29,08:00,17:00,60,Day,Yard'
+ const csv=line('E1',one)+'\n'+line('E2',two)
+ assert.throws(()=>s.op('Submit clock import',{reference:'DUP',csv:line('E1',one)+'\n'+line('E1',two),note:'Duplicate'},'hr'),/Duplicate/)
+ const batch=s.op('Submit clock import',{reference:'IM1',csv,note:'Fictional clock export'},'hr')
+ assert.throws(()=>s.op('Submit clock import',{reference:'IM2',csv,note:'Duplicate batch'},'hr'),/reserved/)
+ assert.throws(()=>s.op('Review clock import',{id:batch,decision:'Import',note:'Self'},'hr'),/Independent/)
+ s.op('Mark shift',{employee:two,shift:'2026-12-29',status:'Present',start:'08:00',end:'17:00',pause:60,roster:'Day',site:'Yard'},'hr')
+ assert.throws(()=>s.op('Review clock import',{id:batch,decision:'Import',note:'Stale'},'accounts'),/already exists/)
+ assert.equal(records(s.db,'attendance').filter(x=>x.employee===one).length,0)
+ s.op('Review clock import',{id:batch,decision:'Reject',note:'One row already exists'},'accounts')
+ const second=s.op('Submit clock import',{reference:'IM3',csv:line('E1',one),note:'Corrected'},'hr')
+ s.op('Review clock import',{id:second,decision:'Import',note:'Checked'},'accounts')
+ assert.equal(records(s.db,'attendance').find(x=>x.employee===one).regular,8)
+ assert.equal(records(s.db,'clockImport').find(x=>x.id===second).status,'Imported')
+ assert.throws(()=>s.op('Review clock import',{id:second,decision:'Import',note:'Replay'},'accounts'))
+})
+test('Shift swaps require each affected employee consent and independent, fresh roster approval',()=>{
+ const s=setup(), one=testEmployee(s,'SWAP-A'), two=testEmployee(s,'SWAP-B')
+ s.op('Enable self service',{id:one,login:'swap-a'})
+ s.op('Enable self service',{id:two,login:'swap-b'})
+ const plan=(employee,roster,clockIn,clockOut)=>s.op('Plan shifts',{employee,start:'2027-01-02',end:'2027-01-02',roster,clockIn,clockOut,site:'Yard'},'hr')
+ const original=plan(one,'Early','06:00','14:00'),replacement=plan(two,'Late','14:00','22:00')
+ const id=s.op('Request shift swap',{original,replacement,note:'Fictional swap'},'hr')
+ assert.throws(()=>s.op('Consent to shift swap',{id,decision:'Consent',note:'Impersonation'}),/affected employee/)
+ assert.throws(()=>s.op('Review shift swap',{id,decision:'Approve',note:'Not consented'}),/consents/)
+ s.op('Consent to shift swap',{id,decision:'Consent',note:'I consent'},'staff-swap-a')
+ assert.throws(()=>s.op('Review shift swap',{id,decision:'Approve',note:'Partial consent'}),/consents/)
+ s.op('Consent to shift swap',{id,decision:'Consent',note:'I consent'},'staff-swap-b')
+ s.op('Review shift swap',{id,decision:'Approve',note:'Independent review'})
+ assert.equal(records(s.db,'roster').find(x=>x.id===original).employee,two)
+ assert.equal(records(s.db,'roster').find(x=>x.id===replacement).employee,one)
+ assert.equal(records(s.db,'shiftSwap').find(x=>x.id===id).status,'Swapped')
+ assert.throws(()=>s.op('Review shift swap',{id,decision:'Approve',note:'Replay'}))
+})
+test('Replenishment uses live stock and unreceived inbound exactly once, suppresses duplicate requisitions',async()=>{
+ const {replenishment}=await import('../src/commerce/advanced/replenishment.js')
+ const s=setup(),p=s.db.products.find(p=>p.active&&!p.verify&&!s.db.docs.some(d=>d.type==='Purchase'&&d.lines.some(l=>l.id===p.id))),sku=p.id
+ const calc=()=>replenishment(s.db,s.db.products.find(x=>x.id===sku),day)
+ const stock=calc().available
+ const policy=s.op('Propose reorder policy',{sku,minimum:stock+8,target:stock+12,pack:2,from:day,note:'Reorder baseline'},'stock')
+ s.op('Review reorder policy',{id:policy,decision:'Approved',note:'Independent'},'accounts')
+ assert.equal(calc().suggested,12)
+ const po=s.post({type:'Purchase',matching:'Strict',party:s.db.suppliers[0].id,lines:[{id:sku,qty:4,price:100}]},'stock')
+ assert.equal(calc().suggested,0)
+ s.post({type:'order',id:po},'stock')
+ assert.equal(calc().suggested,8)
+ const projection=calc().projected
+ s.post({type:'receive',id:po,receipt:{[sku]:1}},'stock')
+ assert.equal(calc().projected,projection)
+ assert.equal(calc().inbound,3)
+ assert.throws(()=>s.op('Submit replenishment requisition',{sku,policy,quantity:12,estimate:100,centre:'Operations',due:day,note:'Stale'},'stock'),/changed/)
+ const id=s.op('Submit replenishment requisition',{sku,policy,quantity:8,estimate:100,centre:'Operations',due:day,note:'Live shortage'},'stock')
+ assert.equal(records(s.db,'requisition').find(r=>r.id===id).qty,8)
+ assert.equal(calc().suggested,0)
+ s.op('Review purchase requisition',{id,decision:'Rejected',note:'Not needed'},'accounts')
+ assert.equal(calc().suggested,8)
+})
+test('Quality sampling holds stock, failed retests cannot release and calibrated instrument evidence is independently verified',()=>{
+ const s=setup(),batch=s.db.batches[0].id
+ const instrument=s.op('Register inspection instrument',{code:'GAUGE-01',name:'Demo gauge',unit:'mm',tolerance:0.1,note:'Sample'},'stock')
+ const cal=s.op('Submit calibration evidence',{instrument,on:day,due:'2027-01-30',expected:10,observed:10.05,note:'Manual evidence'},'stock')
+ assert.throws(()=>s.op('Inspect quality sample',{batch,units:2,defects:1,limit:0,method:'Instrument',instrument,note:'Awaiting calibration'},'stock'),/calibration/)
+ s.op('Review calibration evidence',{id:cal,decision:'Accept',note:'Independent'})
+ const id=s.op('Inspect quality sample',{batch,units:2,defects:1,limit:0,method:'Instrument',instrument,note:'Failed sample'},'stock')
+ assert.equal(s.db.batches.find(x=>x.id===batch).qualityHold,id)
+ assert.throws(()=>s.op('Review batch',{id:batch,action:'Release',note:'Bypass'}),/Open quality case/)
+ s.op('Record corrective action',{id,cause:'Fictional error',action:'Investigate',note:'Action'},'stock')
+ s.op('Submit quality retest',{id,units:2,defects:1,note:'Failed'},'stock')
+ s.op('Review quality retest',{id,decision:'Accept',note:'Still above threshold'})
+ assert.equal(records(s.db,'qualityCase').find(x=>x.id===id).status,'Retest failed')
+ assert.equal(s.db.batches.find(x=>x.id===batch).qualityHold,id)
+ s.op('Record corrective action',{id,cause:'Fictional issue',action:'Corrected',note:'Action'},'stock')
+ s.op('Submit quality retest',{id,units:2,defects:0,note:'Passed'},'stock')
+ s.op('Review quality retest',{id,decision:'Accept',note:'Independent pass'})
+ assert.equal(s.db.batches.find(x=>x.id===batch).qualityHold,undefined)
+ assert.equal(records(s.db,'qualityCase').find(x=>x.id===id).status,'Closed')
 })

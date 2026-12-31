@@ -1,3 +1,4 @@
+import { ClockImports, ShiftSwaps } from './TimeControls'
 import React, { useState } from 'react'
 import {
   Act,
@@ -341,6 +342,7 @@ export function Attendance({ m }) {
         </button>
         {!people.length && <small>Add an employee for this month first.</small>}
       </div>
+      <ClockImports m={m} />
       <details className="panel" open={issues.length > 0}>
         <summary>Roster exceptions · {issues.length}</summary>
         <p>
@@ -504,6 +506,7 @@ export function Roster({ m }) {
           ]}
         />
       </div>
+      <ShiftSwaps m={m} />
       <Table
         headers="Plan|Employee|Period|Shift|Hours|Site|Status"
         rows={list.map((x) => [

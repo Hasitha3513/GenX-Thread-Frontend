@@ -177,6 +177,7 @@ export const tyreActions = {
         'Batch status changed.',
       )
       ensure(action === 'Hold' || u.role === 'Manager', 'Manager release required.')
+      ensure(action==='Hold'||!db.ops.some(x=>x.kind==='qualityCase'&&x.batch===b.id&&!['Closed','Passed'].includes(x.status)),'Open quality case requires an independent passed retest or sample review.')
       const r = add('batchReview', { batch: b.id, action, note: required(clean(a.note, 240)) }, 'QC')
       if (action === 'Hold') b.qualityHold = r.id
       else delete b.qualityHold

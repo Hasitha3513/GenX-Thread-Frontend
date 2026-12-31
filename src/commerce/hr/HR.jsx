@@ -1,3 +1,4 @@
+import { ShiftSwaps } from './TimeControls'
 import StandardWorkpapers from '../advanced/StandardWorkpapers'
 import React, { useState } from 'react'
 import { Users, CalendarDays, ArrowUpRight, CalendarCheck, Wallet, Banknote } from 'lucide-react'
@@ -321,6 +322,7 @@ function Self() {
             {x.start} – {x.end} · {x.roster} · {x.clockIn} – {x.clockOut} · {x.site}
           </p>
         ))}
+      <ShiftSwaps m={m} self={id} />
       <h3>My attendance</h3>
       <Table
         headers="Day|Status|In|Out|Regular hours|OT"

@@ -21,3 +21,5 @@ python3 scripts/subscription_journey.py
 python3 scripts/erp_standard_journey.py
 
 python3 scripts/standards_workpaper_journey.py
+
+python3 scripts/standards_operations_journey.py

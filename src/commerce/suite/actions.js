@@ -1,3 +1,6 @@
+import { timeControlActions } from '../hr/timeControls.js'
+import { replenishmentActions } from '../advanced/replenishment.js'
+import { qualityControlActions } from '../advanced/qualityControls.js'
 import { scenarioActions } from '../advanced/scenarioActions.js'
 import { settlementActions } from '../advanced/settlement.js'
 import { requireEntitlement } from '../../domain/rules/entitlements.js'
@@ -31,6 +34,9 @@ import { peopleActions } from '../hr/people.js'
 import { payrollActions } from '../hr/payroll.js'
 import { talentActions } from '../hr/lifecycle.js'
 const operations = {
+  ...timeControlActions,
+  ...replenishmentActions,
+  ...qualityControlActions,
   ...scenarioActions,
   ...settlementActions,
   ...warehouseActions,
