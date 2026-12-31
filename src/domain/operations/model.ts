@@ -68,6 +68,8 @@ export type Source = {
   due?: string
 }
 export type DB = {
+  audit?: { date: string; event: string; ref: string }[]
+  snapshots?: { day: string; tested?: string }[]
   ops: Source[]
   returns: Source[]
   docs: Source[]
@@ -168,6 +170,8 @@ export function group(area: string, roles: string[]) {
 export function sources(db: DB, source: string): Source[] {
   if (source.startsWith('M')) return active(db, source).map((x) => ({ id: x.id, name: x.reference }))
   switch (source) {
+    case 'outbound':
+      return db.ops.filter((x) => x.kind === 'outbound' && 'state' in x && x.state !== 'Acknowledged')
     case 'customer':
       return db.customers
     case 'supplier':

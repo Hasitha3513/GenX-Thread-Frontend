@@ -1,4 +1,5 @@
 import { giftRestoration, heldBy } from '../domain/operations/commerce.ts'
+import { enqueue } from '../domain/operations/integration.ts'
 import { active as activeControls } from '../domain/operations/model.ts'
 import { checkDispatch } from '../domain/operations/logistics.ts'
 import { onHandover } from '../domain/rules/handover.ts'
@@ -1238,6 +1239,7 @@ export function transact(db, user, action, day = dateKey()) {
       ...(db.requests || []),
     ].slice(0, 50)
   if (!next.branchId) refreshHolds(next)
+  enqueue(next, action, ref, day)
   trace(db, next, user, day, action, ref)
   next.revision++
   return { db: next, ref }

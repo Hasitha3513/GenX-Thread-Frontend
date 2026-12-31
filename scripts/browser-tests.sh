@@ -29,3 +29,4 @@ python3 scripts/standards_assets_journey.py
 python3 scripts/standards_recruitment_journey.py
 
 python3 scripts/standards_governance_journey.py
+python3 scripts/operations_controls_journey.py

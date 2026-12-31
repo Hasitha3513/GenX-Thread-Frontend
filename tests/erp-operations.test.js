@@ -382,3 +382,78 @@ test('voided numbers are never reused, obsolete document versions cannot be sign
   approve('M05.01', { document, file: 'REV2', scan: 'Quarantined' })
   assert.throws(() => submit('M05.03', { revision, signer: 'A', receipt: 'B' }), /latest/)
 })
+
+test('service scopes, atomic queue, replay, retries and revocation', () => {
+  const s = setup(),
+    { approve, submit } = controls(s)
+  const employee = s.op(
+    'Save employment',
+    {
+      code: 'QAST',
+      name: 'Sample',
+      department: 'Operations',
+      title: 'Fitter',
+      site: 'Yard',
+      contract: 'Permanent',
+      basis: 'Monthly',
+      joined: '2026-10-01',
+      from: '2026-10',
+      salary: 100000,
+      rate: 500,
+      standard: 8,
+      allowance: 0,
+      roster: 'Day',
+      note: 'Demo',
+    },
+    'hr',
+  )
+  const identity = approve(
+    'M02.06',
+    { employee, client: 'QA', scope: 'Orders', keyRef: 'slot1', ...windowDates },
+    'hr',
+  )
+  assert.throws(() => submit('M33.01', { identity, scope: 'Inventory', ...windowDates }), /scope/)
+  const client = approve('M33.01', { identity, scope: 'Orders', ...windowDates })
+  const sale = {
+    type: 'Sale',
+    party: 'customer',
+    lines: [{ id: s.db.products[0].id, qty: 1 }],
+    method: 'Cash',
+    requestId: 'evt-demo',
+  }
+  const invoice = s.post(sale)
+  assert.equal(s.post(sale), invoice)
+  const rows = () => s.db.ops.filter((x) => x.kind === 'outbound')
+  assert.equal(rows().length, 1)
+  const outbound = rows()[0].id
+  assert.equal(s.row(outbound).ref, invoice)
+  approve('M33.06', { outbound, receipt: 'FIRST', outcome: 'Retry' })
+  approve('M33.06', { outbound, receipt: 'SECOND', outcome: 'Acknowledged' })
+  assert.throws(() => submit('M33.06', { outbound, receipt: 'THIRD', outcome: 'Retry' }))
+  const inbound = { client, event: 'E1', document: invoice, proof: 'sample' }
+  approve('M33.02', inbound)
+  assert.throws(() => submit('M33.02', inbound))
+  controls(s).close(client, 'accounts')
+  s.post({ ...sale, requestId: 'evt-demo2' })
+  assert.equal(rows().length, 1)
+})
+test('CSV price preview rejects duplicates and stale changes. Approval updates sellable stock without modifying historical documents', () => {
+  const s = setup(),
+    { submit, approve, review } = controls(s),
+    p = s.db.products[0]
+  const prices = () => s.db.products[0].price
+  const csv = (n) => 'sku,price\n' + p.id + ',' + n
+  const original = structuredClone(s.db.docs)
+  assert.throws(
+    () => submit('M33.03', { source: 'A', csv: csv(p.price) + '\n' + p.id + ',' + p.price }, 'stock'),
+    /duplicate/,
+  )
+  const pending = submit('M33.03', { source: 'P', csv: csv(p.price + 1) }, 'stock')
+  assert.equal(prices(), p.price)
+  approve('M33.03', { source: 'N', csv: csv(p.price + 2) }, 'stock')
+  assert.equal(prices(), p.price + 2)
+  assert.throws(() => review(pending), /changed/)
+  assert.deepEqual(s.db.docs, original)
+  const result = approve('M32.05', { source: 'STOCK', rows: s.db.products.length }, 'stock')
+  assert.equal(s.row(result).result['Unreconciled SKUs'], 0)
+})
