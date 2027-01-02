@@ -2,7 +2,7 @@
 
 [Migration results](TASKS.md) · [Architecture](ARCHITECTURE.md) · [Development](DEVELOPMENT_GUIDE.md) · [Design](DESIGN_SYSTEM.md) · [Tests](TESTING_STRATEGY.md) · [Business contract](SPEC.md) · [Contributor instructions](AGENTS.md)
 
-This React and Vite site presents the Colombo shop's catalogue with a guided finder, product links, size comparisons and a local quote draft. Use Node.js 22.12 or later. Run `npm ci`, `npm run dev`, `npm test`, `npm run build` and `npm run preview` for setup, development, tests, static output and preview respectively.
+This React and Vite site presents the Colombo shop's catalogue with a guided finder, product links, size comparisons and a local quote draft. Use Node.js 22.13+ on the 22.x line or Node.js 24 LTS. Run `npm ci`, `npm run dev`, `npm test`, `npm run build` and `npm run preview` for setup, development, tests, static output and preview respectively.
 
 ## GenX Tread · HMTP subscription
 
@@ -274,6 +274,6 @@ The five implementation commits cover the 50 review items in order. This is a br
 | 31–40 | Under Tyre lifecycle, select Axle & site inspections or Retreads & mobile. In Sourcing use Pick & pack and Imports & returns. Assign an order bin to require scanning. DOT agreements require known, eligible serials. Configure delivery zones before checkout. Manager refusal processing is limited to unpaid standard partial COD orders. Shipment deposits and FX variances are tracking estimates. |
 | 41–50 | In Collections & close, open Adjustments, Day end, Chart & journals, Tax simulator or Commission recovery. A different manager handles pending decisions through Approval centre. In Workspace controls, use Access preview or All-branch backup. Owner dashboard includes period comparisons. |
 
-The tax simulator is for comparing sample data only. No tax rules are certified. Full backup files include local contact details and photos. The import screen performs a read-only comparison. It cannot replace live records. UI translations cover the main shopping steps, with some English help text and exceptions.
+The tax simulator is for comparing sample data only. No tax rules are certified. The all-branch workspace backup contains private contact details and embedded photos. It excludes 360° tyre frames, the subscription ledger, delivery outboxes and shopping preferences. The import screen compares selected totals in a read-only preview. It cannot replace live records. UI translations cover the main shopping steps, with some English help text and exceptions.
 
-Run `npm ci` and `npm run check` on Node 22. Browser tests use Python 3 with Playwright and Chromium installed. Run `python3 -m pip install playwright`, `python3 -m playwright install chromium`, then `npm run test:browser`. Use HMTP_CHROMIUM to select an installed Chromium executable. The test starts its own loopback Vite server. Its disposable browser profiles receive sample quotation and draft PO fixtures through the same transaction module used by the UI.
+Run `npm ci` and `npm run check` on Node 22.13+ or 24 LTS. Browser tests use Python 3 with Playwright and Chromium installed. Run `python3 -m pip install playwright==1.66.1`, `python3 -m playwright install chromium`, then `npm run test:browser`. Use HMTP_CHROMIUM to select an installed Chromium executable. The test starts its own loopback Vite server. Its disposable browser profiles receive sample quotation and draft PO fixtures through the same transaction module used by the UI.

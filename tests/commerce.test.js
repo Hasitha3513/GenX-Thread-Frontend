@@ -109,6 +109,15 @@ test('cancellation restores each warehouse once and reverses paid cash', () => {
   assert.deepEqual(tyre(), initial)
   assert.throws(() => perform('cancelOrder', { id }, 'customer'))
 })
+test('empty agreement identifiers cannot silently turn into a regular checkout', () => {
+  const { db, checkout } = setup()
+  const before = structuredClone(db())
+  for (const key of ['deal', 'quote', 'bulk']) {
+    assert.throws(() => checkout({ [key]: '' }), /Agreement unavailable/)
+    assert.deepEqual(db(), before)
+  }
+  assert.ok(checkout())
+})
 test('checkout rejects duplicates, invalid quantities, inactive items, unavailable stock and stale prices', () => {
   const { db, line, checkout, tyre, perform } = setup()
   const state = db()

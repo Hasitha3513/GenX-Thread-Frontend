@@ -4,9 +4,9 @@ export { SearchBox } from '../components/forms/SearchBox'
 export { Empty } from '../components/feedback/Empty'
 import { save } from '../services/storage/download'
 import { t as localText } from './suite/locale.js'
-import { device, workspaceKey as key, currentBranch } from '../services/storage/browser.js'
-import { load, persist } from '../services/storage/workspace.js'
-import { changeBranch, readSession, clearScope } from '../services/auth/session.js'
+import { workspaceKey as key, currentBranch } from '../services/storage/browser.js'
+import { load, readExisting, persist, withWorkspaceLock, WorkspaceUnavailable, MissingBranch } from '../services/storage/workspace'
+import { changeBranch, readSession, clearScope } from '../services/auth/session'
 export { changeBranch, readSession }
 export {
   buyerProfiles,
@@ -15,7 +15,7 @@ export {
   signIn,
   signOut,
   staffLanding,
-} from '../services/auth/session.js'
+} from '../services/auth/session'
 import { atBranch, updateBranch, branches } from './suite/management.js'
 import { storeData } from './suite/crm.js'
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react'
@@ -23,8 +23,17 @@ import { X, CheckCircle2, AlertCircle, Printer } from 'lucide-react'
 import { transact, dateKey, label } from './domain.js'
 const Context = createContext(null)
 export const useApp = () => useContext(Context)
+export function BranchUnavailable() {
+  return (
+    <main className="empty" role="alert">
+      <h1>Branch unavailable</h1>
+      <p>Select head office to continue, then choose an available branch.</p>
+      <button className="btn gold" onClick={() => changeBranch('HQ')}>Select head office</button>
+    </main>
+  )
+}
 export function BranchSelector() {
-  const root = load()
+  const root = useApp()?.root ?? load()
   if (!root.branches?.length) return null
   return (
     <label className="field">
@@ -52,28 +61,33 @@ export function useHash(defaultTab) {
   }, [])
   return hash
 }
-export function useLocal(key, initial) {
-  const [value, set] = useState(() => JSON.parse(device.read(key) || 'null') ?? initial)
-  function save(v) {
-    device.write(key, JSON.stringify(v))
-    set(v)
-  }
-  return [value, save]
-}
 export function Provider({ children }) {
   const [root, setDB] = useState(load),
-    db = atBranch(root, currentBranch()),
-    user = readSession()
+    branchId = currentBranch(),
+    db = root && atBranch(root, branchId),
+    user = db && readSession()
   const [modal, open] = useState(null),
     [message, set] = useState(null)
   const timer = useRef()
+  const stopped = useRef(false)
+  const [missing, setMissing] = useState(false)
+  function stop(error) {
+    setMissing(error instanceof MissingBranch)
+    stopped.current = true
+    setDB(null)
+  }
   const [, setExpired] = useState(false)
   useEffect(() => {
     if (!user?.id?.startsWith('staff-')) return
     const recheck = () => {
-      if (!readSession()) {
-        clearScope()
-        setExpired(true)
+      try {
+        readExisting()
+        if (!readSession()) {
+          clearScope()
+          setExpired(true)
+        }
+      } catch (error) {
+        stop(error)
       }
     }
     const tick = setInterval(recheck, 15000)
@@ -98,22 +112,38 @@ export function Provider({ children }) {
   }
   useEffect(() => {
     function update(e) {
-      if (e.key === key) {
+      if (stopped.current || (e.key !== key && e.key !== null)) return
+      if (e.key === null || e.newValue === null) return stop()
+      try {
+        const next = readExisting()
         if (user?.scope && !readSession()) clearScope()
-        setDB(load())
+        setDB(next)
+      } catch (error) {
+        stop(error)
       }
     }
     const refresh = (e) => {
       if (e.persisted) location.reload()
     }
+    stopped.current = false
     addEventListener('pageshow', refresh)
     addEventListener('storage', update)
     return () => {
+      stopped.current = true
       removeEventListener('storage', update)
       removeEventListener('pageshow', refresh)
       clearTimeout(timer.current)
     }
   }, [])
+  if (missing || (root && !db)) return <BranchUnavailable />
+  if (!root)
+    return (
+      <main className="empty" role="alert">
+        <h1>Workspace unavailable</h1>
+        <p>Saved data was removed or could not be read. Check your browser data before reopening the workspace.</p>
+        <a className="btn" href="/">HMTP home</a>
+      </main>
+    )
   // Session access may change while this tab is open. Unmount protected views
   // and any open modal as soon as another tab revokes the session.
   if (!user && ['/erp', '/account'].includes('/' + location.pathname.split('/')[1]))
@@ -125,28 +155,51 @@ export function Provider({ children }) {
         </a>
       </main>
     )
-  function run(a, success = 'Saved', callback, onApproval) {
+  async function run(a, success = 'Saved', callback, onApproval, canCommit, consumeCart) {
     let result, request
     try {
-      if (user?.scope && user.scope !== readSession()?.scope) throw Error('Access changed. Sign in again.')
-      const current = load()
-      if (root.revision !== current.revision) {
-        setDB(current)
-        throw Error('Data changed in another tab. Review and try again.')
-      }
-      const branch = a.type === 'seasonSettings' ? current : atBranch(current, currentBranch())
-      const guarded =
-        ['Sale', 'checkout', 'convert', 'paySale', 'payPO'].includes(a.type) || a.op === 'POS sale'
-      result = transact(
-        branch,
-        user,
-        guarded ? { ...a, requestId: crypto.randomUUID(), expectedRevision: branch.revision } : a,
-      )
-      request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
-      result.db = updateBranch(current, branch, result.db)
-      persist(result.db)
-      setDB(result.db)
+      await withWorkspaceLock(() => {
+        if (stopped.current) throw new WorkspaceUnavailable()
+        const current = readExisting()
+        const session = readSession()
+        if (branchId !== currentBranch() || user?.id !== session?.id || user?.scope !== session?.scope)
+          throw Error('Access changed. Sign in again.')
+        if (root.revision !== current.revision) {
+          setDB(current)
+          throw Error('Data changed in another tab. Review and try again.')
+        }
+        if (canCommit && !canCommit())
+          throw Error(
+            consumeCart
+              ? 'Cart unavailable. Review the saved cart before checkout.'
+              : 'Delivery outbox changed. Reload before editing.',
+          )
+        const branch = a.type === 'seasonSettings' ? current : atBranch(current, branchId)
+        const guarded =
+          ['Sale', 'checkout', 'convert', 'paySale', 'payPO'].includes(a.type) || a.op === 'POS sale'
+        result = transact(
+          branch,
+          user,
+          guarded
+            ? { ...a, requestId: a.requestId ?? crypto.randomUUID(), expectedRevision: branch.revision }
+            : a,
+        )
+        request = result.db.ops.find((x) => x.kind === 'approval' && x.id === result.ref)
+        result.db = updateBranch(current, branch, result.db)
+        if (consumeCart) {
+          const saved = consumeCart({ ref: result.ref }, () => {
+            persist(result.db)
+            return true
+          })
+          if (!saved) throw Error('Cart unavailable. Review the saved cart before checkout.')
+        } else persist(result.db)
+        setDB(result.db)
+      })
     } catch (error) {
+      if (error instanceof WorkspaceUnavailable) {
+        stop(error)
+        return false
+      }
       notify(user?.role === 'Customer' ? localText(error.message) : error.message, true)
       return false
     }
@@ -189,7 +242,12 @@ export function Provider({ children }) {
     >
       {children}
       {modal ? (
-        <Dialog key={modal.title} {...modal} close={close}>
+        <Dialog
+          key={modal.title}
+          {...modal}
+          close={close}
+          closeLabel={location.pathname.startsWith('/erp') ? undefined : localText('Close dialog')}
+        >
           {toast}
         </Dialog>
       ) : (

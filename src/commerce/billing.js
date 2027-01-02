@@ -1,3 +1,7 @@
+import { sum } from '../domain/rules/sum.js'
+import { bill, lineShare, chargeTotals } from '../domain/rules/pricing.js'
+export { bill, lineShare }
+
 // Whole-LKR demo pricing. Allocate cumulative differences so the last returned unit
 // never gains or loses a rounding rupee. Freight is excluded from the merchandise base.
 export const initialTaxes = () => [
@@ -34,36 +38,6 @@ export function configureTax(db, a, next) {
   else db.taxes.push(row)
   return row.id
 }
-const sum = (xs, get) => xs.reduce((s, x) => s + get(x), 0)
-const gross = (l) => l.qty * l.price
-const portion = (amount, cursor, scale) => (scale ? Math.round(amount * (cursor / scale)) : 0)
-export function bill(lines, rules, buy = false, discount = 0) {
-  const base = sum(lines, gross),
-    merchandise = base - discount
-  const charges = rules
-    .filter(
-      (r) =>
-        r.enabled && !r.legacy && (buy ? ['Purchase', 'Both'] : ['Sale', 'Both', 'Levy']).includes(r.kind),
-    )
-    .map((r) => ({
-      ...r,
-      amount: Math.round((merchandise * Math.round(r.rate * 100) * Math.round(r.base * 100)) / 100000000),
-    }))
-  const tax = sum(
-      charges.filter((c) => c.kind !== 'Levy'),
-      (c) => c.amount,
-    ),
-    levy = sum(
-      charges.filter((c) => c.kind === 'Levy'),
-      (c) => c.amount,
-    )
-  return { base, discount, merchandise, charges, tax, levy, grand: merchandise + tax }
-}
-export function lineShare(d, l, amount, start = 0, qty = l.qty) {
-  const before = sum(d.lines.slice(0, d.lines.indexOf(l)), gross) + start * l.price
-  const scale = d.bill?.base ?? sum(d.lines, gross)
-  return portion(amount, before + qty * l.price, scale) - portion(amount, before, scale)
-}
 export function effectiveTaxes(db, day = new Date(Date.now() + 19800000).toISOString().slice(0, 10)) {
   return db.taxes.map(
     (t) =>
@@ -94,14 +68,7 @@ export function adjustment(db, r, replacement, day) {
     ...(d.bill?.charges || []).map((c) => ({ ...c, amount: -share(c.amount) })),
     ...incoming.charges,
   ]
-  const tax = sum(
-      charges.filter((c) => c.kind !== 'Levy'),
-      (c) => c.amount,
-    ),
-    levy = sum(
-      charges.filter((c) => c.kind === 'Levy'),
-      (c) => c.amount,
-    )
+  const { tax, levy } = chargeTotals(charges)
   const net = incoming.merchandise - refund
   return { delta: net + tax, net, tax, levy, charges, restoredPoints: share(d.redeemed || 0) }
 }

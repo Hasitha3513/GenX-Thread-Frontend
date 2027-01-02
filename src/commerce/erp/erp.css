@@ -48,6 +48,7 @@
 .rail-bottom a,
 .rail-bottom button {
   width: 100%;
+  min-height: 44px;
   justify-content: flex-start;
   padding: 10px 11px;
   margin: 1px 0;
@@ -95,6 +96,7 @@
   border-bottom: 1px solid var(--line);
 }
 .lookup {
+  min-height: 44px;
   background: #f5f7fa;
   border: 1px solid #e9ecf1;
   border-radius: 9px;
@@ -553,7 +555,7 @@
     display: none;
   }
   .lookup {
-    min-width: 0;
+    min-width: 44px;
     border: 0;
     background: white;
     padding: 5px;
@@ -1016,4 +1018,32 @@
 }
 .float-panel .btn:disabled {
   opacity: 0.65;
+}
+
+.workspace-skip:not(:focus) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.workspace-skip:focus {
+  position: fixed;
+  inset: 8px auto auto 8px;
+  z-index: 13;
+  background: var(--brand);
+  color: var(--text);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+}
+.workspace-skip[hidden] {
+  display: none;
+}
+#workspace-content {
+  scroll-margin-top: 76px;
+}
+@media (max-width: 1080px) {
+  .rail nav {
+    overscroll-behavior: contain;
+  }
 }

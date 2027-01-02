@@ -31,6 +31,7 @@ export function WheelStage({ open, active, position }) {
     const cache = new Map()
     let live = true,
       near = false,
+      wanted = false,
       loading = 0,
       raf = 0,
       shown = 0
@@ -47,7 +48,7 @@ export function WheelStage({ open, active, position }) {
     ]
     const queue = [...new Set(order)]
     function load() {
-      while (near && live && loading < 4 && queue.length) {
+      while (near && wanted && live && loading < 4 && queue.length) {
         const i = queue.shift(),
           img = new Image()
         loading++
@@ -107,14 +108,16 @@ export function WheelStage({ open, active, position }) {
         m.target = frame.split
         split(m.target > 0.48)
       }
-      if (near && (interactive || !navigator.connection?.saveData)) load()
+      // The globe and wheel share a sticky panel. Proximity alone can fetch all 114 frames.
+      wanted = interactive || (frame.shape.metal > 0 && frame.studio < 1 && !navigator.connection?.saveData)
+      load()
       wake()
     }
     const io = new IntersectionObserver(
       ([entry]) => {
         near = entry.isIntersecting
         if (near) {
-          if (!navigator.connection?.saveData) load()
+          load()
           wake()
         } else m.manual = false
       },

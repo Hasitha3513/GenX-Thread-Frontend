@@ -1,3 +1,5 @@
+import { basicEarnings, periodOf, endOf, defaultProration } from '../../domain/rules/earnings.js'
+export { periodOf, endOf }
 import { records, ensure, required, date, total, get } from '../suite/core.js'
 export const people = ['HR'],
   peopleFinance = ['HR', 'Accounts']
@@ -9,7 +11,7 @@ export const defaults = {
   annual: 14,
   casual: 7,
   medical: 7,
-  proration: 'Manual',
+  proration: defaultProration,
 }
 export const workers = (db) => records(db, 'employee')
 export const employeeName = (db, id) => workers(db).find((x) => x.id === id)?.name || id
@@ -20,8 +22,6 @@ export function month(x) {
   date(required(x) + '-01')
   return x
 }
-export const periodOf = (d) => d.slice(0, 7)
-export const endOf = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10)
 export function unlocked(db, id, m) {
   month(m)
   ensure(
@@ -66,19 +66,9 @@ export function estimate(db, id, period) {
   const half = logs.filter((x) => x.status === 'Half day').length
   const unpaid = logs.filter((x) => ['Unpaid', 'Absent'].includes(x.status)).length + half / 2
   const regular = total(logs, 'regular')
-  const calendarDays = Number(endOf(period).slice(-2))
-  const firstDay = periodOf(p.joined || '') === period ? Number(p.joined.slice(-2)) : 1
-  const lastDay = periodOf(p.exit || '') === period ? Number(p.exit.slice(-2)) : calendarDays
-  const coveredDays = Math.max(0, lastDay - firstDay + 1)
-  const proration = rates.proration || defaults.proration
-  const factor = proration === 'Calendar days' ? coveredDays / calendarDays : 1
-  const fixed = Math.round(factor * t.allowance)
-  const base =
-    t.basis === 'Monthly'
-      ? Math.max(0, Math.round(factor * t.salary) - Math.round((t.salary * unpaid) / rates.divisor))
-      : t.basis === 'Daily'
-        ? Math.round((days + leave) * t.salary)
-        : Math.round((regular + leave * t.standard) * t.salary)
+  const { calendarDays, coveredDays, proration, fixed, base } = basicEarnings(
+    p, t, period, { days, leave, regular, unpaid }, rates,
+  )
   const rows = payItems(db, id, period)
   const byType = (k) =>
     total(

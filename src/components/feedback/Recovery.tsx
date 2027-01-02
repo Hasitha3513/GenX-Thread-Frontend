@@ -1,4 +1,4 @@
-import { Component, useState, type PropsWithChildren } from 'react'
+import { Component, useState, type ReactNode, type PropsWithChildren } from 'react'
 function ExportOriginal({ recover }: { recover: () => void }) {
   const [failed, setFailed] = useState(false)
   return (
@@ -19,23 +19,25 @@ function ExportOriginal({ recover }: { recover: () => void }) {
     </>
   )
 }
-export class Recovery extends Component<PropsWithChildren<{ recover: () => void }>> {
-  state = { failed: false }
-  static getDerivedStateFromError() {
-    return { failed: true }
+export function RecoveryMessage({ recover }: { recover?: () => void }) {
+  return (
+    <main className="empty" role="alert">
+      <h1>Unable to open this preview</h1>
+      {recover && <ExportOriginal recover={recover} />}
+      <p>Check the connection, demo configuration and browser storage. Saved data was left in place.</p>
+      <a href="/" className="btn">
+        HMTP home
+      </a>
+    </main>
+  )
+}
+
+export class Recovery extends Component<PropsWithChildren<{ fallback: (error: unknown) => ReactNode }>> {
+  state: { failed: boolean; error?: unknown } = { failed: false }
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error }
   }
   render() {
-    return this.state.failed ? (
-      <main className="empty" role="alert">
-        <h1>Unable to open this preview</h1>
-        <ExportOriginal recover={this.props.recover} />
-        <p>Check the connection, demo configuration and browser storage. Saved data was left in place.</p>
-        <a href="/" className="btn">
-          HMTP home
-        </a>
-      </main>
-    ) : (
-      this.props.children
-    )
+    return this.state.failed ? this.props.fallback(this.state.error) : this.props.children
   }
 }

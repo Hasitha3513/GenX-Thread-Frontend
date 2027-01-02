@@ -87,8 +87,8 @@ svg {
   stroke-width: 1.85;
 }
 :focus-visible {
-  outline: 3px solid #e99700;
-  outline-offset: 2px;
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 img {
   display: block;
@@ -104,7 +104,7 @@ textarea {
   background: white;
   min-width: 0;
   padding: 10px 12px;
-  min-height: 43px;
+  min-height: 44px;
 }
 select {
   padding-right: 32px;
@@ -196,7 +196,7 @@ small {
 .link {
   font-weight: 700;
   line-height: 1.24;
-  min-height: 41px;
+  min-height: 44px;
   border-radius: 8px;
   padding: 9px 15px;
   border: 1px solid #d6dce2;
@@ -205,8 +205,8 @@ small {
   white-space: nowrap;
 }
 .icon {
-  width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-height: 44px;
   padding: 0;
   background: transparent;
   border-color: transparent;
@@ -399,8 +399,6 @@ tbody tr:hover {
   font-size: 0.88rem;
 }
 .pagination .icon {
-  width: 32px;
-  min-height: 32px;
   border-color: var(--line);
 }
 .sku img {
@@ -541,7 +539,7 @@ dialog::backdrop {
 .password .icon {
   position: absolute;
   right: 3px;
-  top: 2px;
+  top: 0;
 }
 @media (max-width: 760px) {
   .login {
@@ -649,6 +647,12 @@ dialog::backdrop {
   tr {
     break-inside: avoid;
   }
+  dialog .paper td {
+    padding-block: 6px;
+  }
+  dialog .paper > small:last-of-type {
+    break-before: avoid;
+  }
 }
 .login .hint .row {
   display: grid;
@@ -657,7 +661,7 @@ dialog::backdrop {
 .login .hint .btn {
   white-space: normal;
   overflow-wrap: anywhere;
-  min-height: 42px;
+  min-height: 44px;
   min-width: 0;
 }
 .login .hint .btn svg {
@@ -730,12 +734,31 @@ dialog::backdrop {
   flex: 1;
 }
 
-:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
+.rail :focus-visible,
+.shop header :focus-visible,
+.toast :focus-visible {
+  outline-color: var(--brand);
+  outline-offset: 1px;
+}
+.login .link,
+.login summary,
+.toast button,
+.table-options button,
+.shop .link {
+  min-height: 44px;
+}
+.toast button {
+  min-width: 44px;
+}
+.login summary {
+  padding-block: 12px;
 }
 .search:focus-within {
   border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+:where(.erp, .shop) :focus-visible {
+  scroll-margin-block: 90px 16px;
 }
 #login-error:empty {
   display: none;

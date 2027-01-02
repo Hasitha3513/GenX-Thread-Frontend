@@ -4,12 +4,14 @@ export function Dialog({
   title,
   content,
   close,
+  closeLabel = 'Close dialog',
   children,
   wide,
 }: {
   title: ReactNode
   content: ReactNode
   close: () => void
+  closeLabel?: string
   children?: ReactNode
   wide?: boolean
 }) {
@@ -47,7 +49,7 @@ export function Dialog({
       <div>
         <div className="between dialog-bar">
           <h2 id={id}>{title}</h2>
-          <button className="icon" aria-label="Close dialog" onClick={close}>
+          <button className="icon" aria-label={closeLabel} onClick={close}>
             <X />
           </button>
         </div>

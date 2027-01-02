@@ -4,7 +4,7 @@ import { DataGrid } from '../src/components/tables/DataGrid'
 import { useTablePreferences } from '../src/stores/tablePreferences'
 import { credentials } from '../src/features/auth/schemas/login'
 import { decide } from '../src/app/router/policy'
-import { Recovery } from '../src/components/feedback/Recovery'
+import { Recovery, RecoveryMessage } from '../src/components/feedback/Recovery'
 import { load } from '../src/services/storage/workspace'
 import { workspaceKey } from '../src/services/storage/browser'
 import Login from '../src/features/auth/index'
@@ -42,6 +42,9 @@ describe('protected routes', () => {
     click('Sign in')
     await screen.findByText('Enter your username.')
     expect(screen.getByLabelText('Username').getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByLabelText('Username').getAttribute('aria-describedby')).toBe('username-error')
+    expect(screen.getByLabelText('Password').getAttribute('aria-describedby')).toBe('password-error')
+    expect(screen.getByText('Enter your password.').id).toBe('password-error')
     click('Show password')
     expect(screen.getByLabelText('Password').getAttribute('type')).toBe('text')
   })
@@ -55,7 +58,7 @@ describe('protected routes', () => {
     }
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(
-      <Recovery recover={rescue}>
+      <Recovery fallback={() => <RecoveryMessage recover={rescue} />}>
         <Failed />
       </Recovery>,
     )
@@ -79,6 +82,32 @@ describe('reusable data grid', () => {
       download={download}
     />
   )
+  it('keeps a 5,000-row ledger paged through amount sorting and reference search', () => {
+    const entries = Array.from({ length: 5000 }, (_, i) => ['JV-' + i, 'Rs. ' + (5000 - i)])
+    render(<DataGrid cols={['Reference', 'Amount']} rows={entries} draw={(row) => row} download={vi.fn()} />)
+    const grid = within(screen.getByRole('table'))
+    click('Amount')
+    expect(grid.getAllByRole('row')).toHaveLength(13)
+    expect(grid.getAllByRole('row')[1]?.textContent).toContain('JV-4999')
+    click('Next page')
+    expect(grid.getAllByRole('row')[1]?.textContent).toContain('JV-4987')
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'JV-1234' } })
+    expect(grid.getAllByRole('row')).toHaveLength(2)
+    expect(grid.getByText('JV-1234')).toBeTruthy()
+  })
+  it('restores focus when table options close with Escape', () => {
+    render(table())
+    const opener = screen.getByRole('button', { name: 'View' })
+    click('View')
+    const panel = screen.getByRole('region', { name: 'Table options' })
+    expect(opener.getAttribute('aria-controls')).toBe(panel.id)
+    const select = screen.getByLabelText('Sort by')
+    select.focus()
+    fireEvent.keyDown(select, { key: 'Escape' })
+    expect(opener.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(opener)
+    expect(panel.isConnected).toBe(false)
+  })
   it('sorts numeric LKR values, pages, searches and exports only checked rows', () => {
     const download = vi.fn()
     render(table(download))

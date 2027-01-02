@@ -245,6 +245,11 @@ function post(db, u, a, day, approved = false) {
   function make(kind, src) {
     const online = type === 'checkout',
       buy = kind === 'Purchase'
+    if (online)
+      check(
+        src.quote !== '' && src.deal !== '' && src.bulk !== '',
+        'Agreement unavailable or expired.',
+      )
     const quote = online && src.quote ? locate(db.docs, src.quote) : null
     if (quote) {
       check(

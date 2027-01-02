@@ -1,4 +1,5 @@
-import { load } from '../storage/workspace.js'
+import type { StaffAccount } from '../../domain/models/staffAccess'
+import { load } from '../storage/workspace'
 import { currentBranch, tab } from '../storage/browser.js'
 import {
   atBranch,
@@ -8,7 +9,18 @@ import {
   loginScope as scopeOf,
   matchesDemo,
 } from '../../commerce/workspace.js'
-export function credentialsMatch(id, password) {
+type Person = { id: string; name: string }
+type Agent = Person & { active: boolean }
+type Employee = StaffAccount & { kind: 'staff'; branch: string; name: string }
+type Session = Person & {
+  role: string
+  scope?: string
+  readOnly?: boolean
+  employee?: string
+  denied?: string[]
+}
+
+export function credentialsMatch(id: string, password: string): boolean {
   return (
     matchesDemo(id, password) ||
     (password === 'Demo123' &&
@@ -18,17 +30,17 @@ export function credentialsMatch(id, password) {
 export const clearScope = () => tab.remove(staffScope)
 const session = 'hmtp:session'
 const staffScope = 'hmtp:staff-scope'
-function activeDB() {
+function activeDB(): { customers: Person[]; agents: Agent[]; ops?: ({ kind: string } | Employee)[] } {
   return atBranch(load(), currentBranch())
 }
-export function changeBranch(id) {
+export function changeBranch(id: string) {
   tab.write('hmtp:branch', id)
   location.reload()
 }
 export function buyerProfiles() {
   return activeDB().customers.filter((c) => c.id.startsWith('CUS-'))
 }
-export function agentProfiles() {
+export function agentProfiles(): Record<string, { role: string; name: string }> {
   return Object.fromEntries(
     activeDB()
       .agents.filter((x) => x.active)
@@ -37,11 +49,12 @@ export function agentProfiles() {
 }
 export function employeeProfiles() {
   const db = activeDB()
-  return (db.ops || []).filter((x) => x.kind === 'staff' && staffStatus(db, x) === 'Active')
+  return (db.ops || []).filter((x): x is Employee => x.kind === 'staff' && staffStatus(db, x) === 'Active')
 }
-export function readSession() {
+export function readSession(): Session | null {
   const id = tab.read(session)
-  if (id?.startsWith('staff-')) {
+  if (!id) return null
+  if (id.startsWith('staff-')) {
     const x = employeeProfiles().find((o) => o.login === id)
     return x && x.branch === currentBranch() && tab.read(staffScope) === scopeOf(x)
       ? {
@@ -55,16 +68,18 @@ export function readSession() {
         }
       : null
   }
-  if (Object.hasOwn(profile, id)) return { id, role: profile[id].role, name: profile[id].name }
-  if (id?.startsWith('CUS-')) {
+  const profiles: Record<string, { role: string; name: string }> = profile
+  const demo = Object.hasOwn(profiles, id) && profiles[id]
+  if (demo) return { id, role: demo.role, name: demo.name }
+  if (id.startsWith('CUS-')) {
     const person = activeDB().customers.find((c) => c.id === id)
     return person ? { id, role: 'Customer', name: person.name } : null
   }
-  if (id?.startsWith('agent')) {
+  if (id.startsWith('agent')) {
     const a = agentProfiles()[id]
     return a ? { id, ...a } : null
   }
-  if (id?.startsWith('google-')) return { id, role: 'Customer', name: 'Google customer' }
+  if (id.startsWith('google-')) return { id, role: 'Customer', name: 'Google customer' }
   return null
 }
 export function signOut() {
@@ -72,8 +87,11 @@ export function signOut() {
   tab.remove(staffScope)
   location.assign('/login/')
 }
-export function staffLanding(user) {
-  if (['Manager', 'Accounts'].includes(user?.role) && new URLSearchParams(location.search).get('next') === 'subscription')
+export function staffLanding(user: { role: string } | null) {
+  if (
+    ['Manager', 'Accounts'].includes(user?.role ?? '') &&
+    new URLSearchParams(location.search).get('next') === 'subscription'
+  )
     return '/erp/#subscription'
   if (user?.role === 'HR') return '/erp/#payroll'
   if (user?.role === 'Manager' && new URLSearchParams(location.search).get('next') === 'access')
@@ -82,7 +100,7 @@ export function staffLanding(user) {
     ? '/erp/#settings/seasons'
     : '/erp/'
 }
-export function signIn(id) {
+export function signIn(id: string) {
   if (id.startsWith('staff-')) {
     const employee = employeeProfiles().find((x) => x.login === id)
     if (!employee || employee.branch !== currentBranch()) return
@@ -90,13 +108,14 @@ export function signIn(id) {
   } else tab.remove(staffScope)
   tab.write(session, id)
   const requested = new URLSearchParams(location.search).get('request')
-  if (requested && !staff(readSession())) {
+  const user = readSession()
+  if (requested && !staff(user)) {
     location.replace('/store/?request=' + encodeURIComponent(requested))
     return
   }
   location.replace(
-    staff(readSession())
-      ? staffLanding(readSession())
+    staff(user)
+      ? staffLanding(user)
       : new URLSearchParams(location.search).get('next') === 'checkout'
         ? '/store/#checkout'
         : '/account/',

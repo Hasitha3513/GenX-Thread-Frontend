@@ -61,3 +61,74 @@ it('uses the configured workspace URL independently from Google', async () => {
     vi.unstubAllEnvs()
   }
 })
+
+it('rejects invalid API configuration without including the input in errors', () => {
+  for (const base of [
+    'https://[bad',
+    '//example.org/api',
+    '/\t/example.org/api',
+    '/a/..//example.org',
+    'https://user:secret@example.org',
+    '/api?x=1',
+    '/api#v1',
+    'http://example.org',
+  ]) {
+    expect(() => environment({ VITE_API_BASE_URL: base })).toThrow(new ApiError('configuration'))
+    expect(() => createClient({ base })).toThrow(new ApiError('configuration'))
+  }
+  expect(environment({ VITE_API_BASE_URL: '   ' }).apiBase).toBe('/api/')
+  expect(environment({ VITE_API_BASE_URL: ' https://example.org/v1 ' }).apiBase).toBe(
+    'https://example.org/v1/',
+  )
+})
+
+it('refuses malformed paths and cancelled requests before reading credentials', async () => {
+  const token = vi.fn(() => 'test-only')
+  const transport = vi.fn(async () => Response.json({ id: 1 }))
+  const call = createClient({ base: '/api', token, transport })
+  for (const path of ['https://[bad', '../outside', 'items#fragment']) {
+    await expect(call({ ...contract, path })).rejects.toMatchObject({ kind: 'configuration' })
+  }
+  await expect(call({ ...contract, signal: AbortSignal.abort() })).rejects.toMatchObject({ kind: 'aborted' })
+  expect(token).not.toHaveBeenCalled()
+  expect(transport).not.toHaveBeenCalled()
+})
+
+it('ignores an unauthorized response from a cancelled request', async () => {
+  const controller = new AbortController()
+  const onUnauthorized = vi.fn()
+  const transport = async () => {
+    controller.abort()
+    return new Response(null, { status: 401 })
+  }
+  const call = createClient({ base: '/api/', transport, onUnauthorized })
+  await expect(call({ ...contract, signal: controller.signal })).rejects.toMatchObject({ kind: 'aborted' })
+  expect(onUnauthorized).not.toHaveBeenCalled()
+})
+
+it('keeps configuration failures separate from retryable transport failures', async () => {
+  const transport = vi.fn(async () => Response.json({ id: 1 }))
+  const call = createClient({
+    base: '/api',
+    token: () => {
+      throw Error('private detail')
+    },
+    transport,
+  })
+  await expect(call(contract)).rejects.toEqual(new ApiError('configuration'))
+  expect(transport).not.toHaveBeenCalled()
+  const offline = createClient({
+    base: '/api',
+    transport: async () => {
+      throw Error('offline')
+    },
+  })
+  await expect(offline(contract)).rejects.toMatchObject({ kind: 'network' })
+  expect(retryRead(0, new ApiError('configuration'))).toBe(false)
+})
+
+it('accepts an empty response only when allowed by the contract', async () => {
+  const call = createClient({ base: '/api/', transport: async () => new Response(null, { status: 204 }) })
+  await expect(call({ ...contract, method: 'DELETE', schema: z.undefined() })).resolves.toBeUndefined()
+  await expect(call(contract)).rejects.toMatchObject({ kind: 'invalid-response' })
+})

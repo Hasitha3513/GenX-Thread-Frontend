@@ -1,3 +1,4 @@
+import { PayLines } from './PayLines'
 import React, { useState } from 'react'
 import { Act, Form, Inputs, Metrics, Table, note, num, records, useApp, money, Print } from '../suite/kit'
 import { estimate, employeeName, terms, payTypes, policy, debtBalance, dues, dueRows, methods } from './pay'
@@ -5,34 +6,6 @@ import { total } from '../suite/core'
 import { personOptions, personField, text, monthField } from './team'
 const payrollRows = (db, m) => records(db, 'payroll').filter((x) => x.period === m)
 const bankFields = [['method', 'Payment method', methods], text('reference', 'Payment reference')]
-const payFields = [
-  ['Basic earnings', 'base'],
-  ['Fixed and other allowances', 'allowance'],
-  ['Overtime', 'overtime'],
-  ['Commission', 'commission'],
-  ['Bonus', 'bonus'],
-  ['Incentive', 'incentive'],
-  ['Arrears', 'arrears'],
-  ['Gross pay', 'gross'],
-  ['Employee EPF', 'staffEPF'],
-  ['APIT', 'apit'],
-  ['Loan recovery', 'recovery'],
-  ['Other deductions', 'deduction'],
-]
-function Lines({ pay }) {
-  return (
-    <div className="hr-lines">
-      {payFields
-        .filter(([, k]) => pay[k] != null)
-        .map(([title, k]) => (
-          <div key={k}>
-            <span>{title}</span>
-            <b>{money(pay[k])}</b>
-          </div>
-        ))}
-    </div>
-  )
-}
 export function Slip({ r }) {
   const { db } = useApp(),
     b = r.base,
@@ -57,7 +30,7 @@ export function Slip({ r }) {
           Employment · {b.coveredDays} of {b.calendarDays} days · {b.proration} proration
         </small>
       )}
-      <Lines pay={b} />
+      <PayLines pay={b} />
       {!b.hr && (
         <small>
           Other earnings {money(r.additions)} · Deductions {money(r.deductions)}
@@ -317,7 +290,7 @@ export function Payroll({ m }) {
                           Employment · {b.coveredDays} of {b.calendarDays} days · {b.proration} proration
                         </small>
                       )}
-                      <Lines pay={b} />
+                      <PayLines pay={b} />
                       <h3>Net {money(b.net)}</h3>
                       {b.hr && (
                         <small>

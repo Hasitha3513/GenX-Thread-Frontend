@@ -10,6 +10,8 @@ for attempt in {1..50}; do
   sleep 0.2
 done
 kill -0 "$pid"
+python3 scripts/storage_journey.py
+python3 scripts/accessibility_journey.py
 python3 scripts/architecture_journey.py
 python3 scripts/access_journey.py
 python3 scripts/journeys.py

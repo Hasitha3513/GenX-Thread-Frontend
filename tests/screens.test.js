@@ -29,7 +29,7 @@ test('React screens render for representative demo roles and all storefront lang
   let operator = 'admin',
     locale = 'en'
   let db = JSON.stringify(seed())
-  globalThis.sessionStorage = { getItem: () => operator }
+  globalThis.sessionStorage = { getItem: (key) => (key === 'hmtp:session' ? operator : null) }
   globalThis.localStorage = {
     getItem: (k) => (k === 'hmtp:commerce:1' ? db : k === 'hmtp:lang' ? locale : null),
   }

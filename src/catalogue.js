@@ -178,10 +178,16 @@ export function filterMatches(filters, list = catalogue) {
 }
 export function groupPatterns(list) {
   const rows = []
+  const brands = new Map()
   for (const p of list) {
-    const found = rows.find((g) => samePattern(g[0], p))
-    if (found) found.push(p)
-    else rows.push([p])
+    if (!brands.has(p.brand)) brands.set(p.brand, new Map())
+    const patterns = brands.get(p.brand)
+    if (!patterns.has(p.name)) {
+      const variants = []
+      patterns.set(p.name, variants)
+      rows.push(variants)
+    }
+    patterns.get(p.name).push(p)
   }
   return rows
 }

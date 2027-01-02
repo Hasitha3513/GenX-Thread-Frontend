@@ -1,4 +1,6 @@
+import { useLocalList } from '../localList'
 import { Subscription, SubscriptionNotice, useSubscription } from '../../features/subscription'
+import { useMobileNavigation } from '../../layouts/AdminLayout/useMobileNavigation'
 import { Breadcrumbs } from '../../layouts/AdminLayout/Breadcrumbs'
 import { PeoplePortal } from '../hr/HR'
 import { TyreCare, CareReminders } from '../care/Desk'
@@ -55,7 +57,7 @@ import {
   ChevronRight,
   CheckCheck,
 } from 'lucide-react'
-import { useApp, Logo, useHash, signOut, useLocal, Badge, Grid, Photo, SearchBox, Empty } from '../context'
+import { useApp, Logo, useHash, signOut, Badge, Grid, Photo, SearchBox, Empty } from '../context'
 import { sum, openBalance, stock, summary, money, dateKey, alerts, label } from '../domain'
 import { DocButton, showDoc } from '../Documents'
 import { Page, Batches, Inventory, Movements, Docs, People, Returns, NewDoc, openProduct } from './Operations'
@@ -609,8 +611,8 @@ function BackOffice() {
   const { user, db, show, close, root } = useApp()
   const subscription = useSubscription(user)
   const [period, setPeriod] = useState(7)
-  const [mobile, set] = useState(false)
-  const [read, setRead] = useLocal('hmtp:read:' + user.id, [])
+  const { mobile, set, trigger, rail, onKeyDown } = useMobileNavigation()
+  const [read, setRead, readWarning] = useLocalList('hmtp:read:' + user.id, 'Notification history')
   const hash = useHash('dashboard')
   const seasonal = hash === 'settings/seasons',
     access = hash === 'settings/access'
@@ -645,7 +647,7 @@ function BackOffice() {
   }, [hash])
   useEffect(() => {
     const handle = (e) => {
-      if (e.key === 'Escape') set(false)
+      if (mobile || e.defaultPrevented || document.querySelector('dialog[open]')) return
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault()
         show('Search workspace', <Lookup />)
@@ -653,7 +655,7 @@ function BackOffice() {
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
-  }, [])
+  }, [mobile])
   const sectionName = nav.find(([, links]) => links.some(([id]) => id === page))?.[0]
   const detail =
     page === 'settings'
@@ -811,8 +813,27 @@ function BackOffice() {
   }
   return (
     <div className={'erp ' + (mobile ? 'mobile-open' : '')}>
-      {mobile && <button className="scrim" aria-label="Close menu" onClick={() => set(false)} />}
-      <aside className="rail noprint">
+      <a
+        className="workspace-skip"
+        hidden={mobile}
+        href="#workspace-content"
+        onClick={(event) => {
+          event.preventDefault()
+          document.getElementById('workspace-content')?.focus()
+        }}
+      >
+        Skip to workspace
+      </a>
+      {mobile && <button className="scrim" tabIndex={-1} aria-label="Close menu" onClick={() => set(false)} />}
+      <aside
+        id="erp-navigation"
+        ref={rail}
+        className="rail noprint"
+        role={mobile ? 'dialog' : undefined}
+        aria-modal={mobile || undefined}
+        aria-label="Workspace navigation"
+        onKeyDown={onKeyDown}
+      >
         <div className="brand between">
           <Logo />
           <b>ERP</b>
@@ -850,10 +871,17 @@ function BackOffice() {
           </button>
         </div>
       </aside>
-      <div className="workspace">
+      <div className="workspace" inert={mobile}>
         <header className="erp-top between noprint">
           <div className="row">
-            <button className="mobile icon" aria-label="Open navigation" onClick={() => set(true)}>
+            <button
+              ref={trigger}
+              className="mobile icon"
+              aria-label="Open navigation"
+              aria-controls="erp-navigation"
+              aria-expanded={mobile}
+              onClick={() => set(true)}
+            >
               <Menu />
             </button>
             <button
@@ -892,7 +920,8 @@ function BackOffice() {
             </button>
           </div>
         </header>
-        <main>
+        <main id="workspace-content" tabIndex={-1}>
+          {readWarning}
           <Breadcrumbs items={path} />
           {page !== 'subscription' && <SubscriptionNotice account={subscription} />}
           {page === 'subscription' ? (

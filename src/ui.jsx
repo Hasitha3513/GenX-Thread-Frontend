@@ -102,10 +102,17 @@ export function Header({ open, shop, compareCount, qty, home }) {
   const [atTop, top] = useState(true)
   const [menu, set] = useState('')
   const ref = useRef()
+  useEffect(() => {
+    if (menu === 'mobile') ref.current.querySelector('nav button')?.focus()
+  }, [menu])
   const [current, active] = useState('home')
   useEffect(() => {
     function outside(e) {
-      if (!ref.current.contains(e.target) || e.key === 'Escape') set('')
+      if (e.key === 'Escape' && ref.current.contains(e.target)) {
+        const opener = ref.current.querySelector('button[aria-expanded="true"]')
+        set('')
+        opener?.focus()
+      } else if (!ref.current.contains(e.target)) set('')
     }
     function onScroll() {
       top(scrollY < 52)
@@ -134,7 +141,7 @@ export function Header({ open, shop, compareCount, qty, home }) {
         <div onClick={() => set('')}>
           <Logo />
         </div>
-        <nav className={menu === 'mobile' ? 'expanded' : ''} aria-label="Main">
+        <nav id="catalogue-navigation" className={menu === 'mobile' ? 'expanded' : ''} aria-label="Main">
           <a href="/#home" data-home className={current === 'home' ? 'active' : ''} onClick={() => set('')}>
             {word('Home')}
           </a>
@@ -239,7 +246,8 @@ export function Header({ open, shop, compareCount, qty, home }) {
           </button>
           <button
             className="icon mobile"
-            aria-label="Menu"
+            aria-label={word('Menu')}
+            aria-controls="catalogue-navigation"
             aria-expanded={menu === 'mobile'}
             onClick={() => set(menu === 'mobile' ? '' : 'mobile')}
           >

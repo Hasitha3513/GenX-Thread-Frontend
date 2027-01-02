@@ -1,3 +1,4 @@
+export { journalImpact } from '../domain/rules/journalImpact.js'
 import { costOf } from './batches.js'
 export const journalAccounts = [
   'Operating expenses',
@@ -10,12 +11,6 @@ export const journalAccounts = [
   'Depreciation expense',
   'Owner equity',
 ]
-export function journalImpact(db, from, to) {
-  const pnl = ['Operating expenses', 'Other income', 'Depreciation expense']
-  return db.journals
-    .filter((j) => j.status === 'Posted' && j.date >= from && j.date <= to)
-    .reduce((s, j) => s + (Number(pnl.includes(j.credit)) - Number(pnl.includes(j.debit))) * j.amount, 0)
-}
 const validDay = (s) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s)
 export function journalAction(db, a, user, day, next) {
@@ -66,7 +61,16 @@ export function ledger(db, from = '', to = '9999') {
     inventory = 'Inventory',
     advance = 'Customer advances'
   const levy = (date, id, value) => pair(date, id, 'Levy expense', 'Levy payable', value, 'Business levy')
+  // Index the full history before applying the reporting window to postings.
+  const documents = new Map()
+  const salesPayments = new Map()
+  for (const c of db.cash) {
+    if (c.category !== 'Sales') continue
+    if (!salesPayments.has(c.ref)) salesPayments.set(c.ref, [])
+    salesPayments.get(c.ref).push(c)
+  }
   for (const d of db.docs) {
+    if (!documents.has(d.id)) documents.set(d.id, d)
     if (d.type === 'Sale' && d.status === 'Completed') {
       const date = d.completed || d.date,
         tax = d.bill?.tax || 0
@@ -81,8 +85,8 @@ export function ledger(db, from = '', to = '9999') {
         d.name,
       )
       levy(date, d.id, d.bill?.levy)
-      const prepaid = db.cash
-        .filter((c) => c.ref === d.id && c.category === 'Sales' && c.date < date)
+      const prepaid = (salesPayments.get(d.id) || [])
+        .filter((c) => c.date < date)
         .reduce((s, c) => s + c.amount, 0)
       pair(date, d.id, advance, ar, prepaid, 'Apply advances')
     }
@@ -100,7 +104,7 @@ export function ledger(db, from = '', to = '9999') {
     }
   }
   for (const c of db.cash) {
-    const d = db.docs.find((x) => x.id === c.ref)
+    const d = documents.get(c.ref)
     const counter = {
       Sales: d?.status === 'Completed' && (d.completed || d.date) <= c.date ? ar : advance,
       Deposit: advance,
@@ -157,7 +161,7 @@ export function ledger(db, from = '', to = '9999') {
     pair(date, r.id, pool, 'Output tax', r.tax, 'Return tax')
     if (r.credit) pair(date, r.id, pool, ar, r.credit, 'Offset unpaid invoice')
     levy(date, r.id, r.levy)
-    const original = db.docs.find((d) => d.id === r.doc)?.lines.find((l) => l.id === r.sku)
+    const original = documents.get(r.doc)?.lines.find((l) => l.id === r.sku)
     const restored = r.restock ? (r.returnCost ?? (original?.cost || 0) * r.qty) : 0
     // An exchange leaves inventory on approval. A quarantined return comes
     // back at its original cost only on the later inspection release date.

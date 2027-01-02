@@ -1,3 +1,4 @@
+import { postingChanged } from '../domain/rules/posting'
 import { LotFields, CategorySelect } from './tyres/Management'
 import { belongs, groupPath } from '../tyreProfile.js'
 import { isTransferOrder, awaitingTransfer, pickupBlock, canConvertPickup, terms, addDays } from './orders.js'
@@ -256,9 +257,11 @@ export function CreateDoc({ kind, initial }) {
 export function showDoc(show, id) {
   show('Document ' + id, <Document id={id} />, true)
 }
-function Action({ d, type }) {
+function Action({ d, type, openingBalance }) {
   const { run, show, db } = useApp()
   const [qty, set] = useState({})
+  const current = db.docs.find((doc) => doc.id === d.id)
+  const stale = postingChanged(type, d, current, openingBalance, current ? payable(db, current) : 0)
   const transfer = type === 'paySale' && isTransferOrder(d)
   const receive = type === 'receive',
     conversion = type === 'convert'
@@ -273,8 +276,12 @@ function Action({ d, type }) {
               ? 'Confirm bank receipt'
               : 'Record payment'
       }
-      submit={(data) => run({ id: d.id, type, ...data, receipt: qty }, null, (ref) => showDoc(show, ref))}
+      disabled={stale}
+      submit={(data) => {
+        if (!stale) run({ id: d.id, type, ...data, receipt: qty }, null, (ref) => showDoc(show, ref))
+      }}
     >
+      {stale && <p role="alert">Document changed. Close this form and reopen the document to review it.</p>}
       <div className="between">
         <strong>
           {d.id} · {d.name}
@@ -425,7 +432,7 @@ export function Document({ id }) {
         className="btn gold"
         onClick={() =>
           extra
-            ? show(caption, <Action d={d} type={type} />)
+            ? show(caption, <Action d={d} type={type} openingBalance={payable(db, d)} />)
             : run({ id, type }, null, (ref) => showDoc(show, ref))
         }
       >

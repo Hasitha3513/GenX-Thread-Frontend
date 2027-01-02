@@ -46,7 +46,8 @@ export default function GoogleIdentity({
     mutationFn: async (signal: AbortSignal) => {
       const token = request.current
       request.current = ''
-      return googleProfile(token, signal)
+      const deadline = AbortSignal.timeout(15000)
+      return googleProfile(token, AbortSignal.any([signal, deadline]))
     },
     onSuccess: (response, signal) => {
       if (!signal.aborted) signIn('google-' + response.sub)
@@ -57,23 +58,39 @@ export default function GoogleIdentity({
   })
   function start() {
     current.current?.abort()
+    error('')
     const flow = new AbortController()
     current.current = flow
-    const oauth = window.google?.accounts.oauth2
-    if (!oauth) return fail()
-    oauth
-      .initTokenClient({
-        client_id: clientId,
-        scope: 'openid',
-        error_callback: fail,
-        callback: (result) => {
-          if (flow.signal.aborted) return
-          if (!result.access_token) return fail()
-          request.current = result.access_token
-          identity.mutate(flow.signal)
-        },
-      })
-      .requestAccessToken()
+    const failed = () => {
+      if (!flow.signal.aborted) {
+        flow.abort()
+        fail()
+      }
+    }
+    try {
+      const oauth = window.google?.accounts.oauth2
+      if (!oauth) return failed()
+      oauth
+        .initTokenClient({
+          client_id: clientId,
+          scope: 'openid',
+          error_callback: failed,
+          callback: (result) => {
+            if (flow.signal.aborted) return
+            if (!result.access_token) return failed()
+            request.current = result.access_token
+            identity.mutate(flow.signal)
+          },
+        })
+        .requestAccessToken()
+    } catch {
+      failed()
+    }
   }
-  return <Button start={start} disabled={!ready || identity.isPending} />
+  return (
+    <>
+      <Button start={start} disabled={!ready || identity.isPending} />
+      {identity.isPending && <span role="status">Checking Google account…</span>}
+    </>
+  )
 }

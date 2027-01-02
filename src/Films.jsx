@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { films, moviePath, nextIndex, posterPath } from './filmLibrary'
 
+const smallFilm = () => matchMedia('(max-width:740px)').matches || navigator.connection?.saveData
+
 // The still stays underneath until a frame has been decoded. Only the on-screen
 // film gets a network source, and pausing preserves the exact frame.
 export function Reel({ n, active, playing }) {
@@ -25,8 +27,7 @@ export function Reel({ n, active, playing }) {
       v.pause()
       return
     }
-    if (!v.hasAttribute('src'))
-      v.src = moviePath(n, matchMedia('(max-width:740px)').matches || navigator.connection?.saveData)
+    if (!v.hasAttribute('src')) v.src = moviePath(n, smallFilm())
     v.muted = true
     v.play().catch(() => {})
     return () => v.pause()
@@ -69,7 +70,7 @@ export function FilmPlayer({ initial = 0 }) {
         controls
         playsInline
         muted
-        src={moviePath(film.id, matchMedia('(max-width:740px)').matches)}
+        src={moviePath(film.id, smallFilm())}
         onEnded={() => {
           set(nextIndex(n, films.length))
         }}

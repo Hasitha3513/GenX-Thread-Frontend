@@ -20,23 +20,50 @@ type Request<T> = { path: string; schema: ZodType<T>; signal: AbortSignal } & (
   | { method?: 'GET'; body?: never }
   | { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: Json }
 )
-export function createClient({ base, token, onUnauthorized, transport = fetch }: Options) {
-  const root = new URL(base.endsWith('/') ? base : base + '/', location.origin)
+function parseUrl(value: string, base: string | URL) {
+  try {
+    return new URL(value, base)
+  } catch {
+    throw new ApiError('configuration')
+  }
+}
+export function resolveApiBase(value: string) {
+  const base = value.trim()
+  if (!/^(?:\/(?!\/)|https?:\/\/[^/])/i.test(base) || /[\s\\?#]/.test(base))
+    throw new ApiError('configuration')
+  const root = parseUrl(base, location.origin)
   if (
+    root.pathname.startsWith('//') ||
     root.username ||
     root.password ||
-    root.search ||
-    root.hash ||
     (root.protocol !== 'https:' && root.origin !== location.origin)
   )
     throw new ApiError('configuration')
+  if (!root.pathname.endsWith('/')) root.pathname += '/'
+  return root
+}
+export function createClient({ base, token, onUnauthorized, transport = fetch }: Options) {
+  const root = resolveApiBase(base)
   return async function request<T>({ path, schema, method = 'GET', body, signal }: Request<T>): Promise<T> {
-    const url = new URL(path, root)
-    if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname) || url.username || url.password)
+    if (signal.aborted) throw new ApiError('aborted')
+    const url = parseUrl(path, root)
+    if (
+      url.origin !== root.origin ||
+      !url.pathname.startsWith(root.pathname) ||
+      url.username ||
+      url.password ||
+      path.includes('#')
+    )
       throw new ApiError('configuration')
     const headers: Record<string, string> = { Accept: 'application/json' }
-    const credential = token?.()
-    if (credential) headers.Authorization = 'Bearer ' + credential
+    let payload: string | undefined
+    try {
+      payload = JSON.stringify(body)
+      const credential = token?.()
+      if (credential) headers.Authorization = 'Bearer ' + credential
+    } catch {
+      throw new ApiError('configuration')
+    }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (signal.aborted) throw new ApiError('aborted')
     let response: Response
@@ -48,11 +75,12 @@ export function createClient({ base, token, onUnauthorized, transport = fetch }:
         credentials: 'omit',
         cache: 'no-store',
         redirect: 'error',
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: payload,
       })
     } catch {
       throw new ApiError(signal.aborted ? 'aborted' : 'network')
     }
+    if (signal.aborted) throw new ApiError('aborted')
     if (!response.ok) {
       if (response.status === 401) onUnauthorized?.()
       throw new ApiError('http', response.status)

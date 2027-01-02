@@ -70,12 +70,12 @@ export function useClock(ref, count, period) {
   }, [paused, visible, count, period, index])
   return { index, paused, pick, pause, playing: visible && !paused }
 }
-export function PlayButton({ paused, pause, name }) {
+export function PlayButton({ paused, pause, name, label }) {
   return (
     <button
       type="button"
       className="play-toggle"
-      aria-label={(paused ? 'Play ' : 'Pause ') + name}
+      aria-label={label || (paused ? 'Play ' : 'Pause ') + name}
       onClick={() => pause(!paused)}
     >
       {paused ? <Play /> : <Pause />}
@@ -87,8 +87,8 @@ export function Hero({ shop, open }) {
     touch = useRef()
   const { index, paused, pause, pick, playing } = useClock(ref, films.length, 8500)
   const current = films[index]
-  const { word, film } = useCopy(),
-    translated = film(current.id)
+  const { word, film: filmCopy } = useCopy(),
+    translated = filmCopy(current.id)
   const {
     tag,
     title: [a, b],
@@ -123,8 +123,11 @@ export function Hero({ shop, open }) {
       <section
         ref={ref}
         className={'cinema ' + (playing ? 'playing' : '')}
-        aria-roledescription="carousel"
-        aria-label="Tyre highlights"
+        aria-roledescription={word('carousel')}
+        aria-label={word('Tyre highlights')}
+        onFocus={(e) => {
+          if (e.target.matches(':focus-visible')) pause(true)
+        }}
         onPointerMove={pan}
         onTouchStart={(e) => {
           touch.current = null
@@ -141,7 +144,13 @@ export function Hero({ shop, open }) {
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
             e.preventDefault()
-            change(e.key === 'ArrowRight' ? 1 : -1)
+            const step = e.key === 'ArrowRight' ? 1 : -1
+            const tiles = Array.from(strip.current.children)
+            const focused = tiles.indexOf(e.target)
+            if (focused < 0) return change(step)
+            const next = (focused + step + tiles.length) % tiles.length
+            tiles[next].focus()
+            pick(next)
           }
         }}
       >
@@ -190,10 +199,10 @@ export function Hero({ shop, open }) {
           </div>
           <div className="show-nav">
             <div className="transport">
-              <button onClick={() => change(-1)} aria-label="Previous slide">
+              <button onClick={() => change(-1)} aria-label={word('Previous slide')}>
                 <ArrowLeft />
               </button>
-              <button onClick={() => change(1)} aria-label="Next slide">
+              <button onClick={() => change(1)} aria-label={word('Next slide')}>
                 <ArrowRight />
               </button>
               <span>{String(index + 1).padStart(2, '0')}</span>
@@ -202,16 +211,16 @@ export function Hero({ shop, open }) {
             </div>
             <a className="down" href="#world">
               <Mouse />
-              Explore the range
+              {word('Explore the range')}
               <ArrowDown />
             </a>
             <div className="deck">
-              <div className="film-strip" ref={strip} role="group" aria-label="All tyre films">
+              <div className="film-strip" ref={strip} role="group" aria-label={word('All tyre films')}>
                 {films.map((film, i) => (
                   <button
                     className={'tile v' + film.id}
                     key={film.id}
-                    aria-label={'Show ' + film.tag}
+                    aria-label={word('Show {name}').replace('{name}', filmCopy(film.id)?.a || film.tag) + ' · ' + film.name}
                     aria-pressed={current === film}
                     onClick={() => {
                       if (current !== film) pick(i)
@@ -223,7 +232,10 @@ export function Hero({ shop, open }) {
                   </button>
                 ))}
               </div>
-              <PlayButton {...{ paused, pause }} name="slideshow" />
+              <PlayButton
+                {...{ paused, pause }}
+                label={word(paused ? 'Play slideshow' : 'Pause slideshow')}
+              />
             </div>
           </div>
         </div>

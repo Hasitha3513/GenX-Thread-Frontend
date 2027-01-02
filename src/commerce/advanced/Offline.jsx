@@ -1,3 +1,5 @@
+import { readOutbox } from '../../services/storage/outbox'
+import { save as download } from '../../services/storage/download'
 import { device } from '../../services/storage/browser.js'
 import React, { useState, useEffect } from 'react'
 import { useApp, Field, Form } from '../context'
@@ -5,20 +7,45 @@ import { money } from '../domain'
 import { collectAtDoor } from '../orders'
 import { conflict, queued } from './offline'
 export function Offline() {
-  const { db, user, run, notify, show, close } = useApp()
+  const { db, user } = useApp()
   const storage = 'hmtp:handover:' + (db.branchId || 'HQ') + ':' + user.id
-  const [items, set] = useState(() => {
-    try {
-      return JSON.parse(device.read(storage)) || []
-    } catch {
-      return []
+  const branch = db.branchId || 'HQ'
+  const [initial, update] = useState(() => readOutbox(storage, branch, user.id))
+  useEffect(() => {
+    const refresh = (event) => {
+      if (event.key === storage) update(readOutbox(storage, branch, user.id))
     }
-  })
+    window.addEventListener('storage', refresh)
+    return () => window.removeEventListener('storage', refresh)
+  }, [storage, branch, user.id])
+  if (!initial.rows)
+    return (
+      <section className="panel stack" role="alert">
+        <h2>Delivery outbox unavailable</h2>
+        <p>Sync is paused. Check the saved receipts for this branch before continuing.</p>
+        {initial.raw !== null && (
+          <button className="btn" onClick={() => download(initial.raw, 'HMTP-outbox.json')}>
+            Export original outbox
+          </button>
+        )}
+      </section>
+    )
+  return <DeliveryQueue storage={storage} queue={initial} set={update} />
+}
+function DeliveryQueue({ storage, queue, set }) {
+  const { db, user, run, notify, show, close } = useApp()
+  const { rows: items, raw } = queue
   const [connected, online] = useState(() => typeof navigator !== 'undefined' && navigator.onLine !== false)
   function save(rows) {
     try {
-      device.write(storage, JSON.stringify(rows))
-      set(rows)
+      // A lock wait can outlive the queue snapshot used to start this sync.
+      if (device.read(storage) !== raw) {
+        notify('Delivery outbox changed. Reload before editing.', true)
+        return false
+      }
+      const next = JSON.stringify(rows)
+      device.write(storage, next)
+      set({ rows, raw: next })
       return true
     } catch {
       notify('Storage unavailable. Receipt not saved.', true)
@@ -28,11 +55,13 @@ export function Offline() {
   const open = db.docs.filter(
     (d) => d.agent === user.id && d.route === 'On road' && !items.some((a) => a.id === d.id),
   )
-  function sync(a) {
+  async function sync(a) {
     const reason = conflict(db, user, a)
     if (reason === 'Already synced') return save(items.filter((x) => x !== a))
     if (!connected || reason) return
-    if (run(a, 'Delivery posted once')) save(items.filter((x) => x !== a))
+    const current = () => device.read(storage) === raw
+    if (await run(a, 'Delivery posted once', undefined, undefined, current))
+      save(items.filter((x) => x !== a))
     else save(items.map((x) => (x === a ? { ...x, review: true } : x)))
   }
   useEffect(() => {

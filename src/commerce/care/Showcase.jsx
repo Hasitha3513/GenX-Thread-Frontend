@@ -330,10 +330,10 @@ function PhotoInput({ p }) {
       const list = await packFrames(files)
       await frames(key, list)
       if (
-        !run(
+        !(await run(
           { type: 'operation', op: 'Publish turntable', sku: p.id, key, count: list.length },
           'Turntable published',
-        )
+        ))
       )
         await frames(key, null)
       else if (prev) await frames(prev.key, null)
@@ -368,7 +368,7 @@ function PhotoInput({ p }) {
           onClick={async () => {
             if (
               confirm('Remove the local turntable photos?') &&
-              run({ type: 'operation', op: 'Remove turntable', id: prev.id }, 'Removed')
+              (await run({ type: 'operation', op: 'Remove turntable', id: prev.id }, 'Removed'))
             )
               await frames(prev.key, null)
           }}

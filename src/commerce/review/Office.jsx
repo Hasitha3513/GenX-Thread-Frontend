@@ -409,8 +409,9 @@ export function Backups() {
   return (
     <>
       <p>
-        {(new Blob([raw]).size / 1048576).toFixed(2)} MB · Includes customer details, photos and all branches.
-        Store the copy privately.
+        {(new Blob([raw]).size / 1048576).toFixed(2)} MB · Includes all branches, customer details and
+        photos saved in the workspace. Excludes 360° tyre frames, the subscription ledger and local delivery
+        outboxes. Keep the copy private. The dry run compares selected totals only and never restores data.
       </p>
       <Actions>
         <button className="btn gold" onClick={() => save(raw, 'HMTP-backup-' + dateKey() + '.json')}>

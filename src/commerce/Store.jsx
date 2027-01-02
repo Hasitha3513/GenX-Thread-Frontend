@@ -1,3 +1,5 @@
+import { withWorkspaceLock } from '../services/storage/workspace'
+import { useLocalList } from './localList'
 import { device, tab } from '../services/storage/browser.js'
 import { Showcase } from './care/Showcase'
 import { FinderTools } from './care/Find'
@@ -17,7 +19,7 @@ import { wallet, redeemLimit, projected } from './rewards.js'
 import { MemberCard } from './MemberCard'
 import { Tracking } from './Tracking'
 import { Garage } from './suite/Garage'
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import {
   ZoomIn,
   ZoomOut,
@@ -39,7 +41,6 @@ import {
   useApp,
   Logo,
   useHash,
-  useLocal,
   Field,
   Photo,
   Badge,
@@ -65,7 +66,7 @@ function Quantity({ value, max, update }) {
     <div className="qty">
       <button
         type="button"
-        aria-label="Decrease quantity"
+        aria-label={t('Decrease quantity')}
         disabled={value <= 1}
         onClick={() => update(value - 1)}
       >
@@ -74,7 +75,7 @@ function Quantity({ value, max, update }) {
       <b>{value}</b>
       <button
         type="button"
-        aria-label="Increase quantity"
+        aria-label={t('Increase quantity')}
         disabled={value >= max}
         onClick={() => update(value + 1)}
       >
@@ -92,12 +93,13 @@ function TyrePhoto({ p }) {
     move([pct(e.clientX - box.left, box.width), pct(e.clientY - box.top, box.height)])
   }
   const Icon = zoom ? ZoomOut : ZoomIn
+  const label = t(zoom ? 'Zoom out' : 'Zoom tyre photo')
   return (
     <button
       type="button"
       className="product-image tyre-zoom"
       aria-pressed={zoom}
-      aria-label={t('Zoom tyre photo')}
+      aria-label={label}
       onClick={(e) => {
         if (!zoom && e.detail > 0 && e.target.tagName === 'IMG') point(e)
         else move([50, 50])
@@ -123,7 +125,7 @@ function TyrePhoto({ p }) {
       />
       <span>
         <Icon size={16} />
-        {t(zoom ? 'Zoom out' : 'Zoom tyre photo')}
+        {label}
       </span>
     </button>
   )
@@ -132,9 +134,9 @@ function Details({ selected, add }) {
   const [id, set] = useState(selected)
   const { db } = useApp()
   const p = item(db, id)
-  const group = db.products.filter((x) => x.active && x.name === p.name && x.brand === p.brand)
   const [qty, update] = useState(1)
-  if (!p.active) return <Empty>This tyre has been withdrawn from sale.</Empty>
+  if (!p?.active) return <Empty>{t('This tyre has been withdrawn from sale.')}</Empty>
+  const group = db.products.filter((x) => x.active && x.name === p.name && x.brand === p.brand)
   return (
     <div className="two product-view">
       <TyrePhoto p={p} key={p.id} />
@@ -203,12 +205,12 @@ function Card({ group, add, wishes, toggle, view }) {
   return (
     <article className="product">
       <div className="product-image">
-        <button className="image-open" aria-label={'View ' + p.name} onClick={() => view(p)}>
+        <button className="image-open" aria-label={t('View') + ' ' + p.name} onClick={() => view(p)}>
           <img src={p.picture} loading="lazy" alt={p.name} />
         </button>
         <button
           className="icon save"
-          aria-label={'Save ' + p.name}
+          aria-label={t('Save') + ' ' + p.name}
           aria-pressed={favourite}
           onClick={() => toggle(p.id)}
         >
@@ -226,7 +228,7 @@ function Card({ group, add, wishes, toggle, view }) {
           <button onClick={() => view(p)}>{p.name}</button>
         </h3>
         <TyreBits p={p} word={t} />
-        <select aria-label={'Size of ' + p.name} value={p.id} onChange={(e) => set(e.target.value)}>
+        <select aria-label={t('Size of') + ' ' + p.name} value={p.id} onChange={(e) => set(e.target.value)}>
           {group.map((x) => (
             <option key={x.id} value={x.id}>
               {x.size}
@@ -250,7 +252,7 @@ function Card({ group, add, wishes, toggle, view }) {
               ) : (
                 <button
                   className="btn dark"
-                  aria-label={'Add ' + p.name + ' to cart'}
+                  aria-label={t('Add {name} to cart').replace('{name}', p.name)}
                   disabled={!stock(p)}
                   onClick={() => add(p, 1)}
                 >
@@ -286,6 +288,15 @@ function Browse({ add, wishes, toggle, saved }) {
     }),
     [sort, order] = useState('Featured'),
     [expanded, expand] = useState(false)
+  const filterButton = useRef(null)
+  const filterHeading = useRef(null)
+  useEffect(() => {
+    if (expanded) filterHeading.current?.focus()
+  }, [expanded])
+  function closeFilters() {
+    expand(false)
+    filterButton.current?.focus()
+  }
   const active = db.products.filter((p) => p.active).map((p) => ({ ...p, groupLabel: groupPath(db, p) }))
   const update = (k, v) => set({ ...filters, [k]: v })
   function view(p) {
@@ -345,9 +356,18 @@ function Browse({ add, wishes, toggle, saved }) {
         <FinderTools set={set} selection={assisted} />
         <Lookup />
         <div className="store-body">
-          <aside className={expanded ? 'filters opened' : 'filters'}>
+          <aside
+            id="store-filters"
+            aria-labelledby="filter-title"
+            className={expanded ? 'filters opened' : 'filters'}
+            onKeyDown={(event) => {
+              if (expanded && event.key === 'Escape') closeFilters()
+            }}
+          >
             <div className="between">
-              <h2>{t('Filters')}</h2>
+              <h2 ref={filterHeading} id="filter-title" tabIndex={-1}>
+                {t('Filters')}
+              </h2>
               <button className="link" onClick={() => set({})}>
                 {t('Clear all')}
               </button>
@@ -394,13 +414,13 @@ function Browse({ add, wishes, toggle, saved }) {
               />{' '}
               {t('In stock only')}
             </label>
-            <button className="btn gold filter-button" onClick={() => expand(false)}>
-              Show {groups.length} models
+            <button className="btn gold filter-button" onClick={closeFilters}>
+              {t('Show {count} models').replace('{count}', groups.length)}
             </button>
             <div className="service">
-              <b>Can't find your size?</b>
+              <b>{t("Can't find your size?")}</b>
               <a className="link" href="/#finder">
-                Try the tyre finder
+                {t('Try the tyre finder')}
               </a>
             </div>
           </aside>
@@ -413,12 +433,14 @@ function Browse({ add, wishes, toggle, saved }) {
               />
               <button
                 className="btn filter-button"
+                ref={filterButton}
+                aria-controls="store-filters"
                 aria-expanded={expanded}
                 onClick={() => expand(!expanded)}
               >
                 <SlidersHorizontal /> {t('Filters')}
               </button>
-              <select aria-label="Sort tyres" value={sort} onChange={(e) => order(e.target.value)}>
+              <select aria-label={t('Sort tyres')} value={sort} onChange={(e) => order(e.target.value)}>
                 {['Featured', 'Price low to high', 'Price high to low'].map((s) => (
                   <option key={s} value={s}>
                     {t(s)}
@@ -426,7 +448,7 @@ function Browse({ add, wishes, toggle, saved }) {
                 ))}
               </select>
             </div>
-            <div className="between count">
+            <div className="between count" role="status" aria-atomic="true">
               <strong>
                 {groups.length} {t('Models')}
               </strong>
@@ -442,7 +464,7 @@ function Browse({ add, wishes, toggle, saved }) {
             {!groups.length && (
               <Empty>
                 {saved && !wishes.length
-                  ? 'Tap the heart on a tyre to save it.'
+                  ? t('Tap the heart on a tyre to save it.')
                   : t('No tyres match these filters.')}
                 <button
                   className="btn"
@@ -451,7 +473,7 @@ function Browse({ add, wishes, toggle, saved }) {
                     location.hash = 'shop'
                   }}
                 >
-                  Browse all tyres
+                  {t('Browse all tyres')}
                 </button>
               </Empty>
             )}
@@ -461,7 +483,7 @@ function Browse({ add, wishes, toggle, saved }) {
     </>
   )
 }
-function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
+function Cart({ cart: standard, setCart, cartCurrent, consumeCart, checkout, dealId, bulkId, quoteId }) {
   const { db, user, run } = useApp()
   const [area, zone] = useState(''),
     [lift, unload] = useState('No')
@@ -498,7 +520,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
     : bulk
       ? bulk.lines
       : deal
-        ? [{ ...cart[0], price: Math.min(item(db, deal.sku).price, deal.price) }]
+        ? [{ ...cart[0], price: Math.min(item(db, deal.sku)?.price ?? deal.price, deal.price) }]
         : cart.map((l) => ({ ...l, price: item(db, l.id)?.price || 0 }))
   const invalid = cart.some((l) => {
     const p = item(db, l.id)
@@ -540,21 +562,21 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
       null,
       (id) => {
         eventHit('Order')
-        if (!deal && !bulk && !quote) setCart([])
         location.assign('/account/#order-' + id)
       },
       () => {
-        if (!deal && !bulk && !quote) setCart([])
         location.assign('/account/#review')
       },
+      cartCurrent,
+      consumeCart,
     )
   }
-  if ((quoteId && !quote) || (dealId && !deal) || (bulkId && !bulk))
+  if ((quoteId !== undefined && !quote) || (dealId !== undefined && !deal) || (bulkId !== undefined && !bulk))
     return (
       <Empty>
-        Agreement unavailable or expired.{' '}
+        {t('Agreement unavailable or expired.')}{' '}
         <a href="/account/" className="btn">
-          My requests
+          {t('My requests')}
         </a>
       </Empty>
     )
@@ -570,7 +592,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
   if (checkout && (!user || staff(user)))
     return (
       <Empty>
-        Use a customer account for checkout.
+        {t('Use a customer account for checkout.')}
         <button
           className="btn gold"
           onClick={() => {
@@ -578,7 +600,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
             location.assign('/login/?next=checkout')
           }}
         >
-          Customer sign-in
+          {t('Customer sign-in')}
         </button>
       </Empty>
     )
@@ -593,7 +615,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
         )}
         {deal ? (
           <a className="link" href="/account/">
-            My price requests
+            {t('My price requests')}
           </a>
         ) : (
           <a className="link" href={checkout ? '#cart' : shopLink}>
@@ -636,7 +658,9 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                     type="button"
                     key={v}
                     className={'btn ' + (delivery === v ? 'dark' : '')}
+                    aria-pressed={delivery === v}
                     onClick={() => {
+                      if (delivery === v) return
                       change(v)
                       choose(paymentChoices(v, db.tenders)[0][0])
                     }}
@@ -657,7 +681,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                     options={[
                       ['', t('Select your area')],
                       ...areas(db),
-                      ['Other', 'Other · arrange with the store'],
+                      ['Other', t('Other · arrange with the store')],
                     ]}
                   />
                   {plan.zone && (
@@ -667,16 +691,17 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                         name="lift"
                         value={lift}
                         onChange={(e) => unload(e.target.value)}
-                        options={['No', 'Yes']}
+                        options={['No', 'Yes'].map((value) => [value, t(value)])}
                       />
                       <Field
                         title={t('Preferred delivery window')}
-                        placeholder="e.g. 09:00–12:00"
+                        placeholder={t('e.g. 09:00–12:00')}
                         name="window"
                         required
                       />
                       <p className="hint">
-                        {plan.load} units · {plan.capacity} per run · {plan.runs} run(s) · {money(fee)}
+                        {plan.load} {t('units')} · {plan.capacity} {t('per run')} · {plan.runs} {t('run(s)')}{' '}
+                        · {money(fee)}
                       </p>
                     </>
                   )}
@@ -704,33 +729,52 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
               {method === 'Credit' && (
                 <div className="hint">
                   {credit.enabled
-                    ? 'Available ' + money(credit.available) + ' · Due ' + addDays(dateKey(), credit.days)
-                    : 'Ask the accounts desk to enable credit.'}
+                    ? t('Available {amount} · Due {date}')
+                        .replace('{amount}', money(credit.available))
+                        .replace('{date}', addDays(dateKey(), credit.days))
+                    : t('Ask the accounts desk to enable credit.')}
                   {credit.available < invoice.grand + fee && (
                     <small className="error">
-                      Credit unavailable for this total. Choose another payment method.
+                      {t('Credit unavailable for this total. Choose another payment method.')}
                     </small>
                   )}
                 </div>
               )}
               {method === 'Transfer pending' && (
                 <>
-                  <Field title="Demo transfer reference" name="bankReference" required maxLength="50" />
-                  <small>Use sample data. Accounts must verify payment before handover.</small>
+                  <Field title={t('Demo transfer reference')} name="bankReference" required maxLength="50" />
+                  <small>{t('Use sample data. Accounts must verify payment before handover.')}</small>
                 </>
               )}
               {method === 'Card demo' && (
-                <small>The demo will mark the order as paid. No card details are collected.</small>
+                <small>{t('The demo will mark the order as paid. No card details are collected.')}</small>
               )}
             </div>
           )}
           {lines.map((l) => {
             const p = item(db, l.id)
+            if (!p)
+              return (
+                <div className="panel" key={l.id}>
+                  {t('This tyre is unavailable.')}{' '}
+                  {cartCurrent && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setCart(cart.filter((x) => x.id !== l.id))}
+                    >
+                      {t('Remove unavailable tyre')}
+                    </button>
+                  )}
+                </div>
+              )
             return (
               <div className="panel cart-item" key={l.id}>
                 <div>
                   <Photo p={p} />
-                  <small>{money(l.price)} each</small>
+                  <small>
+                    {money(l.price)} {t('each')}
+                  </small>
                 </div>
                 <div className="row">
                   {checkout ? (
@@ -746,7 +790,7 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                   {!checkout && (
                     <button
                       type="button"
-                      aria-label={'Remove ' + p.name}
+                      aria-label={t('Remove') + ' ' + p.name}
                       className="icon error"
                       onClick={() => setCart(cart.filter((x) => x.id !== l.id))}
                     >
@@ -756,7 +800,10 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                 </div>
                 {(!sellable(p) || capacity(p) < l.qty) && (
                   <small className="error">
-                    Only {sellable(p) ? stock(p) : 0} available. Update your cart.
+                    {t('Only {qty} available. Update your cart.').replace(
+                      '{qty}',
+                      sellable(p) ? capacity(p) : 0,
+                    )}
                   </small>
                 )}
               </div>
@@ -771,13 +818,13 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
           {checkout && !quote && db.rewardPlan.active && (
             <div className="redeem-box stack">
               <strong>
-                {member.tier} · {member.balance.toLocaleString()} points
+                {member.tier} · {member.balance.toLocaleString()} {t('points')}
               </strong>
               {limit ? (
                 <>
                   <div className="between">
                     <Field
-                      title={'Use points · up to ' + limit}
+                      title={t('Use points · up to {limit}').replace('{limit}', limit)}
                       type="number"
                       min="0"
                       max={limit}
@@ -790,29 +837,36 @@ function Cart({ cart: standard, setCart, checkout, dealId, bulkId, quoteId }) {
                       className="btn sm"
                       onClick={() => usePoints(redeem ? '' : String(limit))}
                     >
-                      {redeem ? 'Clear' : 'Use max'}
+                      {t(redeem ? 'Clear' : 'Use max')}
                     </button>
                   </div>
                   {!validPoints && (
                     <small className="error">
-                      Redeem {db.rewardPlan.minimum} to {limit} points or clear the field.
+                      {t('Redeem {min} to {limit} points or clear the field.')
+                        .replace('{min}', db.rewardPlan.minimum)
+                        .replace('{limit}', limit)}
                     </small>
                   )}
                 </>
               ) : (
                 <small>
-                  Minimum {db.rewardPlan.minimum} points · Up to {db.rewardPlan.cap}% of tyre value.
+                  {t('Minimum {min} points · Up to {cap}% of tyre value.')
+                    .replace('{min}', db.rewardPlan.minimum)
+                    .replace('{cap}', db.rewardPlan.cap)}
                 </small>
               )}
               <small>
-                Earn {projected(invoice.merchandise, member).toLocaleString()} points after payment and
-                completion.{member.free && ' Gold delivery included.'}
+                {t('Earn {points} points after payment and completion.').replace(
+                  '{points}',
+                  projected(invoice.merchandise, member).toLocaleString(),
+                )}
+                {member.free && ' ' + t('Gold delivery included.')}
               </small>
             </div>
           )}
           <Charges invoice={invoice} />
           <div className="between">
-            Delivery <b>{checkout ? money(fee) : t('At checkout')}</b>
+            {t('Delivery')} <b>{checkout ? money(fee) : t('At checkout')}</b>
           </div>
           <div className="rule" />
           <div className="between">
@@ -863,12 +917,12 @@ function Account({ current, cart, setCart }) {
   return (
     <main className="shop-width section stack">
       {current.startsWith('order-') && orders.some((d) => d.id === current.slice(6)) && (
-        <div className="hint row">
-          <CheckCircle2 /> Demo order {current.slice(6)} placed successfully.
+        <div className="hint row" role="status">
+          <CheckCircle2 /> {t('Demo order {id} placed successfully.').replace('{id}', current.slice(6))}
         </div>
       )}
       <div className="between wrap">
-        <h1>Hi, {person?.name || user.name}</h1>
+        <h1>{t('Hi')}, {person?.name || user.name}</h1>
         <div className="row wrap">
           <a className="btn" href="#services">
             {t('Customer services')} ·{' '}
@@ -994,12 +1048,17 @@ function Account({ current, cart, setCart }) {
 export default function Store({ account }) {
   const { db, user, notify, close } = useApp()
   const current = useHash('shop')
-  const [cart, setCart] = useLocal(basketKey(user?.id || 'guest'), [])
-  const [guest, clearGuest] = useLocal(basketKey('guest'), [])
+  const cartKey = basketKey(user?.id || 'guest')
+  const [cart, setCart, cartWarning, cartCurrent, consumeCart] = useLocalList(cartKey, 'Cart', (ref) =>
+    db.docs.some((d) => d.id === ref && d.party === user?.id) ||
+    db.ops.some((r) => r.kind === 'approval' && r.id === ref && r.user === user?.id),
+  )
+  const [guest, clearGuest, guestWarning, guestCurrent, consumeGuest] = useLocalList(basketKey('guest'), 'Guest basket')
   useEffect(() => {
     if (current === 'checkout' || /^(bulk|deal|quote)-/.test(current)) eventHit('Checkout')
   }, [current])
-  function mergeCart() {
+  async function mergeCart() {
+    if (!guestCurrent()) return
     const next = structuredClone(cart)
     for (const l of guest) {
       const p = item(db, l.id),
@@ -1009,10 +1068,13 @@ export default function Store({ account }) {
       if (entry) entry.qty = qty
       else next.push(l)
     }
-    setCart(next)
-    clearGuest([])
+    try {
+      await withWorkspaceLock(() => consumeGuest({ target: cartKey, result: JSON.stringify(next) }, () => setCart(next)))
+    } catch (error) {
+      notify(t(error.message), true)
+    }
   }
-  const [wishes, save] = useLocal('hmtp:wishes:' + (user?.id || 'guest'), [])
+  const [wishes, save, wishesWarning] = useLocalList('hmtp:wishes:' + (user?.id || 'guest'), 'Saved tyres')
   function add(p, n) {
     const prev = cart.find((x) => x.id === p.id)
     const qty = (prev?.qty || 0) + n
@@ -1020,8 +1082,11 @@ export default function Store({ account }) {
       notify('Only ' + stock(p) + ' available. Check your cart.', true)
       return
     }
+    if (!setCart([...cart.filter((x) => x.id !== p.id), { id: p.id, qty }])) {
+      notify(t('Cart unavailable. Check the saved cart before continuing.'), true)
+      return
+    }
     eventHit('Cart')
-    setCart([...cart.filter((x) => x.id !== p.id), { id: p.id, qty }])
     close()
     notify(n + ' × ' + p.name + ' added to cart')
   }
@@ -1049,7 +1114,7 @@ export default function Store({ account }) {
           <div className="row actions">
             <select
               className="shop-language"
-              aria-label="Language"
+              aria-label={t('Language')}
               value={device.read('hmtp:lang') || 'en'}
               onChange={(e) => {
                 device.write('hmtp:lang', e.target.value)
@@ -1060,23 +1125,23 @@ export default function Store({ account }) {
               <option value="si">සිං</option>
               <option value="ta">தமிழ்</option>
             </select>
-            <a className="icon" href="/store/#saved" aria-label={'Saved tyres, ' + wishes.length}>
+            <a className="icon" href="/store/#saved" aria-label={t('Saved tyres') + ', ' + wishes.length}>
               <Heart fill={wishes.length ? 'currentColor' : 'none'} />
             </a>
             <a
               className="login-link"
               href={user ? (staff(user) ? '/erp/' : '/account/') : '/login/'}
-              aria-label={user ? t('My account') : t('Sign in')}
+              aria-label={staff(user) ? 'ERP' : user ? t('My account') : t('Sign in')}
             >
               <UserRound />
               <span>{user ? (staff(user) ? 'ERP' : t('My account')) : t('Sign in')}</span>
             </a>
             {user && (
-              <button className="icon" aria-label="Sign out" title="Sign out" onClick={signOut}>
+              <button className="icon" aria-label={t('Sign out')} title={t('Sign out')} onClick={signOut}>
                 <LogOut />
               </button>
             )}
-            <a className="btn gold" href="/store/#cart" aria-label={'Cart, ' + count + ' items'}>
+            <a className="btn gold" href="/store/#cart" aria-label={t('Cart') + ', ' + count + ' ' + t('items')}>
               <ShoppingCart />
               <span>{t('Cart')}</span>
               {count}
@@ -1084,13 +1149,16 @@ export default function Store({ account }) {
           </div>
         </div>
       </header>
+      {cartWarning}
+      {user?.role === 'Customer' && guestWarning}
+      {wishesWarning}
       <div className="rise" key={current}>
-        {user?.role === 'Customer' && guest.length > 0 && (
+        {user?.role === 'Customer' && !guestWarning && guest.length > 0 && (
           <div className="shop-width between panel wrap">
             <b>
               {t('Guest basket')} · {guest.length}
             </b>
-            <button className="btn gold" onClick={mergeCart}>
+            <button className="btn gold" disabled={!!cartWarning} onClick={mergeCart}>
               {t('Merge items')}
             </button>
             <button className="btn" onClick={() => clearGuest([])}>
@@ -1117,8 +1185,12 @@ export default function Store({ account }) {
           <Cart cart={cart} setCart={setCart} checkout bulkId={current.slice(5)} />
         ) : current.startsWith('deal-') ? (
           <Cart cart={cart} setCart={setCart} checkout dealId={current.slice(5)} />
+        ) : cartWarning && ['cart', 'checkout'].includes(current) ? (
+          <Empty>
+            {t('Cart unavailable.')} <a href="/store/">{t('Continue shopping')}</a>
+          </Empty>
         ) : ['cart', 'checkout'].includes(current) ? (
-          <Cart {...{ cart, setCart }} checkout={current === 'checkout'} />
+          <Cart {...{ cart, setCart, cartCurrent, consumeCart }} checkout={current === 'checkout'} />
         ) : (
           <Browse {...{ add, wishes, toggle }} saved={current === 'saved'} />
         )}

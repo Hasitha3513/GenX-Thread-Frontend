@@ -124,6 +124,7 @@ dialog.film {
   text-align: center;
 }
 .more-sizes button {
+  min-height: 44px;
   color: #151515;
   font-weight: bold;
   text-decoration: underline;
@@ -547,8 +548,8 @@ dialog.film {
 }
 .drag-hint button {
   border-radius: 50%;
-  width: 37px;
-  height: 37px;
+  width: 44px;
+  height: 44px;
   border: 1px solid #ffffff50;
   margin-left: 4px;
 }
@@ -722,7 +723,7 @@ dialog.film {
     gap: 16px;
   }
   .world .world-copy .btn {
-    min-height: 43px;
+    min-height: 44px;
     padding: 0 15px;
   }
   .world :is(.orbital, .guide-axis) {
@@ -743,8 +744,6 @@ dialog.film {
     gap: 7px;
   }
   .world .drag-hint button {
-    width: 32px;
-    height: 32px;
     margin: 0;
   }
   .world .fit-controls {
@@ -1138,7 +1137,7 @@ dialog.film {
     gap: 16px;
   }
   .guide-copy .btn {
-    min-height: 43px;
+    min-height: 44px;
     padding: 0 15px;
   }
   .guide-text {
@@ -1173,8 +1172,8 @@ dialog.film {
     gap: 5px;
   }
   .world .fit-again {
-    width: 33px;
-    height: 33px;
+    width: 44px;
+    height: 44px;
   }
   .world .fit-options button {
     font-size: 0.75rem;
@@ -1187,18 +1186,24 @@ dialog.film {
     width: 20px;
   }
 }
-@media (max-width: 365px) {
-  .world .fit-again {
-    width: 30px;
-    height: 30px;
-  }
+@media (max-width: 400px) {
   .world .fit-controls {
     gap: 3px;
-    width: calc(100% + 16px);
-    left: -8px;
+    width: calc(100vw - 12px);
+    left: calc(50% - 50vw + 6px);
   }
-  .world .fit-options {
-    grid-template-columns: 1fr 0.73fr 0.84fr 0.8fr 1.18fr 1fr 1.15fr;
+}
+@media (max-width: 366px) {
+  .world .fit-again {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+  }
+  .world .fit-hint {
+    right: 48px;
+  }
+  .world .fit-hint svg {
+    display: none;
   }
   .world .fit-options button {
     font-size: 0.72rem;

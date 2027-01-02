@@ -38,6 +38,7 @@
   gap: 22px;
 }
 .tread-studio .tread-nav button {
+  min-height: 44px;
   border-radius: 0;
   padding: 8px 0 9px;
   font-weight: 650;

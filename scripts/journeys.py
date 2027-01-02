@@ -82,10 +82,12 @@ def exercise(browser, width):
         customer.locator('dialog [name=qty]').fill('1')
         customer.locator('dialog [name=reason]').fill('Wrong size')
         button(customer,'Submit request').click()
+        expect(customer.locator("dialog")).to_have_count(0)
         admin=context.new_page()
         visit(admin,'admin','/erp/#approvals')
         button(admin.locator('tr').filter(has_text=sale["id"]),'Review return').click()
         admin.locator("dialog button.gold").last.click()
+        expect(admin.locator("dialog")).to_have_count(0)
         assert read("db.returns[0].status")== 'Approved'
         admin.goto(base+'/erp/#purchases')
         for action in ['Place purchase order','Receive goods','Record payment']:
@@ -95,8 +97,15 @@ def exercise(browser, width):
                 if action=='Receive goods':
                     admin.locator('dialog input[type=number]').fill('2')
                 admin.locator('dialog form button.gold').last.click()
-            if admin.locator('dialog').count():
-                admin.keyboard.press("Escape")
+            # Wait for the committed document, not the outgoing edit form.
+            document = admin.get_by_role('dialog', name='Document ' + po)
+            if action == 'Place purchase order':
+                expect(button(document, 'Receive goods')).to_be_visible()
+            elif action == 'Receive goods':
+                expect(button(document, 'Record payment')).to_be_visible()
+            else:
+                expect(document).to_contain_text('Paid Rs. 10,000')
+            button(document, 'Close dialog').click()
             expect(admin.locator('dialog')).to_have_count(0)
         bill=read("db.docs.find(d=>d.id==='"+po+"')")
         assert bill["status"]=="Received" and bill["paid"]==bill["total"]==10000

@@ -64,24 +64,23 @@ export function Tracking({ orders, current, cart, setCart }) {
       if (line) line.qty = qty
       else next.push({ id: l.id, qty })
     }
-    setCart(next)
-    location.assign('/store/#cart')
+    if (setCart(next)) location.assign('/store/#cart')
   }
   return (
     <section className="stack">
       <div className="between wrap">
         <h2>{t('My orders')}</h2>
-        <select aria-label="Order status" value={view} onChange={(e) => set(e.target.value)}>
+        <select aria-label={t('Order status')} value={view} onChange={(e) => set(e.target.value)}>
           {['All orders', 'In progress', 'Completed', 'Cancelled'].map((x) => (
-            <option key={x}>{x}</option>
+            <option key={x} value={x}>{t(x)}</option>
           ))}
         </select>
       </div>
       {!list.length && (
         <Empty>
-          No matching orders.{' '}
+          {t('No matching orders.')}{' '}
           <a href="/store/" className="link">
-            Browse tyres
+            {t('Browse tyres')}
           </a>
         </Empty>
       )}
@@ -132,7 +131,7 @@ export function Tracking({ orders, current, cart, setCart }) {
               </>
             )}
             {d.online && at >= 0 && (
-              <ol className="shipment" aria-label="Order progress">
+              <ol className="shipment" aria-label={t('Order progress')}>
                 {steps.map((s, i) => (
                   <li
                     key={s}
@@ -156,7 +155,7 @@ export function Tracking({ orders, current, cart, setCart }) {
                   (delivery ? (
                     <small>{agent ? t('Agent') + ' · ' + agent.name : t('Awaiting assignment')}</small>
                   ) : (
-                    <small>Pickup · {db.settings.address}</small>
+                    <small>{t('Pickup')} · {db.settings.address}</small>
                   ))}
                 {status === 'Delivery attempted' && (
                   <a className="link" href={'tel:' + db.settings.phone.replace(/[^0-9+]/g, '')}>
@@ -167,7 +166,7 @@ export function Tracking({ orders, current, cart, setCart }) {
               <div className="row wrap">
                 {d.status === 'Completed' && (
                   <>
-                    <button className="link" onClick={() => show('Tyre passport', <Passport id={d.id} />)}>
+                    <button className="link" onClick={() => show(t('Tyre passport'), <Passport id={d.id} />)}>
                       <ScanLine />
                       {t('Tyre passport')}
                     </button>
@@ -185,10 +184,10 @@ export function Tracking({ orders, current, cart, setCart }) {
             </div>
             {!!d.timeline?.length && (
               <details>
-                <summary>Tracking history</summary>
+                <summary>{t('Tracking history')}</summary>
                 {d.timeline.map((x, i) => (
                   <small key={i}>
-                    {x.date} · {x.label}
+                    {x.date} · {t(x.label)}
                   </small>
                 ))}
               </details>
@@ -197,8 +196,7 @@ export function Tracking({ orders, current, cart, setCart }) {
         )
       })}
       <small>
-        Buy again adds the original tyre sizes at current prices. Offers and point discounts are reviewed
-        separately at checkout.
+        {t('Buy again adds the original tyre sizes at current prices. Offers and point discounts are reviewed separately at checkout.')}
       </small>
     </section>
   )

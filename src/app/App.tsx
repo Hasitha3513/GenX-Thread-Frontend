@@ -2,12 +2,12 @@ import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { config } from './config/environment'
 import { decide, type Entry } from './router/policy'
-import { Recovery } from '@/components/feedback/Recovery'
+import { Recovery, RecoveryMessage } from '@/components/feedback/Recovery'
 import { Loading } from '@/components/feedback/Loading'
-import { Provider } from '@/commerce/context'
+import { BranchUnavailable, Provider } from '@/commerce/context'
 import { staff } from '@/commerce/workspace'
 import { readSession, signOut, staffLanding } from '@/services/auth/session'
-import { workspaceKey, device } from '@/services/storage/browser'
+import { InvalidWorkspace, MissingBranch } from '@/services/storage/workspace'
 import { save } from '@/services/storage/download'
 
 const Login = lazy(() => import('@/features/auth/index'))
@@ -66,15 +66,16 @@ export function WorkspaceRoutes() {
     </Suspense>
   )
 }
-function recover() {
-  const raw = device.read(workspaceKey)
-  if (!raw) throw Error('No saved data')
-  save(raw, 'HMTP-raw-recovery.json')
+function fallback(error: unknown) {
+  if (error instanceof MissingBranch) return <BranchUnavailable />
+  if (error instanceof InvalidWorkspace)
+    return <RecoveryMessage recover={() => save(error.raw, 'HMTP-raw-recovery.json')} />
+  return <RecoveryMessage />
 }
 export function App() {
   return (
-    <Recovery recover={recover}>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <Recovery fallback={fallback}>
+      <BrowserRouter>
         <WorkspaceRoutes />
       </BrowserRouter>
     </Recovery>

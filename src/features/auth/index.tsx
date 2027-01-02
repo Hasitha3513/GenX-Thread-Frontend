@@ -10,8 +10,8 @@ import { profile } from '../../commerce/workspace'
 import { agentProfiles, buyerProfiles, signIn, credentialsMatch } from '../../services/auth/session'
 
 export default function Login() {
-  const agents: Record<string, { role: string; name: string }> = agentProfiles()
-  const buyers: { id: string; name: string }[] = buyerProfiles()
+  const agents = agentProfiles()
+  const buyers = buyerProfiles()
   const [buyer, pickBuyer] = useState(buyers[0]?.id),
     [error, warn] = useState(''),
     [visible, eye] = useState(false)
@@ -60,18 +60,30 @@ export default function Login() {
           Staff sign in with Username.{companyCode}, for example admin.{companyCode}. Store customers use
           customer.
         </p>
-        <form className="stack" noValidate onSubmit={handleSubmit(submit)} autoComplete="off">
-          <label className="field">
-            Username
+        <form
+          className="stack"
+          noValidate
+          onSubmit={handleSubmit(submit, () => warn(''))}
+          onInput={() => warn('')}
+          autoComplete="off"
+        >
+          <div className="field">
+            <label htmlFor="login-username">Username</label>
             <input
+              id="login-username"
               {...register('username')}
               aria-invalid={!!errors.username}
-              aria-describedby="login-error"
+              aria-describedby={errors.username ? 'username-error' : undefined}
               placeholder="Demo username"
               required
               autoComplete="off"
             />
-          </label>
+            {errors.username && (
+              <span role="alert" className="error" id="username-error">
+                {errors.username.message}
+              </span>
+            )}
+          </div>
           <div aria-live="polite">
             {resolved && resolved !== 'customer' && (
               <strong>Heavy Machinery Tyre Point · {companyCode}</strong>
@@ -86,7 +98,7 @@ export default function Login() {
                 required
                 {...register('password')}
                 aria-invalid={!!errors.password}
-                aria-describedby="login-error"
+                aria-describedby={errors.password ? 'password-error' : undefined}
                 placeholder="Demo password"
                 autoComplete="off"
               />
@@ -99,9 +111,14 @@ export default function Login() {
                 {visible ? <EyeOff /> : <Eye />}
               </button>
             </div>
+            {errors.password && (
+              <span role="alert" className="error" id="password-error">
+                {errors.password.message}
+              </span>
+            )}
           </div>
           <div role="alert" id="login-error" className="error">
-            {errors.username?.message || errors.password?.message || error}
+            {error}
           </div>
           <button className="btn gold">Sign in</button>
           <Google error={warn} />

@@ -22,7 +22,7 @@ export function branches(root) {
   return [root, ...(root.branches || [])]
 }
 export function atBranch(root, id) {
-  return branches(root).find((b) => b.branchId === id) || root
+  return id === 'HQ' ? root : root.branches?.find((b) => b.branchId === id)
 }
 export function updateBranch(root, active, result) {
   if (active === root) return result

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Download, SlidersHorizontal, ArrowUp, ArrowDown } from 'lucide-react'
 import {
   getCoreRowModel,
@@ -60,6 +60,8 @@ export function DataGrid<T>({
     [page, to] = useState(0)
   const [sorting, sort] = useState<SortingState>([])
   const [picked, select] = useState<Set<T> | null>(null)
+  const optionsId = useId()
+  const view = useRef<HTMLButtonElement>(null)
   const [options, configure] = useState(false)
   const signature = JSON.stringify([filename, cols])
   const hidden = useTablePreferences((s) => (compact ? noHidden : (s.hidden[signature] ?? noHidden)))
@@ -120,7 +122,9 @@ export function DataGrid<T>({
             <button
               type="button"
               className="btn grid-config"
+              ref={view}
               aria-expanded={options}
+              aria-controls={options ? optionsId : undefined}
               onClick={() => configure(!options)}
             >
               <SlidersHorizontal aria-hidden="true" />
@@ -139,7 +143,18 @@ export function DataGrid<T>({
             )}
           </div>
           {options && (
-            <section aria-label="Table options" className="table-options noprint">
+            <section
+              id={optionsId}
+              aria-label="Table options"
+              className="table-options noprint"
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return
+                event.preventDefault()
+                event.stopPropagation()
+                configure(false)
+                view.current?.focus()
+              }}
+            >
               <div className="row wrap">
                 <label>
                   Sort by{' '}
@@ -305,7 +320,10 @@ export function DataGrid<T>({
             >
               <ChevronLeft />
             </button>
-            {current + 1} / {last + 1}
+            <span aria-live="polite" aria-atomic="true">
+              <span className="grid-sr">Page </span>
+              {current + 1} / {last + 1}
+            </span>
             <button
               type="button"
               className="icon"

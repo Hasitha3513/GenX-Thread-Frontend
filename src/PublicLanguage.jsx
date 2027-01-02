@@ -2,6 +2,15 @@ import { device } from './services/storage/browser.js'
 import React, { useEffect, useState } from 'react'
 import { t } from './commerce/suite/locale.js'
 export const words = {
+  carousel: ['විනිවිදක පෙළ', 'படத் தொடர்'],
+  'Tyre highlights': ['ටයර් විශේෂාංග', 'டயர் சிறப்பம்சங்கள்'],
+  'Previous slide': ['පෙර දසුන', 'முந்தைய காட்சி'],
+  'Next slide': ['ඊළඟ දසුන', 'அடுத்த காட்சி'],
+  'Play slideshow': ['දසුන් පෙළ ධාවනය කරන්න', 'படத் தொடரை இயக்கு'],
+  'Pause slideshow': ['දසුන් පෙළ නවත්වන්න', 'படத் தொடரை இடைநிறுத்து'],
+  'All tyre films': ['සියලුම ටයර් වීඩියෝ', 'அனைத்து டயர் காணொளிகள்'],
+  'Explore the range': ['ටයර් වර්ග බලන්න', 'டயர் வகைகளைப் பார்'],
+  'Show {name}': ['{name} බලන්න', '{name} காட்டு'],
   'All vehicles': ['සියලු වාහන', 'அனைத்து வாகனங்கள்'],
   'By enquiry': ['මිල විමසන්න', 'விலை கேட்க'],
   Front: ['ඉදිරිපස', 'முன்புறம்'],
@@ -128,7 +137,7 @@ export function Language({ lang }) {
   return (
     <select
       className="public-lang"
-      aria-label="Language"
+      aria-label={t('Language', lang)}
       value={lang}
       onChange={(e) => {
         device.write('hmtp:lang', e.target.value)
