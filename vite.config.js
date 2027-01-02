@@ -41,6 +41,9 @@ function useEntryPoints(server) {
 }
 
 export default defineConfig({
+  server: {
+    proxy: process.env.WORKSPACE_DEV_PROXY === '1' ? { '/api/': 'http://127.0.0.1:4177' } : undefined,
+  },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     ocrResources,

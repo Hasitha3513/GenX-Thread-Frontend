@@ -9,9 +9,11 @@ import { BranchSelector, Logo } from '../../commerce/context'
 import { profile } from '../../commerce/workspace'
 import { agentProfiles, buyerProfiles, signIn, credentialsMatch } from '../../services/auth/session'
 
-export default function Login() {
-  const agents = agentProfiles()
-  const buyers = buyerProfiles()
+export default function Login({
+  authenticate,
+}: { authenticate?: (user: Credentials) => Promise<void> } = {}) {
+  const agents = authenticate ? {} : agentProfiles()
+  const buyers = authenticate ? [] : buyerProfiles()
   const [buyer, pickBuyer] = useState(buyers[0]?.id),
     [error, warn] = useState(''),
     [visible, eye] = useState(false)
@@ -19,11 +21,15 @@ export default function Login() {
     register,
     watch,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<Credentials>({ resolver: zodResolver(credentials) })
   const typed = watch('username') || ''
-  const resolved = resolveCompanyLogin(typed)
+  const resolved = !authenticate && resolveCompanyLogin(typed)
   function submit({ username, password }: Credentials) {
+    if (authenticate)
+      return authenticate({ username, password }).catch(() =>
+        warn('Sign-in failed. Check your credentials and connection.'),
+      )
     const id = resolveCompanyLogin(username)
     if (!id) {
       warn('Use Username.HMTP for staff or customer for the store. Check the company code.')
@@ -55,11 +61,15 @@ export default function Login() {
           <ShoppingCart /> Back to store
         </a>
         <h1>Sign in</h1>
-        <BranchSelector />
-        <p>
-          Staff sign in with Username.{companyCode}, for example admin.{companyCode}. Store customers use
-          customer.
-        </p>
+        {!authenticate && <BranchSelector />}
+        {authenticate ? (
+          <p>Staff use username.company. Customers use their store login.</p>
+        ) : (
+          <p>
+            Staff sign in with Username.{companyCode}, for example admin.{companyCode}. Store customers use
+            customer.
+          </p>
+        )}
         <form
           className="stack"
           noValidate
@@ -74,7 +84,7 @@ export default function Login() {
               {...register('username')}
               aria-invalid={!!errors.username}
               aria-describedby={errors.username ? 'username-error' : undefined}
-              placeholder="Demo username"
+              placeholder={authenticate ? 'username' : 'Demo username'}
               required
               autoComplete="off"
             />
@@ -99,7 +109,7 @@ export default function Login() {
                 {...register('password')}
                 aria-invalid={!!errors.password}
                 aria-describedby={errors.password ? 'password-error' : undefined}
-                placeholder="Demo password"
+                placeholder={authenticate ? 'password' : 'Demo password'}
                 autoComplete="off"
               />
               <button
@@ -120,8 +130,10 @@ export default function Login() {
           <div role="alert" id="login-error" className="error">
             {error}
           </div>
-          <button className="btn gold">Sign in</button>
-          <Google error={warn} />
+          <button disabled={isSubmitting} className="btn gold">
+            Sign in
+          </button>
+          {!authenticate && <Google error={warn} />}
           {buyers.length > 0 && (
             <details>
               <summary>Other demo customers & corporate buyers</summary>
@@ -144,18 +156,20 @@ export default function Login() {
               </div>
             </details>
           )}
-          <div className="hint">
-            <strong>Try a demo account</strong>
-            <p>Open a sample workspace below. Use demo details only.</p>
-            <div className="row wrap">
-              {Object.entries({ ...profile, ...agents }).map(([id, d]) => (
-                <button key={id} type="button" className="btn sm" onClick={() => signIn(id)}>
-                  {id === 'customer' ? <UserRound /> : <Warehouse />}
-                  {d.role === 'Agent' ? 'Agent · ' + d.name : d.role}
-                </button>
-              ))}
+          {!authenticate && (
+            <div className="hint">
+              <strong>Try a demo account</strong>
+              <p>Open a sample workspace below. Use demo details only.</p>
+              <div className="row wrap">
+                {Object.entries({ ...profile, ...agents }).map(([id, d]) => (
+                  <button key={id} type="button" className="btn sm" onClick={() => signIn(id)}>
+                    {id === 'customer' ? <UserRound /> : <Warehouse />}
+                    {d.role === 'Agent' ? 'Agent · ' + d.name : d.role}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </form>
       </main>
     </div>

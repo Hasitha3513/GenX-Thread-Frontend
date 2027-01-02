@@ -10,6 +10,7 @@ import { readSession, signOut, staffLanding } from '@/services/auth/session'
 import { InvalidWorkspace, MissingBranch } from '@/services/storage/workspace'
 import { save } from '@/services/storage/download'
 
+const ApiWorkspace = lazy(() => import('./ApiWorkspace'))
 const Login = lazy(() => import('@/features/auth/index'))
 const ERP = lazy(() => import('@/commerce/erp/ERP'))
 const Store = lazy(() => import('@/commerce/Store'))
@@ -21,6 +22,7 @@ function Redirect({ to }: { to: string }) {
 function Gate({ entry }: { entry: Entry }) {
   const { hash } = useLocation()
   const env = config()
+  if (env.mode === 'api') return <ApiWorkspace entry={entry} />
   const user = readSession()
   const decision = decide(entry, hash, !!user, !!staff(user), staffLanding(user))
   if (decision.type === 'redirect') return <Redirect to={decision.to} />

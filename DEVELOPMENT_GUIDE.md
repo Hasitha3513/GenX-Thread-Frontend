@@ -15,7 +15,7 @@ Copy .env.example to .env.local only when overriding defaults. Restart Vite afte
 
 | Variable | Usage |
 | --- | --- |
-| VITE_DATA_MODE | demo. Other values are rejected until a backend is approved. |
+| VITE_DATA_MODE | demo uses browser fixtures by default. api uses authenticated HTTP data for workspace routes. |
 | VITE_API_BASE_URL | Defaults to /api/. Use a single leading slash or an absolute HTTPS URL. Same-origin HTTP is accepted for local use. Omit credentials, whitespace, query and fragment. A trailing slash is added automatically. |
 | VITE_GOOGLE_CLIENT_ID | Optional public Google client identifier. Configure the exact origin with the provider before testing it. |
 
@@ -25,7 +25,9 @@ Never put credentials, payroll files or private client secrets into the reposito
 
 Leave the API base blank for a local demo. Invalid configuration can stop the workspace before sign-in. Correct the public settings and restart Vite or rebuild the static files. Keep the browser records intact. Changing the URL alone never enables server data.
 
-Before adding a live provider, agree on the open contracts in [ARCHITECTURE.md](ARCHITECTURE.md#http-boundary). Use the existing workspace client in src/app/providers/api.ts and typed fixtures for each approved operation. Test expired sessions, denied branch access, conflicts, invalid payloads and cancellation. Confirm how to reconcile a timed-out write before offering a retry. Keep demo data separate and never silently replay it to a server.
+For an isolated rehearsal, start the API on loopback port 4177 with a disposable database, then run `VITE_DATA_MODE=api WORKSPACE_DEV_PROXY=1 npm run dev`. The local proxy sends /api/ to that service. Serve deployed builds behind a same-origin reverse proxy forwarding /api/v1/ and the Authorization, X-Expected-Branch and Idempotency-Key headers. Keep demo builds away from operational users. Use HTTPS and verify the target before signing in.
+
+API mode bypasses the browser workspace on /login/, /erp/, /account/ and /store/. Sessions stay in memory and refresh requires sign-in. A 401 clears the session. Test login, branch switching, customer checkout, staff order readiness, invoicing and collection with synthetic accounts. Confirm that the same order appears across devices and stock is reserved once. If a command result is uncertain, retry from the open form with unchanged details and the same key. After leaving the form, verify the server record before submitting again. The separate public marketing pages and demo-only workflows still require their own release validation.
 
 For a local release rehearsal, run the checks in [TESTING_STRATEGY.md](TESTING_STRATEGY.md) from a clean install. Serve the complete dist directory at the site root with directory index support. Open each entry URL above directly and after refresh. Keep the previous complete build for rollback. Require independent review and a passing hosted workflow on the same revision before promotion.
 

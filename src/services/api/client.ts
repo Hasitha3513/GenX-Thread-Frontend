@@ -16,9 +16,9 @@ type Options = {
   onUnauthorized?: () => void
   transport?: typeof fetch
 }
-type Request<T> = { path: string; schema: ZodType<T>; signal: AbortSignal } & (
+type Request<T> = { path: string; schema: ZodType<T>; signal: AbortSignal; branch?: string } & (
   | { method?: 'GET'; body?: never }
-  | { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: Json }
+  | { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: Json; idempotencyKey?: string }
 )
 function parseUrl(value: string, base: string | URL) {
   try {
@@ -44,7 +44,8 @@ export function resolveApiBase(value: string) {
 }
 export function createClient({ base, token, onUnauthorized, transport = fetch }: Options) {
   const root = resolveApiBase(base)
-  return async function request<T>({ path, schema, method = 'GET', body, signal }: Request<T>): Promise<T> {
+  return async function request<T>(input: Request<T>): Promise<T> {
+    const { path, schema, method = 'GET', body, signal } = input
     if (signal.aborted) throw new ApiError('aborted')
     const url = parseUrl(path, root)
     if (
@@ -56,6 +57,8 @@ export function createClient({ base, token, onUnauthorized, transport = fetch }:
     )
       throw new ApiError('configuration')
     const headers: Record<string, string> = { Accept: 'application/json' }
+    if (input.branch) headers['X-Expected-Branch'] = input.branch
+    if ('idempotencyKey' in input && input.idempotencyKey) headers['Idempotency-Key'] = input.idempotencyKey
     let payload: string | undefined
     try {
       payload = JSON.stringify(body)
