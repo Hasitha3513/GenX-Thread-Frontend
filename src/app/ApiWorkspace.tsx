@@ -12,6 +12,12 @@ import type { Entry } from './router/policy'
 import '@/commerce/erp/erp.css'
 import '@/commerce/store.css'
 
+const modules = {
+  'workflow/delivery': lazy(() => import('./workflows/Delivery')),
+  'workflow/payroll': lazy(() => import('./workflows/Payroll')),
+  'workflow/reports': lazy(() => import('./workflows/Reports')),
+  'workflow/subscription': lazy(() => import('./workflows/Subscription')),
+}
 const Checkout = lazy(() => import('./Checkout'))
 const row = z.record(z.string(), z.unknown())
 const list = z.object({
@@ -44,19 +50,17 @@ function pages(session: Session | null) {
   add('Supplier balances', 'finance/payables', 'financeRead', 'payout')
   add('Payments', 'finance/payments', 'viewPayments')
   add('Customers', 'finance/customers', 'customerDesk')
-  add('Dispatch queue', 'finance/dispatchQueue', 'assignAgent')
-  add('Delivery history', 'finance/deliveryHistory', 'assignAgent')
+  if (session.actions.some((a) => ['assignAgent', 'viewStops', 'agentBooks'].includes(a)))
+    add('Delivery', 'workflow/delivery')
   add('Employees', 'finance/employees', 'staffRead')
-  add('Payroll', 'finance/payrollRuns', 'payRead')
-  if (session.workspace.linked) add('My payslips', 'me/payslips', 'ownStaff')
+  if (
+    session.actions.includes('payRead') ||
+    (session.workspace.linked && session.user.role === 'Employee' && session.actions.includes('ownStaff'))
+  )
+    add('Payroll', 'workflow/payroll')
   add('Credit', 'finance/exposures', 'financeRead')
-  if (session.workspace.reports) {
-    if (session.actions.includes('viewSales'))
-      add('Sales report', branch + 'reports?type=sales', 'financeRead')
-    add('Stock report', branch + 'reports?type=stock', 'stockRead')
-    add('General ledger', branch + 'reports?type=ledger', 'financeRead')
-  }
-  if (session.workspace.subscription) add('Subscription', branch + 'subscription')
+  if (session.workspace.reports) add('Reports', 'workflow/reports')
+  if (session.workspace.subscription) add('Subscription', 'workflow/subscription')
   return result
 }
 
@@ -509,16 +513,20 @@ export default function ApiWorkspace({ entry }: { entry: Entry }) {
     )
   const links = pages(session)
   const page = links.find((p) => '#' + p.path === hash) ?? links[0]
-  const body = page ? (
-    <Records
-      key={[session?.user.id, session?.user.branch, page.path].join(':')}
-      session={session}
-      client={session?.client ?? publicClient}
-      page={page}
-    />
-  ) : (
-    <p>No modules are available for this account.</p>
-  )
+  const Module = page && Object.hasOwn(modules, page.path) ? modules[page.path as keyof typeof modules] : null
+  const body =
+    Module && session ? (
+      <Module key={session.user.branch + page?.path} session={session} />
+    ) : page ? (
+      <Records
+        key={[session?.user.id, session?.user.branch, page.path].join(':')}
+        session={session}
+        client={session?.client ?? publicClient}
+        page={page}
+      />
+    ) : (
+      <p>No modules are available for this account.</p>
+    )
   if (!session)
     return (
       <div className="store">

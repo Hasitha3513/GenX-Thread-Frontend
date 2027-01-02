@@ -31,6 +31,19 @@ API mode bypasses the browser workspace on /login/, /erp/, /account/ and /store/
 
 For a local release rehearsal, run the checks in [TESTING_STRATEGY.md](TESTING_STRATEGY.md) from a clean install. Serve the complete dist directory at the site root with directory index support. Open each entry URL above directly and after refresh. Keep the previous complete build for rollback. Require independent review and a passing hosted workflow on the same revision before promotion.
 
+## Branch workflows in API mode
+
+Use a backend that serves the day, active delivery agents and authorized report catalogue in the workflows field of /api/v1/me/access. Deploy the matching backend first. Sign in again after permissions, billing entitlements or the business day change. The server validates all actions even when a tab is already open. Never use production accounts for a rehearsal.
+
+| Area | Check with separate synthetic accounts |
+| --- | --- |
+| Payroll | Choose an employee in Inputs, review adjustments and exclusions, then prepare an eligible run. Have an independent reviewer approve or reject it. A separate payer must verify the reviewed net and use a unique payment reference. Compare the employee’s own payslip, salary payments and liability batches before remitting. |
+| Delivery | Assign a queued order to an active branch agent. Use the agent account to accept, prepare and dispatch. Test failure and partial deliveries as well as final handoff. Count and remit cash with the settlement account. Check plan versions, monthly earnings and duplicate payout rejection. |
+| Reports | Verify entitlements and column permissions. Compare the filtered preview, totals, next page and selected-row preview. CSV comes from the same audited server snapshot. If the source changes, refresh and review again. |
+| Subscription | The contracted head-office owner appoints or revokes the payer. The appointed payer accepts the checked seat count, updates the reports add-on and records references. Subscription amounts travel in LKR minor units. Confirmation simulation belongs to sandbox contracts only. Manual payments remain unresolved until independently verified through the backend operator process. |
+
+Retry a write with an uncertain outcome from the same form. If you leave that form, verify the server record before posting again. A frozen cutover allows inspection and disables posting. Payroll data, invoice books and recipient signatures remain in memory. Handle printed and downloaded records according to your access policy.
+
 ## Adding a capability
 
 - Identify the owning feature. Keep its external API in index.ts or index.tsx. Add folders only when needed. Use existing UI controls and service boundaries.

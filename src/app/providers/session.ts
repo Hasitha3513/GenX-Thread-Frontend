@@ -9,6 +9,13 @@ const identity = z.object({
   branch: z.string(),
 })
 const access = z.object({
+  workflows: z
+    .object({
+      day: z.iso.date(),
+      agents: z.array(z.object({ id: z.uuid(), name: z.string() })),
+      reports: z.array(z.object({ type: z.string(), snapshot: z.boolean() })),
+    })
+    .optional(),
   company: z.string(),
   branch: z.string(),
   role: z.string(),
@@ -72,6 +79,7 @@ export async function authenticate(
       actions: policy.actions,
       readOnly: policy.readOnly || policy.workspace.frozen,
       workspace: policy.workspace,
+      workflows: policy.workflows,
     }
   }
   async function switchBranch(branch: string) {

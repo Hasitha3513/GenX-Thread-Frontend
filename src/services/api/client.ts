@@ -16,7 +16,13 @@ type Options = {
   onUnauthorized?: () => void
   transport?: typeof fetch
 }
-type Request<T> = { path: string; schema: ZodType<T>; signal: AbortSignal; branch?: string } & (
+type Request<T> = {
+  path: string
+  schema: ZodType<T>
+  csv?: boolean
+  signal: AbortSignal
+  branch?: string
+} & (
   | { method?: 'GET'; body?: never }
   | { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: Json; idempotencyKey?: string }
 )
@@ -56,7 +62,7 @@ export function createClient({ base, token, onUnauthorized, transport = fetch }:
       path.includes('#')
     )
       throw new ApiError('configuration')
-    const headers: Record<string, string> = { Accept: 'application/json' }
+    const headers: Record<string, string> = { Accept: input.csv ? 'text/csv' : 'application/json' }
     if (input.branch) headers['X-Expected-Branch'] = input.branch
     if ('idempotencyKey' in input && input.idempotencyKey) headers['Idempotency-Key'] = input.idempotencyKey
     let payload: string | undefined
@@ -89,7 +95,13 @@ export function createClient({ base, token, onUnauthorized, transport = fetch }:
       throw new ApiError('http', response.status)
     }
     try {
-      const raw: unknown = response.status === 204 ? undefined : await response.json()
+      if (input.csv && response.headers.get('content-type')?.split(';')[0] !== 'text/csv')
+        throw new ApiError('invalid-response')
+      const raw: unknown = input.csv
+        ? await response.text()
+        : response.status === 204
+          ? undefined
+          : await response.json()
       if (signal.aborted) throw new ApiError('aborted')
       const result = schema.safeParse(raw)
       if (!result.success) throw new ApiError('invalid-response')
